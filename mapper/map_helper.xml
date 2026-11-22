@@ -52,7 +52,7 @@ elro.nmp_line(matches[2])</script>
 				<colorTriggerFgColor>#000000</colorTriggerFgColor>
 				<colorTriggerBgColor>#000000</colorTriggerBgColor>
 				<regexCodeList>
-					<string>^A dark room\.$</string>
+					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*A dark room\.(?:&lt;/\w+&gt;)*$</string>
 				</regexCodeList>
 				<regexCodePropertyList>
 					<integer>1</integer>
@@ -72,7 +72,7 @@ elro.nmp_line(matches[2])</script>
 				<colorTriggerFgColor>#000000</colorTriggerFgColor>
 				<colorTriggerBgColor>#000000</colorTriggerBgColor>
 				<regexCodeList>
-					<string>^(?:&gt; )?An? \w+ magic gate leading somewhere\.$</string>
+					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*An? \w+ magic gate leading somewhere\.(?:&lt;/\w+&gt;)*$</string>
 					<string>a magic gate materializes</string>
 					<string>forms a solid magic gate\.</string>
 				</regexCodeList>

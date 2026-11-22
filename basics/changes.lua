@@ -4,6 +4,9 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "In xml mode, a chat line the game wraps onto a second line loses its tag the first time too, not only from the second time on.", "nanny help xml" },
+  } },
   { version = "0.10.0", date = "2026-11-20", items = {
     { "The game's xml mode in your own colours: 'nanny xml on' switches it, your 'colour list' is read by itself.", "nanny help xml" },
     { "Hits can be coloured by their damage tier, yours and those on you on two scales ('nanny xml hits on'), with the tier in front if you like ('nanny xml numbers on'); it turns the game's sound support on, since the tier comes from the sounds.", "nanny help xml" },

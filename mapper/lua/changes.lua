@@ -4,6 +4,10 @@
 
 elro = elro or {}
 elro.CHANGES = {
+  { version = "next", items = {
+    { "mapmobs seen off holds after a restart, and maphelp mapnotes tells of it.", "maphelp mapmobs" },
+    { "In the game's xml mode a spell gate and a dark room are known again, so 'enter gate' records no exit.", "maphelp auto" },
+  } },
   { version = "0.10.0", date = "2026-11-20", items = {
     { "mapmanual (experimental) maps an area the game sends no map for, from what its rooms show, taking it to be a grid except where an exit has no way back (a dive, a fall), and joins it to the game's map where you walk in and out while learning, so speedwalks go through; mapmanual same joins two rooms a warp makes look apart.", "maphelp mapmanual" },
     { "mapmobs notes the monsters each room shows in the game's xml mode, and tells wanderers from rare spawns; players' pets are left out by themselves, 'mapmobs ignore' takes a '*' for any text and 'mapmobs ignore here' a whole room where players gather.", "maphelp mapmobs" },

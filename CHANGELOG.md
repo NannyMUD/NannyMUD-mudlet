@@ -4,6 +4,17 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### Mapper
+
+- mapmobs seen off holds after a restart, and maphelp mapnotes tells of it. (`maphelp mapmobs`)
+- In the game's xml mode a spell gate and a dark room are known again, so 'enter gate' records no exit. (`maphelp auto`)
+
+### NannyBasics
+
+- In xml mode, a chat line the game wraps onto a second line loses its tag the first time too, not only from the second time on. (`nanny help xml`)
+
 ## 0.10.0 (2026-11-20)
 
 ### Mapper
