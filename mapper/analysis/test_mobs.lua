@@ -128,6 +128,12 @@ eq(off["Monsters seen"], true, "seen off: the monsters' line is hidden")
 eq(getMapUserData("elro.mobs.seen"), "off", "...and that is kept")
 elro.cmd_mobs("seen on")
 eq(off["Monsters seen"], nil, "seen on: shown again")
+-- a restart: shown at first, the map's word read once it is loaded
+elro.cmd_mobs("seen off")
+off["Monsters seen"] = nil
+B.apply_seen()
+eq(off["Monsters seen"], true, "seen off holds once the map is loaded")
+elro.cmd_mobs("seen on")
 getMapUserData, setMapUserData = realGet, realSet
 
 -- a room where players gather: nothing noted there

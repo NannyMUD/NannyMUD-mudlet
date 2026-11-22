@@ -222,13 +222,19 @@ if type(registerMapInfo) == "function" then
     if #s > 240 then s = s:sub(1, 237) .. "..." end
     return s, false, false, 230, 140, 140
   end)
-  -- shown unless 'mapmobs seen off' said otherwise, kept with the map
+end
+
+-- shown unless 'mapmobs seen off' said otherwise, kept with the map; again once the map is loaded,
+-- since at a restart the scripts run before it is
+function B.apply_seen()
+  if type(enableMapInfo) ~= "function" or type(disableMapInfo) ~= "function" then return end
   local ok, s = pcall(getMapUserData, "elro.mobs.seen")
-  if ok and s == "off" then
-    if type(disableMapInfo) == "function" then pcall(disableMapInfo, INFO) end
-  elseif type(enableMapInfo) == "function" then
-    pcall(enableMapInfo, INFO)
-  end
+  pcall(ok and s == "off" and disableMapInfo or enableMapInfo, INFO)
+end
+B.apply_seen()
+if type(registerAnonymousEventHandler) == "function" then
+  if B.seenH and type(killAnonymousEventHandler) == "function" then pcall(killAnonymousEventHandler, B.seenH) end
+  B.seenH = registerAnonymousEventHandler("sysLoadEvent", function() B.apply_seen() end)
 end
 
 -- mapmobs [on|off|clear [#id]|ignore [name|here]|unignore <name|here>]
@@ -334,6 +340,9 @@ function elro.cmd_mobs(arg)
   end
   say(string.format("monsters are %snoted per room: %d name(s) in %d room(s). Needs the game's"
     .. " xml mode ('toggle xml'). 'mapnotes mobs <name>' finds them.", B.on() and "" or "NOT ", names, rooms))
+  local ok, s = pcall(getMapUserData, "elro.mobs.seen")
+  say(ok and s == "off" and "a clicked room shows only your notes ('mapmobs seen on' adds its monsters)."
+      or "a clicked room shows its monsters under its notes ('mapmobs seen off' leaves them out).")
   local function ms(c, what)
     if c.n == 0 then return end
     cecho(string.format("<grey>  %s: %d time(s), %.3f ms on average, %.3f ms at worst<reset>\n",
