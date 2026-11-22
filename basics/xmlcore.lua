@@ -5,14 +5,14 @@
 -- whoever listens what each class said; how the text looks is a listener's business. Only a
 -- tag whose pair is proven is cut: game text can hold a word in angle brackets ("give <item>
 -- to <player>"). A pair is proven by its close on the same line, or by a close matching an
--- open of an earlier line; a name once proven is cut at once after.
+-- open of an earlier line, which is then cut there too; a name once proven is cut at once after.
 --
 -- Singleton in a neutral global: every package carries a copy and the NEWEST revision wins,
 -- whatever the load order. So the shared API may only grow: plan, listen, on_line, strip,
 -- known, stack, cost, state, want, on_state, answer, untag. Raise REV with every change; a
 -- break needs a new global name.
 
-local REV = 4
+local REV = 5
 NannyXml = NannyXml or {}
 local X = NannyXml
 if (X.REV or 0) > REV then return X end
@@ -72,21 +72,30 @@ function X.plan(s)
     tags[#tags + 1] = { a - 1, b - a, name = name, close = slash == "/", whole = attr:sub(-1) == "/",
                         attr = attr }
   end
-  local cut = {}
+  local cut, gone = {}, 0
+  X.fresh, X.backcut = {}, {}
   for i, t in ipairs(tags) do
     local ok = t.whole or X.known[t.name]
     if not ok then
       if t.close then
         for j = i - 1, 1, -1 do if tags[j].name == t.name and not tags[j].close then ok = true end end
-        if not ok and X.open[t.name] then ok = true end
+        if not ok and X.open[t.name] then
+          ok = true
+          if type(X.open[t.name]) == "table" then X.backcut[#X.backcut + 1] = X.open[t.name] end
+        end
       else
         for j = i + 1, #tags do if tags[j].name == t.name and tags[j].close then ok = true end end
       end
     end
     if t.close and ok then X.known[t.name] = true ; X.open[t.name] = nil end
-    if not t.close and not t.whole and not ok then X.open[t.name] = true end
+    if not t.close and not t.whole and not ok then
+      -- where it stands once this line is cut, so a close on a later line can cut it there
+      local e = { col = t[1] - gone, len = t[2], tag = s:sub(t[1] + 1, t[1] + t[2]) }
+      X.open[t.name] = e
+      X.fresh[#X.fresh + 1] = e
+    end
     t.cut = ok
-    if ok then cut[#cut + 1] = { t[1], t[2] } end
+    if ok then cut[#cut + 1] = { t[1], t[2] } ; gone = gone + t[2] end
   end
   -- walk the line as it reads once cut: where each class starts and ends
   local stack, spans = {}, {}
@@ -141,6 +150,20 @@ function X.untag(s)
   end))
 end
 
+-- an open tag left on an earlier line, proven by a close on this one: cut it there. Lines
+-- deleted since move it up, so the few lines above are tried for the same text.
+local function back_cut(e, here)
+  if not (e.line and here and type(moveCursor) == "function" and type(getSelection) == "function") then return end
+  for ln = math.min(e.line, here - 1), math.max(0, e.line - 5), -1 do
+    if moveCursor(e.col, ln) and selectSection(e.col, e.len) and getSelection() == e.tag then
+      replace("")
+      break
+    end
+  end
+  deselect()
+  if type(moveCursorEnd) == "function" then moveCursorEnd() end
+end
+
 -- One line of the console. Listeners hear each span's text; line readers get the line once its
 -- tags are cut, while it is still the current line: { spans, wholes, text, here, carried,
 -- empty, base }, carried being the classes open from the line before, base the colour of text
@@ -152,6 +175,8 @@ function X.strip()
   local carried = {}
   for _, c in ipairs(X.stack) do carried[c] = true end
   local cut, empty, spans, text, wholes = X.plan(s)
+  local here = type(getLineNumber) == "function" and getLineNumber() or nil
+  for _, e in ipairs(X.fresh) do e.line = here end
   if #cut > 0 and X.state ~= true then set_state(true) end
   for _, sp in ipairs(spans) do
     local piece = text:sub(sp[1] + 1, sp[1] + sp[2])
@@ -172,8 +197,9 @@ function X.strip()
     deselect()
   end
   local info = { spans = spans, wholes = wholes, text = text, carried = carried, empty = empty,
-                 base = base, here = type(getLineNumber) == "function" and getLineNumber() or nil }
+                 base = base, here = here }
   for _, fn in pairs(X.lines) do pcall(fn, info) end
+  for _, e in ipairs(X.backcut) do back_cut(e, here) end
   if type(resetFormat) == "function" then resetFormat() end
   if empty then deleteLine() end
   local d = os.clock() - t0

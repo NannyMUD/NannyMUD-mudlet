@@ -63,6 +63,27 @@ line = "no tags here" ; X.strip()
 eq(#lines, 2, "an untagged line outside any class is left alone")
 X.listen("t", nil) ; X.on_line("t", nil)
 
+-- a new class opened on one line and closed on the next: the open is cut back on its own line
+local buf, cur = {}, 0
+local sel
+getLineNumber = function() return cur end
+moveCursor = function(_, y) cur = y return buf[y] ~= nil end
+moveCursorEnd = function() cur = #buf end
+selectSection = function(x, n) sel = { cur, x, n } return true end
+getSelection = function() return buf[sel[1]]:sub(sel[2] + 1, sel[2] + sel[3]) end
+replace = function(t) local l = buf[sel[1]] ; buf[sel[1]] = l:sub(1, sel[2]) .. t .. l:sub(sel[2] + sel[3] + 1) end
+local function show(l) buf[#buf + 1] = l ; cur = #buf ; line = l ; X.strip() end
+show("<club_dyers_low>[Dyers] Ilse lost connection to")
+show("a gagged line in between")
+table.remove(buf, 2)                        -- a trigger deleted it
+show("    NannyMUD.</club_dyers_low>")
+eq(buf[1], "[Dyers] Ilse lost connection to", "the open tag goes once the next line proves it")
+eq(buf[2], "    NannyMUD.", "...and the close on its own line")
+eq(cur, #buf, "the cursor is back on the line being read")
+moveCursor, moveCursorEnd, getSelection, getLineNumber = nil, nil, nil, nil
+selectSection = function() return true end
+replace = function() end
+
 -- untag: a channel message from GMCP, tags cut, its own brackets kept, nothing learned
 local stack = #X.stack
 eq(X.untag("<club_tailors_low>(>Tailors Info<) Ilse enters.</club_tailors_low>"),
