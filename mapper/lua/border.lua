@@ -21,7 +21,7 @@
 -- A slot's spec may also carry menu (extra right-click items) and on_drop. Raise REV with every
 -- change; a break needs a new global name.
 
-local REV = 5
+local REV = 6
 MudletBorders = MudletBorders or {}
 local B = MudletBorders
 if (B.REV or 0) > REV then return B end
@@ -46,7 +46,7 @@ B.cellRect = B.cellRect or {} -- cell -> laid rect, for dropping panes
 B._seq    = B._seq or 0
 B.SH      = nil               -- title-strip height, measured on first use after each load
 
-B.GUT = B.GUT or 8            -- gutter / handle thickness, px
+B.GUT = 4                     -- gutter / handle thickness, px; set on every load, so a thinner one takes
 B.MIN = B.MIN or 48          -- smallest a pane may be dragged to
 
 local EDGES = { "left", "right", "top", "bottom" }
