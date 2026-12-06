@@ -16,7 +16,7 @@ if S.style == nil then
   local fh = io.open(style_file(), "r")
   local s = fh and fh:read("*l")
   if fh then fh:close() end
-  S.style = (s == "strip") and "strip" or "classic"
+  S.style = (s == "classic") and "classic" or "strip"
 end
 
 -- the compass rose at the strip's right end: on from the start
@@ -183,7 +183,9 @@ function S.guild_html()
     lines[1] = string.format("<b>Strigoi</b> %s&#183; L%s &#183; %s</span>", grey, esc(g.level or "?"), esc(g.form or "?"))
     local bits = { penalty_html(tonumber(g.penalty) or 0) }
     local w = type(g.wasp) == "table" and g.wasp
-    if w and tonumber(w.out) == 1 then bits[2] = "wasp " .. esc(w.hp or "?") .. "/" .. esc(w.maxhp or "?") end
+    if w and tonumber(w.out) == 1 then bits[#bits + 1] = "wasp " .. esc(w.hp or "?") .. "/" .. esc(w.maxhp or "?") end
+    local pana = N.pana_html and N.pana_html()
+    if pana then bits[#bits + 1] = pana end
     lines[2] = table.concat(bits, " &#183; ")
     lines[3] = S.stat_cards(g)
     local h = S.harvest_text(g)

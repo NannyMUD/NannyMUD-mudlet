@@ -1,11 +1,10 @@
--- The chat's discord look: the real nannybasics.lua against fake widgets and consoles.
+-- The chat pane: the real nannybasics.lua against fake widgets and consoles.
 --   luajit basics/tests/test_chatstyle.lua
 local any ; any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
 setmetatable(_G, { __index = function(_, k) return function() return any end end })
 gmcp = {}
 NannyBasics, MudletBorders = {}, {}
 local HOME = os.getenv("TEMP") or os.getenv("TMPDIR") or "."
-os.remove(HOME .. "/nanny_chatstyle.txt")
 os.remove(HOME .. "/nanny_chatsplit.txt")
 function getMainWindowSize() return 2560, 1143 end
 function getMudletHomeDir() return HOME end
@@ -81,7 +80,6 @@ local function has(s, part, what) eq(type(s) == "string" and s:find(part, 1, tru
 local function count(s, part) local n, i = 0, 1 ; while true do local a, b = s:find(part, i, true) ; if not a then return n end ; n, i = n + 1, b + 1 end end
 
 N.st = { name = "Hero" }
-eq(N.chatStyle, "classic", "classic from the start")
 
 -- a line taken apart
 local p = N.chat_parts("tell", "Bob", "Bob tells you: are you around?")
@@ -101,12 +99,6 @@ eq(p.name .. "|" .. p.body .. "|" .. tostring(p.emote), "ND|The pub of the hour 
 p = N.chat_parts("club_combat", "", "[=|-COMBAT-|=] The Spirit whispers: Double points today.")
 eq(p.name .. "|" .. p.verb .. "|" .. p.body, "The Spirit|whispers|Double points today.", "a nameless speaker with a verb")
 
--- switched to discord
-N.chat_style("discord")
-eq(N.chatStyle, "discord", "'nanny chat style discord' switches")
-local fh = io.open(HOME .. "/nanny_chatstyle.txt", "r")
-eq(fh and fh:read("*l"), "discord", "...and is kept")
-if fh then fh:close() end
 local all = N.tabs.All
 eq(all.con.x, N.SIDE_W, "the messages start right of the channel list")
 eq(all.con.bg and all.con.bg[1], N.DISCORD_BG[1], "...on discord's grey")
@@ -155,6 +147,9 @@ eq(bob.label.text:find("&nbsp;1&nbsp;", 1, true), nil, "selected: the count is g
 N.select("All") ; N.select("@Bob")
 N.channel({ channel = "tell", talker = "Bob", text = "Bob tells you: seen it?" })
 eq(N.tabs.All.unread, false, "a message in the tab you are reading is not unread under All")
+N.channel({ channel = "say", talker = "Hero", text = "You say: check me" })
+eq(N.tabs.say.unread or false, false, "your own say is not unread in its tab")
+eq(N.tabs.All.unread, false, "...nor under All")
 
 -- the box under a conversation tells Bob and nobody else
 local box = N.inputLine
@@ -282,18 +277,10 @@ eq(near and near[1], "JetBrains Mono", "...and a wrong name names close ones")
 local hist = bob.hist
 N.channel({ channel = "tell", talker = "Hero", text = "You tell Bob: still there?" })
 hist[#hist][5] = hist[#hist - 1][5] + N.GROUP_GAP + 1
-N.chat_style("discord")
+N.chat_redraw()
 eq(count(out[bob.con.name], "Hero (you)"), 2, "after a pause the same speaker starts a new group")
 has(out[bob.con.name], "told to Bob and nobody else", "printed again, the conversation still says what its line does")
+eq(rawget(N, "tabBar"), nil, "no tab bar: the channel list is the only look")
 
--- back to classic: the tab bar again, a line per message
-N.chat_style("classic")
-eq(all.con.y, N.TAB_H, "classic: messages below the tab bar")
-eq(all.con.bg and all.con.bg[1], 0, "...on black")
-has(out[all.con.name], "Bob tells you: are you around?", "...each line whole, as before")
-eq(out[all.con.name]:find("●", 1, true), nil, "...without headers")
-eq(fontOf[all.con.name], "Bitstream Vera Sans Mono", "...in the game's font")
-
-os.remove(HOME .. "/nanny_chatstyle.txt")
 print(string.format("%d checks, %d failed", checks, fails))
 os.exit(fails == 0 and 0 or 1)

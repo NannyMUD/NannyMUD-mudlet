@@ -18,5 +18,18 @@ NannyBasics.LINE_CMDS = {
   traders      = "Trade",
   treasure     = "TC",
   voters       = "vot",
+  -- the guilds' lines
+  adventurers  = "A",
+  alchemy      = "al",
+  cthulhu      = "Un",
+  dark         = "D",
+  druids       = "dr",
+  khorne       = "K",
+  kittens      = "KT",
+  knights      = "send",
+  lepers       = "L",
+  monks        = "M",
+  simyarin     = "S",
+  strigoi      = "ST",
 }
 return NannyBasics.LINE_CMDS

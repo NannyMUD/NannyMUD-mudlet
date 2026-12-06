@@ -355,15 +355,7 @@ end
 
 -- ================= channels =======================================================
 
-N.TAB_H = 22
 N.CHAT_FONT = 10
-N.TAB_STYLE = {
-  idle   = "background-color: #262626; color: #b0b0b0;",
-  active = "background-color: #404040; color: #ffffff; font-weight: bold;",
-  unread = "background-color: #5a3a10; color: #ffcc66; font-weight: bold;",
-}
-local TAB_SHAPE = " border: 1px solid #3a3a3a; border-bottom: none;" ..
-                  " border-top-left-radius: 4px; border-top-right-radius: 4px;"
 
 N.PALETTE = { { 120, 200, 255 }, { 255, 180, 90 }, { 150, 230, 140 }, { 230, 140, 230 },
               { 255, 230, 120 }, { 140, 220, 220 }, { 255, 140, 140 }, { 190, 170, 255 } }
@@ -375,14 +367,7 @@ end
 
 local function safe(name) return (name:gsub("[^%w]", "_")) end
 
--- the chat's look: classic (tabs on top, a line per message) or discord (channels in a list
--- on the left, messages grouped under who said them)
-local function chatstyle_file() return getMudletHomeDir() .. "/nanny_chatstyle.txt" end
-if N.chatStyle == nil then
-  local fh = io.open(chatstyle_file(), "r")
-  N.chatStyle = (fh and fh:read("*l") == "discord") and "discord" or "classic"
-  if fh then fh:close() end
-end
+-- the chat's look: the channels in a list on the left, messages grouped under who said them
 N.SIDE_W, N.SIDE_ROW = 118, 24                -- the channel list's width and a row's height, px
 N.GROUP_GAP = 300                             -- seconds after which the same speaker gets a new header
 N.SIDE_STYLE = {
@@ -391,11 +376,11 @@ N.SIDE_STYLE = {
   unread = "background-color: #0b0c0d; color: #f2f3f5; font-weight: bold;",
 }
 N.DISCORD_BG = { 18, 19, 21 }
-local function discord() return N.chatStyle == "discord" end
 
 local function build_channels(box)
   N.chatBox = box
-  N.tabBar = Geyser.HBox:new({ name = "NannyChatTabs", x = 0, y = 0, width = "100%", height = N.TAB_H }, box)
+  -- the tab bar of the old look, from before a reload
+  if N.tabBar then pcall(function() N.tabBar:hide() end) ; N.tabBar = nil end
   N.sideBar = Geyser.Label:new({ name = "NannyChatSide", x = 0, y = 0, width = N.SIDE_W, height = "100%" }, box)
   N.sideBar:setStyleSheet("background-color: #0b0c0d;")
   N.dmHead = Geyser.Label:new({ name = "NannyChatDmHead", x = 6, y = 0, width = N.SIDE_W - 12, height = N.SIDE_ROW }, N.sideBar)
@@ -439,7 +424,7 @@ end
 -- the channel list: All, the channels under a heading that folds them, the conversations
 -- under theirs
 function N.side_layout()
-  if not discord() or not N.chatBox then return end
+  if not N.chatBox then return end
   local y = 6
   local function row(t)
     pcall(function() t.label:move(6, y) ; t.label:resize(N.SIDE_W - 12, N.SIDE_ROW) ; t.label:show() end)
@@ -475,31 +460,12 @@ function N.side_layout()
   end
 end
 
--- the tab bar in the same order, folded channels left out
-local function bar_order()
-  if discord() or not N.tabBar then return end
-  for _, name in ipairs(N.tabOrder or {}) do
-    local t = N.tabs[name]
-    if t then pcall(function() N.tabBar:remove(t.label) end) end
-  end
-  local chans, dms = shown_tabs()
-  for _, list in ipairs({ chans, dms }) do
-    for _, t in ipairs(list) do pcall(function() N.tabBar:add(t.label) ; t.label:show() end) end
-  end
-  pcall(function() N.tabBar:organize() end)
-end
-
--- a tab's label into the bar or list the style uses
+-- a tab's label into the channel list
 local function label_in(name)
   local t = N.tabs[name]
   if not t or t.closed then return end
-  if discord() then
-    pcall(function() N.tabBar:remove(t.label) end)
-    pcall(function() t.label:changeContainer(N.sideBar) ; t.label:show() end)
-    N.side_layout()
-  else
-    bar_order()
-  end
+  pcall(function() t.label:changeContainer(N.sideBar) ; t.label:show() end)
+  N.side_layout()
 end
 
 function N.chat_fold(on)
@@ -509,9 +475,7 @@ function N.chat_fold(on)
   N.chat_relist()
 end
 
-function N.chat_relist()
-  if discord() then N.side_layout() else bar_order() end
-end
+function N.chat_relist() N.side_layout() end
 
 local CHAT_KEEP = 500                  -- messages per tab kept to print again at a new width
 local replay
@@ -527,7 +491,7 @@ if not N.split then
   end
 end
 
--- the discord look reads in the system's own font, as the rest of the window's labels do;
+-- the chat's labels and box read in the system's own font, the messages in a monospace one;
 -- 'nanny chat font <name>' picks another, kept in the profile directory
 N.UI_FONT = ({ windows = "Segoe UI", mac = "Helvetica Neue" })[(getOS and getOS()) or ""] or "DejaVu Sans"
 function N.chatfont_file() return getMudletHomeDir() .. "/nanny_chatfont.txt" end
@@ -561,12 +525,8 @@ function N.font_find(name)
   table.sort(near)
   return nil, near
 end
--- the families to try, best first: yours, then the monospace ones; classic, the game's
+-- the families to try, best first: yours, then the monospace ones
 function N.font_wants()
-  if not discord() then
-    local ok, f = pcall(getFont)
-    return { ok and type(f) == "string" and f ~= "" and f or "Bitstream Vera Sans Mono" }
-  end
   local l = {}
   if N.chatFontName then l[1] = N.chatFontName end
   for _, f in ipairs(N.MONO_FONTS) do l[#l + 1] = f end
@@ -586,7 +546,7 @@ function N.font_apply(t)
 end
 function N.chat_font() return N.fontUsed end
 function N.ui_css()
-  return discord() and ("font-family: '" .. N.UI_FONT .. "'; font-size: 10pt;") or ""
+  return "font-family: '" .. N.UI_FONT .. "'; font-size: 10pt;"
 end
 
 -- each tab wraps at the width of the pane it is in: the chat pane, or its own
@@ -601,7 +561,7 @@ function N.chat_wrap()
     return math.max(20, math.floor((w - 20) / cw))
   end
   local changed = false
-  local side = discord() and math.floor((N.SIDE_W + 8) / cw) or 0
+  local side = math.floor((N.SIDE_W + 8) / cw)
   for name, t in pairs(N.tabs or {}) do
     local cols = N.split[name] and cols_of(t.pane) or math.max(20, cols_of(N.chatBox) - side)
     pcall(function() t.con:setWrap(cols) end)
@@ -616,16 +576,15 @@ function N.chat_wrap()
   end
 end
 
--- each tab's console fills every pixel below the tab bar, or right of the channel list
--- (see component() on negative heights)
+-- each tab's console fills every pixel right of the channel list (see component() on
+-- negative heights)
 local function fit_channels(w, h)
   if not w and N.chatBox then
     local ok, bw = pcall(function() return N.chatBox:get_width() end)
     w = ok and type(bw) == "number" and bw or nil
   end
-  local d = discord()
-  pcall(function() if d then N.tabBar:hide() ; N.sideBar:show() else N.tabBar:show() ; N.sideBar:hide() end end)
-  local bg = d and N.DISCORD_BG or { 0, 0, 0 }
+  pcall(function() N.sideBar:show() end)
+  local bg = N.DISCORD_BG
   for _, t in pairs(N.tabs or {}) do
     pcall(function() t.con:setColor(bg[1], bg[2], bg[3], 255) end)
     N.font_apply(t)
@@ -636,11 +595,7 @@ local function fit_channels(w, h)
     if not N.split[name] then
       local ih = t.cmd and N.INPUT_H or 0
       pcall(function()
-        if d then
-          t.con:move(N.SIDE_W, 0) ; t.con:resize(math.max(1, (w or 400) - N.SIDE_W), math.max(1, h - ih))
-        else
-          t.con:move(0, N.TAB_H) ; t.con:resize("100%", math.max(1, h - N.TAB_H - ih))
-        end
+        t.con:move(N.SIDE_W, 0) ; t.con:resize(math.max(1, (w or 400) - N.SIDE_W), math.max(1, h - ih))
       end)
     end
   end
@@ -695,13 +650,10 @@ function N.input_place()
     pcall(function() N.inputBg:hide() ; N.inputLine:hide() ; N.inputHint:hide() end)
     return
   end
-  local d = discord()
-  local x0 = d and N.SIDE_W or 0
+  local x0 = N.SIDE_W
   local y0 = h - N.INPUT_H
   local bx, by, bw, bh = x0 + 12, y0 + 6, math.max(40, w - x0 - 24), N.INPUT_H - 16
-  local bg = d and "#121315" or "#000000"
-  local box = d and "#1d1e21" or "#202020"
-  local edge = d and "#2a2c30" or "#3a3a3a"
+  local bg, box, edge = "#121315", "#1d1e21", "#2a2c30"
   pcall(function()
     N.inputBg:move(x0, y0) ; N.inputBg:resize(w - x0, N.INPUT_H)
     N.inputBg:setStyleSheet("background-color: " .. bg .. ";")
@@ -736,9 +688,8 @@ end
 -- a tab in a pane of its own has the console's own input line instead of the box
 local function cmd_style(t)
   if not t.inputOn then return end
-  local css = discord() and
-    "QPlainTextEdit { background-color: #1d1e21; color: #dbdee1; border: 1px solid #2a2c30; border-radius: 8px; padding-left: 8px; " .. N.ui_css() .. " }" or
-    "QPlainTextEdit { background-color: #202020; color: #e0e0e0; border: 1px solid #3a3a3a; }"
+  local css = "QPlainTextEdit { background-color: #1d1e21; color: #dbdee1; border: 1px solid #2a2c30;" ..
+    " border-radius: 8px; padding-left: 8px; " .. N.ui_css() .. " }"
   pcall(setCmdLineStyleSheet, t.con.name, css)
 end
 
@@ -772,7 +723,7 @@ end
 local function input_intro(t)
   if not t.cmd then return end
   local w = t.con.name
-  if discord() then setBgColor(w, N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3]) end
+  setBgColor(w, N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3])
   setFgColor(w, 128, 132, 142)
   if t.who then
     echo(w, "Your conversation with " .. t.who .. ". What you type in the box below is told to " ..
@@ -789,7 +740,7 @@ local function tab_cmd(t, tag)
   local set = N.chatCmd[t.name]
   if set then return set ~= "off" and set or nil end
   if N.CHAT_CMD[t.name] then return N.CHAT_CMD[t.name] end
-  local listed = N.LINE_CMDS and N.LINE_CMDS[(t.name:gsub("^club_", ""))]
+  local listed = N.listed_cmd(t.name)
   if listed then return listed end
   t.tagCmd = (tag and tag:match("^%[(%w+)%]$")) or t.tagCmd
   return t.tagCmd
@@ -821,7 +772,7 @@ end
 function N.tab(name)
   if N.tabs[name] then return N.tabs[name] end
   local t = { hist = {}, name = name, unreadN = 0 }
-  t.label = Geyser.Label:new({ name = "NChatTab_" .. safe(name) }, N.tabBar)
+  t.label = Geyser.Label:new({ name = "NChatTab_" .. safe(name) }, N.sideBar)
   t.label:echo("<center>" .. name)
   -- a press selects on release unless the tab is pulled out; a right-click offers its own pane.
   -- A Mudlet with no release callback keeps the plain click.
@@ -830,16 +781,14 @@ function N.tab(name)
   else
     t.label:setClickCallback(function() N.select(name) end)
   end
-  t.con = Geyser.MiniConsole:new({ name = "NChatCon_" .. safe(name), x = 0, y = N.TAB_H,
-    width = "100%", height = 10, autoWrap = false, scrollBar = true, fontSize = N.CHAT_FONT,
+  t.con = Geyser.MiniConsole:new({ name = "NChatCon_" .. safe(name), x = N.SIDE_W, y = 0,
+    width = 10, height = 10, autoWrap = false, scrollBar = true, fontSize = N.CHAT_FONT,
     color = "black" }, N.chatBox)
   N.tabs[name] = t
   N.tabOrder[#N.tabOrder + 1] = name
   t.who = dm_of(name)
   N.chat_input(t)
-  if discord() then
-    pcall(function() t.con:setColor(N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3], 255) end)
-  end
+  pcall(function() t.con:setColor(N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3], 255) end)
   label_in(name)
   local ok, bh = pcall(function() return N.chatBox:get_height() end)
   if ok and type(bh) == "number" then fit_channels(nil, bh) end
@@ -854,18 +803,13 @@ end
 function N.tab_style(name)
   local t = N.tabs[name]
   local k = (name == N.current) and "active" or (t.unread and "unread" or "idle")
-  if discord() then
-    t.label:setStyleSheet(N.SIDE_STYLE[k] .. " border-radius: 4px; padding-left: 6px; " .. N.ui_css())
-    local n = t.unread and (t.unreadN or 0) or 0
-    local badge = n > 0 and ("&nbsp;<span style='background-color: #da373c; color: #ffffff;'>&nbsp;"
-      .. (n > 99 and "99+" or n) .. "&nbsp;</span>") or ""
-    local mark, shown = "#", name:gsub("^club_", "")
-    if t.who then mark, shown = "@", t.who end
-    t.label:echo("<span style='color: #80848e;'>" .. mark .. "</span>&nbsp;" .. shown .. badge)
-  else
-    t.label:setStyleSheet(N.TAB_STYLE[k] .. TAB_SHAPE)
-    t.label:echo("<center>" .. name)
-  end
+  t.label:setStyleSheet(N.SIDE_STYLE[k] .. " border-radius: 4px; padding-left: 6px; " .. N.ui_css())
+  local n = t.unread and (t.unreadN or 0) or 0
+  local badge = n > 0 and ("&nbsp;<span style='background-color: #da373c; color: #ffffff;'>&nbsp;"
+    .. (n > 99 and "99+" or n) .. "&nbsp;</span>") or ""
+  local mark, shown = "#", name:gsub("^club_", "")
+  if t.who then mark, shown = "@", t.who end
+  t.label:echo("<span style='color: #80848e;'>" .. mark .. "</span>&nbsp;" .. shown .. badge)
 end
 
 function N.select(name)
@@ -909,12 +853,8 @@ function N.split_id(name) return "nanny:chat:" .. safe(name) end
 local function label_out(name)
   local t = N.tabs[name]
   if not t then return end
-  if discord() then
-    pcall(function() t.label:hide() end)
-    N.side_layout()
-  else
-    pcall(function() N.tabBar:remove(t.label) ; t.label:hide() ; N.tabBar:organize() end)
-  end
+  pcall(function() t.label:hide() end)
+  N.side_layout()
 end
 
 -- is the pointer over the chat pane (to drop a tab back into it)?
@@ -968,18 +908,13 @@ function N.chat_join(name)
 end
 
 -- the chat's look, kept in the profile directory; every tab printed again in it
-function N.chat_style(s)
-  local was = N.chatStyle
-  N.chatStyle = s
-  local fh = io.open(chatstyle_file(), "w")
-  if fh then fh:write(s, "\n") ; fh:close() end
+-- every tab styled, placed and printed again: after a reload or a new font
+function N.chat_redraw()
   if not N.chatBox then return end
-  local bg = s == "discord" and N.DISCORD_BG or { 0, 0, 0 }
   for _, name in ipairs(N.tabOrder or {}) do
     local t = N.tabs[name]
     if t then
-      pcall(function() t.con:setColor(bg[1], bg[2], bg[3], 255) end)
-      if was ~= s and not N.split[name] then label_in(name) end
+      if not N.split[name] then label_in(name) end
       N.tab_style(name)
       cmd_style(t)
     end
@@ -1104,7 +1039,7 @@ function N.chat_parts(ch, talker, text)
   return p
 end
 
--- the discord look: a header with who, the verb and the time when the speaker or channel
+-- a message: a header with who, the verb and the time when the speaker or channel
 -- changes or a while has passed, then what was said under it
 local function put_discord(t, ch, talker, text, at, secs)
   local w = t.con.name
@@ -1149,25 +1084,7 @@ local function put_discord(t, ch, talker, text, at, secs)
   resetFormat(w)
 end
 
-local function put(t, ch, talker, text, at, secs)
-  if discord() then return put_discord(t, ch, talker, text, at, secs) end
-  local w = t.con.name
-  setFgColor(w, 120, 120, 120) ; echo(w, at .. " ")
-  -- the line names its channel itself, by a tag ([Treasure]) or a verb (You say:); add nothing
-  local c = chan_colour(ch)
-  local tag, rest = text:match("^(%b[])%s*(.*)$")
-  if tag then
-    setFgColor(w, c[1], c[2], c[3]) ; echo(w, tag .. " ")
-    text = rest
-  end
-  if talker ~= "" and text:sub(1, #talker) == talker then
-    setFgColor(w, 255, 255, 255) ; echo(w, talker)
-    text = text:sub(#talker + 1)
-  end
-  if tag then setFgColor(w, 200, 200, 200) else setFgColor(w, c[1], c[2], c[3]) end
-  echo(w, text .. "\n")
-  resetFormat(w)
-end
+local put = put_discord
 
 -- every tab cleared and its kept messages printed again at the console's current wrap
 replay = function()
@@ -1213,13 +1130,22 @@ function N.line_tell_partner(text)
   return who and (who:sub(1, 1):upper() .. who:sub(2):lower())
 end
 
--- the command a line tells with: its own command, set with 'nanny chat cmd', and "to"
+-- a line's command from the list in chatcmds.lua, by its channel's name as it is or without
+-- a "club_" or "guild_" in front or a "_line" behind
+function N.listed_cmd(ch)
+  local l = N.LINE_CMDS
+  if not l then return nil end
+  local low = ch:lower()
+  return l[low] or l[(low:gsub("^club_", ""))] or l[(low:gsub("^guild_", ""))] or l[(low:gsub("_line$", ""))]
+end
+
+-- the command a line tells with:its own command, set with 'nanny chat cmd', and "to"
 -- ("ASto bob hi"). Never guessed: the game answers nothing for a tell through a line, so a
 -- wrong guess would fail unseen.
 function N.line_cmd(ch)
   local set = N.chatCmd[ch]
   if set == "off" then return nil end
-  set = set or (N.LINE_CMDS and N.LINE_CMDS[(ch:gsub("^club_", ""))])
+  set = set or N.listed_cmd(ch)
   return set and (set .. "to") or nil
 end
 
@@ -1254,6 +1180,8 @@ function N.channel(v)
     if who then own, via = "@" .. who, N.line_cmd(ch) end
   end
   if own == ch and ch ~= "tell" then N.chat_learn(ch, talker, text) end
+  -- what you said yourself is never news
+  local mine = v.echo or N.chat_parts(ch, talker, text).me
   for _, name in ipairs({ "All", own }) do
     local t = N.tab(name)
     if t.closed then t.closed = nil ; label_in(name) end
@@ -1268,7 +1196,7 @@ function N.channel(v)
     put(t, ch, talker, text, at, secs)
     -- under All every message is in sight already, and a tab in its own pane always is; so
     -- is All's copy of a message in the tab you are reading
-    local seen = name == N.current or N.current == "All" or N.split[name] or
+    local seen = mine or name == N.current or N.current == "All" or N.split[name] or
                  (name == "All" and (own == N.current or N.split[own]))
     if not seen then
       local was = t.unread
@@ -2064,6 +1992,91 @@ function N.cd_cmd(rest)
   say("hidden: " .. (#h > 0 and table.concat(h, ", ") or "none") .. ". 'nanny cd hide <name>' or 'show <name>', the name as the bar shows it.")
 end
 
+-- ================= panaceum =======================================================
+-- The Strigoi's vials of stolen life: one more when a blow makes one, one less when you quaff
+-- one, and the true count again whenever your inventory is listed. Kept across restarts.
+N.PANA_MADE = "a sliver of stolen life"
+N.PANA_USED = "^(?:</?[a-z_]+>|> )*You quaff a glowing vial of essence"
+N.PANA_HEAD = "^(?:</?[a-z_]+>|> )*Inventory, excluding auto-loaders:"
+N.PANA_INV = "^(?:</?[a-z_]+>)*[ *]?(\\w+) vials? of panaceum\\."
+N.NUMBERS = { a = 1, an = 1, one = 1, two = 2, three = 3, four = 4, five = 5, six = 6, seven = 7,
+  eight = 8, nine = 9, ten = 10, eleven = 11, twelve = 12, thirteen = 13, fourteen = 14,
+  fifteen = 15, sixteen = 16, seventeen = 17, eighteen = 18, nineteen = 19, twenty = 20 }
+
+function N.pana_file() return getMudletHomeDir() .. "/nanny_panaceum.txt" end
+if N.panaN == nil then
+  local fh = io.open(N.pana_file(), "r")
+  N.panaN = fh and tonumber(fh:read("*l")) or false
+  if fh then fh:close() end
+end
+
+function N.pana_set(n)
+  N.panaN = math.max(0, n)
+  local fh = io.open(N.pana_file(), "w")
+  if fh then fh:write(tostring(N.panaN), "\n") ; fh:close() end
+  if N.strip and N.strip.draw then pcall(N.strip.draw) end
+  if N.guildName == "Strigoi" then pcall(N.guild, "Guild.Strigoi", {}) end
+end
+-- a gain or a quaff flashes the chip, gold or red, fading back over about a second
+N.PANA_FRAMES, N.PANA_DT = 8, 0.12
+function N.pana_flash(kind)
+  N.panaFlash = { kind = kind, left = N.PANA_FRAMES }
+  if N.panaFlashT then pcall(killTimer, N.panaFlashT) end
+  N.panaFlashT = tempTimer(N.PANA_DT, function()
+    local f = N.panaFlash
+    if f then f.left = f.left - 1 ; if f.left <= 0 then N.panaFlash = nil end end
+    if not N.panaFlash and N.panaFlashT then pcall(killTimer, N.panaFlashT) ; N.panaFlashT = nil end
+    N.pana_redraw()
+  end, true)
+end
+function N.pana_redraw()
+  local S = N.strip
+  if S and S.style == "strip" and S.mid and S.guild_html then pcall(function() S.mid:echo(S.guild_html()) end) end
+  if N.guildName == "Strigoi" and N.gHead then pcall(N.guild, "Guild.Strigoi", {}) end
+end
+function N.pana_made() N.pana_flash("up") ; N.pana_set((N.panaN or 0) + 1) end
+function N.pana_used() N.pana_flash("down") ; N.pana_set((N.panaN or 1) - 1) end
+
+-- an inventory with no vials in it says none: decided a moment after its first line
+function N.pana_head()
+  N.panaSeen = false
+  if N.panaT then pcall(killTimer, N.panaT) end
+  N.panaT = tempTimer(1, function()
+    N.panaT = nil
+    if N.panaSeen == false then N.pana_set(0) end
+    N.panaSeen = nil
+  end)
+end
+function N.pana_inv(word)
+  local n = tonumber(word) or N.NUMBERS[tostring(word):lower()]
+  if not n then return end
+  N.panaSeen = true
+  N.pana_set(n)
+end
+
+-- the count as a chip, for the strip and the guild pane; nil before anything is known
+function N.pana_html()
+  if not N.panaN then return nil end
+  local n = N.panaN
+  local fg, bg = n > 0 and "#f0d890" or "#8a8496", n > 0 and "#3a2e14" or "#1c1a22"
+  local extra = ""
+  local f = N.panaFlash
+  if f then
+    -- from the flash colour back to the chip's own, one step a frame
+    local k = f.left / N.PANA_FRAMES
+    local hot = f.kind == "up" and { 0xff, 0xd8, 0x50 } or { 0xd0, 0x40, 0x40 }
+    local base = { tonumber(bg:sub(2, 3), 16), tonumber(bg:sub(4, 5), 16), tonumber(bg:sub(6, 7), 16) }
+    local mix = {}
+    for i = 1, 3 do mix[i] = math.floor(base[i] + (hot[i] - base[i]) * k + 0.5) end
+    bg = string.format("#%02x%02x%02x", mix[1], mix[2], mix[3])
+    if k > 0.5 then fg = f.kind == "up" and "#1a1300" or "#ffffff" end
+    extra = string.format("<span style='color:%s;'>&nbsp;%s</span>", f.kind == "up" and "#ffe070" or "#ff8080",
+      f.kind == "up" and "+1" or "&#8722;1")
+  end
+  return string.format("<span style='background-color:%s; color:%s;'>&nbsp;<b>%d</b> panaceum&nbsp;</span>%s",
+    bg, fg, n, extra)
+end
+
 -- ================= turkish delight ================================================
 -- An autoloader eaten for as much HP as SP, more the longer since the last bite. Its cooldown
 -- is bracketed like a tome spell's. Each bite's heal is read off the vitals: exact when one of
@@ -2625,8 +2638,9 @@ function N.guild(name, v)
   if N.guildName == "Druid" then return N.render_druid(g) end
   if N.guildName == "Alchemy" then return N.render_alchemy(g) end
   local dmg = type(g.damage) == "table" and table.concat(g.damage, " / ") or tostring(g.damage or "")
-  N.gHead:echo(string.format("<b>Level %s</b> &#183; %s &#183; <span style='color:#9a93b0;'>%s</span>",
-    esc(g.level or "?"), esc(g.form or "?"), esc(dmg)))
+  local pana = N.pana_html()
+  N.gHead:echo(string.format("<b>Level %s</b> &#183; %s &#183; <span style='color:#9a93b0;'>%s</span>%s",
+    esc(g.level or "?"), esc(g.form or "?"), esc(dmg), pana and ("&nbsp;&nbsp;" .. pana) or ""))
   local pts, nx = tonumber(g.points), tonumber(g.next)
   -- base is the GP the current level starts at, so the bar fills within the level
   local base = tonumber(g.base) or 0
@@ -3605,14 +3619,14 @@ HELP.sections = {
     { "nanny show <pane>", "bring a closed pane back",
       "Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar." },
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
-    { "nanny chat style classic|discord", "how the chat looks",
-      "'classic' is a tab bar on top and a line per message. 'discord' lists the channels down the left, each with a count of the messages you have not seen, and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. Classic from the start." },
+    { "nanny chat", "how the chat pane works",
+      "The chat pane lists the channels down the left, each with a count of the messages you have not seen (none for what is in sight: everything under All, your own lines), and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. See 'nanny chat tell', 'nanny chat cmd', 'nanny chat font' and 'nanny chat split'." },
     { "nanny chat tell <name>", "a conversation with one player",
-      "Each player you tell or who tells you gets a tab of their own, '@Bob', instead of one tab for every tell; with the discord look they are listed under DIRECT MESSAGES. Selected, the tab has a box under its messages ('Message @Bob'): what you type there is told to that player and nobody else, and what you were typing stays with its tab when you switch, so a reply cannot go to the wrong one. A tell you send brings its conversation to the front; one to you opens it with a count but leaves you where you are. A tell through a club's line ('[AS] Bob tells you: ..') goes to the conversation too. Once you have told the client the line's command ('nanny chat cmd <line tab> AS'), the conversation answers the same way ('ASto bob ..') until a plain tell comes; until then it answers with a plain tell. The game sends nothing back for a tell through a line, so what you typed shows from the client. With the discord look, click CHANNELS to fold the channels away: All and the conversations stay, and a channel shows again while it has messages you have not seen. 'nanny chat tell <name>' opens one before anyone has spoken; right-click a conversation, or 'nanny chat close <name>', to close it until the next tell. Every other tab but All has the box too, see 'nanny chat cmd'; a tab in a pane of its own has an input line of its own." },
+      "Each player you tell or who tells you gets a tab of their own, '@Bob', instead of one tab for every tell, listed under DIRECT MESSAGES. Selected, the tab has a box under its messages ('Message @Bob'): what you type there is told to that player and nobody else, and what you were typing stays with its tab when you switch, so a reply cannot go to the wrong one. A tell you send brings its conversation to the front; one to you opens it with a count but leaves you where you are. A tell through a club's line ('[AS] Bob tells you: ..') goes to the conversation too. Once you have told the client the line's command ('nanny chat cmd <line tab> AS'), the conversation answers the same way ('ASto bob ..') until a plain tell comes; until then it answers with a plain tell. The game sends nothing back for a tell through a line, so what you typed shows from the client. Click CHANNELS to fold the channels away: All and the conversations stay, and a channel shows again while it has messages you have not seen. 'nanny chat tell <name>' opens one before anyone has spoken; right-click a conversation, or 'nanny chat close <name>', to close it until the next tell. Every other tab but All has the box too, see 'nanny chat cmd'; a tab in a pane of its own has an input line of its own." },
     { "nanny chat cmd <tab> <command>|off", "what a tab's input line sends",
-      "What you type in a chat tab's own input line goes out with the tab's command in front: 'say' in the say tab, 'shout' in the shout tab, for the clubs' lines their own commands ('Ex' for the explorers, 'TC' for treasure), and for a line it does not know the word in its tag, so the [AS] tab sends 'AS <text>'. It also learns from use: talk on a line once from the main input ('combat hi') and when your words come back on the line, that command is kept, also for answering tells that came through the line. Where it is still wrong, 'nanny chat cmd <tab> <command>' sets it; 'off' takes the line away. Bare 'nanny chat cmd <tab>' says what it sends now. Remembered across restarts." },
-    { "nanny chat font <name>|default", "the discord look's font",
-      "The discord look sets its messages in a clean monospace font, the first you have of Cascadia Mono, JetBrains Mono and Consolas, and its channel list and box in the system's own (Segoe UI on Windows). 'nanny chat font <name>' picks another for the messages, any case, and names close ones when it finds none; 'default' goes back. Mudlet sets console text in cells of one width, so a font that is not monospace looks broken up there. Classic keeps the game's font. Remembered across restarts." },
+      "What you type in a chat tab's own input line goes out with the tab's command in front: 'say' in the say tab, 'shout' in the shout tab, for the clubs' lines their own commands ('Ex' for the explorers, 'TC' for treasure), and for a line it does not know the word in its tag, so the [AS] tab sends 'AS <text>'. It also learns from use: talk on a line once from the main input ('combat hi') and when your words come back on the line, that command is kept, also for answering tells that came through the line. Where it is still wrong, 'nanny chat cmd <tab> <command>' sets it; 'off' takes the line away. Bare 'nanny chat cmd <tab>' says what it sends now, and bare 'nanny chat cmd' lists every command learned or set, to pass on for the package's list. Remembered across restarts." },
+    { "nanny chat font <name>|default", "the chat's font",
+      "The chat sets its messages in a clean monospace font, the first you have of Cascadia Mono, JetBrains Mono and Consolas, and its channel list and box in the system's own (Segoe UI on Windows). 'nanny chat font <name>' picks another for the messages, any case, and names close ones when it finds none; 'default' goes back. Mudlet sets console text in cells of one width, so a font that is not monospace looks broken up there. Remembered across restarts." },
     { "nanny chat split|join <tab>", "a chat tab in a pane of its own, or back",
       "'split' gives a chat tab a pane of its own, which you place like any other pane; 'join' puts it back among the tabs. The same by mouse: drag a tab out of the tab bar, or right-click it for 'Own pane'; drag the pane's strip onto the chat pane, or right-click the strip for 'Back into Chat'. Its messages still show under All. Remembered across restarts." },
     { "nanny reset", "every pane back to its default place and size",
@@ -3625,7 +3639,7 @@ HELP.sections = {
     { "nanny banner [on|off|images on|off|seen [all]|wrong|pictures]", "the room banner at the top",
       "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. 'images on' adds a picture for the kind of place (experimental, off from the start): the one whose name fits the room's ground best ('forest+snow'), the colour where none does. 'seen' lists the kinds of place you have walked through that have no picture of their own, most rooms first ('seen all' every one); 'wrong' notes that the picture here feels wrong, which puts it first in that list; 'pictures' lists the pictures, and reads your own from nanny_banner in the profile folder, named by their words. On from the start." },
     { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
-      "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the penalty, the wasp, a card per stat with the guild's change to it and the harvest's share in blue, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a tall gauge; for the Strigoi a row under it with the rotation (click it as on the guild pane) and guild points per combat beat. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. Classic from the start." },
+      "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the penalty, the wasp, a card per stat with the guild's change to it and the harvest's share in blue, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a tall gauge; for the Strigoi a row under it with the rotation (click it as on the guild pane) and guild points per combat beat. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. The strip from the start." },
     { "nanny complete [on|off|forget [all]]", "Tab words for the room you are in",
       "Tab on the command line completes the word you are typing from the game's recent text; this puts the room's own words first. They are: exits the room has besides the compass ones, and with the mapper those it does not list but your map knows, whole ('cl' and Tab gives 'climb mountain'); the monsters your map has seen there; the words of the room's description; and what your exa, look at, search and read answered there, which the room keeps for your next visit, with the thing you looked at. The room's words that fit what you are typing show in a small box at the bottom right of the text, just above the input line, exits first; after exa, look at, search, get and the like with nothing typed yet, it lists the room's things, what looking found first. Mudlet's own Tab goes through them in an order of its own. Common words such as 'there' and 'obvious' are never offered. Bare, whether it is on and the words for this room. 'forget' clears what looking found here, 'forget all' everywhere. On from the start." },
     { "nanny click [on|off]", "clickable exits and monsters",
@@ -3877,18 +3891,22 @@ function N.cmd(arg)
         if N.chatFontName then N.fontBad[N.chatFontName] = nil end
         local fh = io.open(N.chatfont_file(), "w")
         if fh then fh:write(N.chatFontName or "", "\n") ; fh:close() end
-        N.chat_style(N.chatStyle)
-        say("chat font: " .. tostring(N.chat_font() or "the game's") .. (discord() and "." or "; it shows with 'nanny chat style discord'."))
+        N.chat_redraw()
+        say("chat font: " .. tostring(N.chat_font() or "the game's") .. ".")
+      end
+    elseif rest == "cmd" then
+      local rows = {}
+      for ch, c in pairs(N.chatCmd) do rows[#rows + 1] = "  " .. ch .. " = " .. c end
+      table.sort(rows)
+      if #rows == 0 then
+        say("no line commands learned or set yet; the list in the package covers the rest.")
+      else
+        say("line commands learned or set here (beyond the package's list):\n" .. table.concat(rows, "\n"))
       end
     elseif rest == "font" then
       say("chat font: " .. tostring(N.chat_font() or "the game's") .. ". 'nanny chat font <name>|default' changes it.")
-    elseif how == "style" and (word == "classic" or word == "discord") then
-      N.chat_style(word)
-      say("chat style: " .. word .. ".")
-    elseif rest == "style" then
-      say("chat style: " .. N.chatStyle .. ". 'nanny chat style classic|discord' changes it.")
     else
-      say("'nanny chat split <tab>' gives a tab its own pane, 'nanny chat join <tab>' puts it back; 'nanny chat style classic|discord' changes the look; 'nanny chat tell <name>' opens a conversation; 'nanny chat cmd <tab> <command>' sets what a tab's input line sends.")
+      say("'nanny chat split <tab>' gives a tab its own pane, 'nanny chat join <tab>' puts it back; 'nanny chat font <name>' changes the font; 'nanny chat tell <name>' opens a conversation; 'nanny chat cmd <tab> <command>' sets what a tab's input line sends.")
     end
   elseif verb == "place" then
     local what, where = rest:match("^(%S+)%s+(%S+)$")
@@ -4042,15 +4060,9 @@ if N.encOn then N.encoding(true) end
 if N.rotTrig then killTrigger(N.rotTrig) end
 N.rotTrig = tempRegexTrigger(ROT_REFUSED, function() N.rot_refusal(matches[2]) end)
 -- a reload may know a tab's command better (the list, a fix): each tab works it out again
-do
-  local changed = false
-  for _, t in pairs(N.tabs or {}) do
-    local was = t.cmd
-    pcall(N.chat_input, t)
-    if t.cmd ~= was then changed = true end
-  end
-  if changed then pcall(replay) end
-end
+-- and every tab is drawn again in the current look
+for _, t in pairs(N.tabs or {}) do pcall(N.chat_input, t) end
+if N.tabs and next(N.tabs) then pcall(N.chat_redraw) end
 if N.rotSentId then killAnonymousEventHandler(N.rotSentId) end
 N.rotSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...) N.rot_sent(...) end)
 if N.tomeTrig then killTrigger(N.tomeTrig) end
@@ -4059,6 +4071,13 @@ if N.harvestTrig then killTrigger(N.harvestTrig) end
 N.harvestTrig = tempRegexTrigger(HARVEST_LINES, function() N.harvest_line(matches[2]) end)
 if N.delightTrig then killTrigger(N.delightTrig) end
 N.delightTrig = tempRegexTrigger(DELIGHT_LINES, function() N.delight_line(matches[2]) end)
+for _, k in ipairs({ "panaMadeT", "panaUsedT", "panaHeadT", "panaInvT" }) do
+  if N[k] then killTrigger(N[k]) end
+end
+N.panaMadeT = tempRegexTrigger(N.PANA_MADE, function() N.pana_made() end)
+N.panaUsedT = tempRegexTrigger(N.PANA_USED, function() N.pana_used() end)
+N.panaHeadT = tempRegexTrigger(N.PANA_HEAD, function() N.pana_head() end)
+N.panaInvT = tempRegexTrigger(N.PANA_INV, function() N.pana_inv(matches[2]) end)
 if N.delightSentId then killAnonymousEventHandler(N.delightSentId) end
 N.delightSentId = registerAnonymousEventHandler("sysDataSendRequest", function() N.delight_sent() end)
 N.delight_vitals(at("Char.Vitals"))

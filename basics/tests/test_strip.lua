@@ -10,7 +10,8 @@ function calcFontSize() return 8, 15 end
 function getEpoch() return os.time() end
 function getMousePosition() return nil end
 yajl = { to_string = function() return "{...}" end }
-os.remove(getMudletHomeDir() .. "/nanny_vitals.txt")
+-- the strip is the default; these checks start from classic, chosen earlier
+do local fh = io.open(getMudletHomeDir() .. "/nanny_vitals.txt", "w") ; fh:write("classic\n") ; fh:close() end
 
 -- fake widgets: each remembers its text, value, place and whether it is shown
 local made = {}
@@ -60,7 +61,7 @@ local function eq(got, want, what)
 end
 local function has(s, part, what) eq(type(s) == "string" and s:find(part, 1, true) ~= nil, true, what) end
 
-eq(S.style, "classic", "classic until asked for another")
+eq(S.style, "classic", "classic when it was chosen")
 eq(S.box, nil, "...and the strip is not even made")
 
 -- the foe's exact health, in the classic gauge too
@@ -113,6 +114,36 @@ has(S.mid.text, "L56 &#183; human", "...level and form")
 has(S.mid.text, "penalty 40%", "...the penalty")
 has(S.mid.text, "wasp 90/120", "...the wasp")
 eq(S.mid.text:find("0/6", 1, true), nil, "...but not the stack")
+
+-- the vials of panaceum, counted
+os.remove(N.pana_file())
+N.panaN = false
+N.strip.draw()
+eq(S.mid.text:find("panaceum", 1, true), nil, "panaceum: nothing shown before anything is known")
+local later
+local oldTimer = tempTimer
+tempTimer = function(_, f) later = f ; return 1 end
+N.pana_head() ; N.pana_inv("Eight")
+later()
+has(S.mid.text, "<b>8</b> panaceum", "the inventory's count shows by the penalty")
+N.pana_made()
+has(S.mid.text, "<b>9</b> panaceum", "...one more when a blow makes one")
+has(S.mid.text, "#ffd850", "...the chip flashing gold")
+has(S.mid.text, "+1", "...with the gain beside it")
+for _ = 1, N.PANA_FRAMES do later() end
+eq(S.mid.text:find("+1", 1, true), nil, "...faded away after its frames")
+has(S.mid.text, "#3a2e14", "...back to the chip's own colour")
+N.pana_used() ; N.pana_used()
+has(S.mid.text, "<b>7</b> panaceum", "...one less for each quaffed")
+N.pana_head()
+later()
+has(S.mid.text, "<b>0</b> panaceum", "an inventory without vials: none")
+N.pana_head() ; N.pana_inv("A")
+later()
+has(S.mid.text, "<b>1</b> panaceum", "'A vial of panaceum': one")
+local fh = io.open(N.pana_file()) ; eq(fh and fh:read("*l"), "1", "...kept across restarts") ; if fh then fh:close() end
+tempTimer = oldTimer
+os.remove(N.pana_file())
 eq(S.gxp.shown, true, "...and the guild bar")
 eq(S.gxp.v, 500, "...counting GP within the level")
 eq(S.gxp.m, 1000, "...against what the level takes")
