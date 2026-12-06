@@ -214,6 +214,7 @@ end
 local INFO = "Monsters seen"
 if type(registerMapInfo) == "function" then
   pcall(registerMapInfo, INFO, function(room)
+    if elro.banner_covers and elro.banner_covers(room) then return "" end
     local t = room and B.rows(room) or {}
     if #t == 0 then return "" end
     local parts = {}

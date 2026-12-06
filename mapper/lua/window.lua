@@ -268,7 +268,9 @@ function elro.dock_title(id)
   if id == elro.OFF_ROOM then t = "Map &#183; off the map"
   elseif id and roomExists(id) then
     local an = getRoomAreaName(getRoomArea(id))
-    t = "Map &#183; " .. html(getRoomName(id) or "") .. " &#183; " .. id
+    -- the banner names the player's own room
+    local nm = elro.banner_covers and elro.banner_covers(id) and "" or (html(getRoomName(id) or "") .. " &#183; ")
+    t = "Map &#183; " .. nm .. id
       .. ((type(an) == "string" and an ~= "") and (" &#183; " .. html(an)) or "")
   end
   elro._dockTitle = t

@@ -22,6 +22,8 @@ H.sections = {
   { title = "Getting about", rows = {
     { "mapgoto <id|area>", "walk to a room id, or the nearest room of an area",
       "Speedwalk to a room id, or to the nearest room of a named area (part of the name is enough). Double-clicking a room on the map walks there too, as does 'Walk here' in its right-click menu. Recorded exits ('crawl hole') are walked with their own command." },
+    { "mapshow <id>", "show a room on the map",
+      "Centre the map on a room id and ring it, without walking: to see where a room you cannot reach lies. The map shows you there until your next move, which puts the view back. It says how many steps away the room is, or that no known path leads there. 'mapsearch <text>' finds ids." },
     { "mapnear [terrain]", "walk to the nearest room of a terrain",
       "Walk to the nearest room of a terrain: heal, shop, port and so on. Bare, the names you can search for." },
     { "mapmark [name]", "name the room you are in; typing the name walks there",

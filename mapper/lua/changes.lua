@@ -5,8 +5,10 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "mapshow <id> shows a room on the map without walking there, ringed until you move, and says how far it is or that no known path leads there.", "maphelp mapshow" },
     { "mapmobs seen off holds after a restart, and maphelp mapnotes tells of it.", "maphelp mapmobs" },
     { "In the game's xml mode a spell gate and a dark room are known again, so 'enter gate' records no exit.", "maphelp auto" },
+    { "The layout watchdog no longer stays armed after a relayout that ran at once, was cancelled or failed; a minute later it used to stop another package's script.", "maphelp mapwd" },
   } },
   { version = "0.10.0", date = "2026-11-20", items = {
     { "mapmanual (experimental) maps an area the game sends no map for, from what its rooms show, taking it to be a grid except where an exit has no way back (a dive, a fall), and joins it to the game's map where you walk in and out while learning, so speedwalks go through; mapmanual same joins two rooms a warp makes look apart.", "maphelp mapmanual" },

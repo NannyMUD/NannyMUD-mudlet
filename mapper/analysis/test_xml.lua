@@ -36,6 +36,15 @@ _, _, sp = X.plan("and a door.</long> Hm.")
 eq(span(sp, "long") and span(sp, "long")[2], 11, "the close ends it mid-line")
 eq(#X.stack, 0, "...and nothing is open after")
 
+-- game text naming a known class ("shield <player>: ...") stays open only until the prompt
+X.known.player = true
+X.plan("shield <player>: cast shield around player")
+eq(#X.stack, 1, "a known name in game text opens its class")
+X.prompt()
+_, _, sp = X.plan("You hit the boar.")
+eq(#sp, 0, "...and the prompt ends it, so the next line is not painted")
+X.known.player = nil
+
 -- game text with angle brackets is not a class
 _, _, sp = X.plan("give <item> to <player>")
 eq(#sp, 0, "no proven pair: no span")
@@ -81,6 +90,26 @@ eq(buf[1], "[Dyers] Ilse lost connection to", "the open tag goes once the next l
 eq(buf[2], "    NannyMUD.", "...and the close on its own line")
 eq(cur, #buf, "the cursor is back on the line being read")
 moveCursor, moveCursorEnd, getSelection, getLineNumber = nil, nil, nil, nil
+
+-- å, ä and ö are two bytes but one console column: the cuts and spans are in columns
+local cuts, spansAt = {}, {}
+selectSection = function(x, n) cuts[#cuts + 1] = x .. "+" .. n return true end
+X.on_line("t", function(info) spansAt = info.spans end)
+line = "<said>Jobbigt när hans script går sönder...</said>" ; X.strip()
+X.on_line("t", nil)
+eq(cuts[1], "43+7", "the close after ä, å and ö is cut at its column")
+eq(cuts[2], "0+6", "...the open at the start")
+eq(spansAt[1] and (spansAt[1][1] .. "+" .. spansAt[1][2]), "0+37", "...and the span is counted in columns")
+eq(X.col("ö🙂x", 6), 3, "a 4-byte character is two columns, as Mudlet counts them")
+cuts = {}
+line = "Dewynjr says: <said>snart kommer du tyvärr förlora stadens gunst :)</said>" ; X.strip()
+eq(cuts[1], "67+7", "a say opened mid-line: the close after ä and ö is cut at its column")
+eq(cuts[2], "14+6", "...the open after the name")
+cuts = {}
+getCurrentLine = function() return line:gsub("Ã¤", "ä"):gsub("Ã¶", "ö") end
+line = "Dewynjr says: <said>snart kommer du tyvÃ¤rr fÃ¶rlora stadens gunst :)</said>" ; X.strip()
+getCurrentLine = nil
+eq(cuts[1], "67+7", "an encoding repair before us: the close is cut where the console has it")
 selectSection = function() return true end
 replace = function() end
 
@@ -90,6 +119,13 @@ eq(X.untag("<club_tailors_low>(>Tailors Info<) Ilse enters.</club_tailors_low>")
    "(>Tailors Info<) Ilse enters.", "untag: a pair in the text is cut, the text's own <> stay")
 eq(X.untag("give <item> to <player>"), "give <item> to <player>", "untag: no proof, no cut")
 eq(X.known.club_tailors_low, nil, "untag learns no names")
+local club = "<Body Builders_low>[BB] Gruff joined the club!</Body Builders_low>"
+eq(X.untag(club), "[BB] Gruff joined the club!", "a class with a space in its name is cut from a channel message")
+local _, _, csp, ctext = X.plan(club)
+eq(ctext, "[BB] Gruff joined the club!", "...and from a line")
+eq(csp[1] and csp[1][3], "Body Builders_low", "...the class named in full")
+X.known["Body Builders_low"] = nil
+eq(X.untag('<sound class="a b"/>x'), "x", "a tag with attributes keeps its short name")
 eq(#X.stack, stack, "...and leaves the console's open classes alone")
 
 print(string.format("test_xml: %d check(s), %d failure(s)", checks, fail))

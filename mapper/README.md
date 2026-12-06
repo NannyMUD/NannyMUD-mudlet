@@ -123,6 +123,7 @@ In Mudlet, `maphelp` lists these, `maphelp <command>` shows one in full and `map
 ### Getting about
 
 - **`mapgoto <id|area>`** Speedwalk to a room id, or to the nearest room of a named area (part of the name is enough). Double-clicking a room on the map walks there too, as does 'Walk here' in its right-click menu. Recorded exits ('crawl hole') are walked with their own command.
+- **`mapshow <id>`** Centre the map on a room id and ring it, without walking: to see where a room you cannot reach lies. The map shows you there until your next move, which puts the view back. It says how many steps away the room is, or that no known path leads there. 'mapsearch <text>' finds ids.
 - **`mapnear [terrain]`** Walk to the nearest room of a terrain: heal, shop, port and so on. Bare, the names you can search for.
 - **`mapmark [name]`** Remember the room you are in under a name: from then on typing that name walks there ('mapmark bank', later 'bank'). Bare, it marks 'here', and 'mapreturn' walks back: mark, go and sell, return. 'mapmarks' lists the marks, 'mapunmark <name>' forgets one and gives the word back. Marks are kept in the map.
 - **`mapavoid [id,...|sel]`** Keep speedwalks out of a room (bare, the one you are in): a death trap, an aggressive monster. The same as 'Lock' in the map's right-click menu. 'mapavoids' lists them.

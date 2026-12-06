@@ -431,5 +431,40 @@ sent = {}
 elro.cmd_coins("go 1")
 eq(sent[1], "back", "in a cave of forward and back, the step is said that way")
 
+-- a mine that shows the room again after a refusal, and names its ways in its exits line
+elro.cmd_coins("reset")
+local MINE = "The shaft of the mine [h]."
+elro.cmd_coins("on " .. MINE)
+K = elro.coins
+local function mine(exits, ...)
+  return { MINE, "A stone wall is an arm's length in front of you. Passages open to your left and right.",
+           "  There are " .. exits, ... }
+end
+drain() ; sent = {}
+turn("forward", mine("three obvious exits: left, right and back."))
+local m1 = K.at
+eq(K.heading, "north", "the mine: forward faces north")
+eq(K.walls[m1].north, true, "a way the exits line leaves out is a wall")
+eq(K.walls[m1].east == nil and K.walls[m1].west == nil, true, "...'to your left and right' both open")
+local drops = #sent
+local bump = mine("three obvious exits: left, right and back.")
+table.insert(bump, 1, "You walk forward and bump into stone. You cannot go that way.")
+turn("forward", bump)
+eq(K.at == m1 and #sent == drops, true, "a refusal that shows the room again is no move and drops nothing")
+local cart = mine("two obvious exits: forward and back.")
+table.insert(cart, 1, "A cart blocks the way and will not move.")
+turn("push", cart)
+eq(K.at == m1 and #sent == drops and (K.walls[m1] or {}).north, true, "a cart that will not move: no move, nothing changed")
+turn("push", { "There is nothing in front of you to push." })
+eq(K.at, m1, "nothing to push: no move")
+turn("tr", mine("two obvious exits: forward and back."))
+eq(K.heading, "east", "tr turns right on the spot")
+turn("push", mine("two obvious exits: forward and back."))
+eq(K.edges[m1].east ~= nil, true, "a push that moves is a step forward")
+local m2 = K.at
+turn("back", { "<short>" .. MINE .. "</short>", "<exit>  There are two obvious exits: forward and back.</exit>",
+               "<item>" .. m1 .. " gold coin" .. (m1 == 1 and "" or "s") .. ".</item>" })
+eq(K.at == m1 and K.edges[m2].west == m1, true, "in xml mode the coins are read through their tags")
+
 print(string.format("test_coins: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

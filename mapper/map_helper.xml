@@ -100,6 +100,13 @@ elro.nmp_line(matches[2])</script>
 				<regex>^mapgoto (.+)$</regex>
 				</Alias>
 				<Alias isActive="yes" isFolder="no">
+					<name>mapshow</name>
+					<script>elro.with_rest(matches[2], elro.map_show)</script>
+					<command></command>
+					<packageName></packageName>
+					<regex>^mapshow(?:\s+(.*))?$</regex>
+				</Alias>
+				<Alias isActive="yes" isFolder="no">
 					<name>mapnear</name>
 					<script>elro.with_rest(matches[2], elro.map_near)</script>
 					<command></command>

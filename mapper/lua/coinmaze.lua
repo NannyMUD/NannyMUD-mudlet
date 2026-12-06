@@ -17,6 +17,13 @@ C.desc = C.desc or {}                       -- room -> dir -> what the room said
 local WORDS = {
   -- a whole line that means the move went nowhere
   wall = { ["You cannot go that way."] = true, ["What?"] = true, ["You walk into a wall."] = true },
+  wallEnd = { "You cannot go that way%.$" },  -- the same at a line's end ("...bump into stone. You cannot go that way.")
+  -- a whole line that means you did not move, though the way may open later; the room may follow
+  still = { ["A cart blocks the way and will not move."] = true,
+            ["There is nothing in front of you to push."] = true },
+  -- commands that are a relative move or turn under another name
+  relAlias = { push = "forward" },
+  turnAlias = { tl = 3, tr = 1 },
   -- a relative room telling what lies at each side; behind is never told
   sides = { { "in front of you", 0 }, { "to your right", 1 }, { "to your left", 3 } },
   closed = { "wall" },                      -- a side worded with one of these is no way
@@ -317,7 +324,27 @@ end
 
 -- A room that says what lies at its sides: a wall where it says so or says nothing,
 -- a way to try where it names one. Behind is never told.
-local function note_sides(n, text, h)
+-- An exits line in relative words ("left and back") is the room's ways, read for the facing h.
+-- Returns true when it was such a line.
+local function sides_from_exits(n, exits, h)
+  if not exits then return false end
+  local listed = {}
+  for w in exits:gmatch("%a+") do if REL[w] then listed[w] = true end end
+  if not next(listed) then return false end
+  for w, k in pairs(REL) do
+    local d = turn_to(h, k)
+    if listed[w] then
+      if C.walls[n] then C.walls[n][d] = nil end
+    elseif not (C.edges[n] and C.edges[n][d]) then
+      C.walls[n] = C.walls[n] or {}
+      C.walls[n][d] = true
+    end
+  end
+  return true
+end
+
+local function note_sides(n, text, h, exits)
+  if sides_from_exits(n, exits, h) then return end
   text = (text or ""):lower()
   if not tells_sides(text) then return end
   for _, s in ipairs(WORDS.sides) do
@@ -377,10 +404,10 @@ function elro.coins_sent(text)
   local now = elro.now_ms()
   while C.q[1] and now - C.q[1].at > elro.sentAgeMs do table.remove(C.q, 1) end
   local c = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  local t = { at = now, dir = move_dir(text), rel = REL[c], cur = elro.current, off = elro.offmap }
+  local t = { at = now, dir = move_dir(text), rel = REL[WORDS.relAlias[c] or c], cur = elro.current, off = elro.offmap }
   -- a cave of forward and back refuses compass words: not a move
   if C.relSeen and t.dir and COMPASS_I[t.dir] then t.dir = nil end
-  t.turn = ({ ["turn right"] = 1, ["turn left"] = 3, ["turn around"] = 2 })[c]
+  t.turn = ({ ["turn right"] = 1, ["turn left"] = 3, ["turn around"] = 2 })[c] or WORDS.turnAlias[c]
   if C.looking then t.look, t.dir, t.rel, C.looking = true, nil, nil, nil end
   C.q[#C.q + 1] = t
 end
@@ -389,11 +416,21 @@ function elro.coins_line(l)
   local t = C.q[1]
   if not t or not (t.dir or t.rel or t.look or t.turn) then return end
   l = (l or ""):gsub("^>%s*", "")
+  -- in the game's xml mode the line still has its tags here ("<item>10 gold coins.</item>")
+  if l:find("<", 1, true) then
+    l = (NannyXml and NannyXml.untag) and NannyXml.untag(l) or l:gsub("</?[%a_][^<>]*>", "")
+    l = l:gsub("^>%s*", "")
+  end
   if not t.first and l:match("%S") then t.first = l end
   if t.look then return end
   if t.name then t.text = (t.text or "") .. " " .. l end
   if l == C.name then t.name = true end
   if WORDS.wall[l] then t.wall = true end
+  for _, p in ipairs(WORDS.wallEnd) do if l:match(p) then t.wall = true end end
+  if WORDS.still[l] then t.still = true end
+  if t.name and l:match("obvious exits?:") then
+    for w in l:lower():gmatch("%a+") do if REL[w] then t.exits = l:lower() end end
+  end
   local n = tonumber(l:match("^(%d+) gold coins?%.$"))
   if n and not t.coins then t.coins = n end
 end
@@ -519,7 +556,7 @@ local function prompt_once()
     -- turned on the spot unless the game did not know the command
     if t.first and t.first ~= UNKNOWN then
       C.heading = turn_to(C.heading, t.turn)
-      if C.at then note_sides(C.at, t.text or t.first, C.heading) ; refresh_stubs() end
+      if C.at then note_sides(C.at, t.text or t.first, C.heading, t.exits) ; refresh_stubs() end
       C.relSeen = true
       maze_echo("facing " .. C.heading)
       here_echo()
@@ -536,8 +573,12 @@ local function prompt_once()
   -- no room of the maze's name was shown: out of the maze if the game named a real room this
   -- turn; a wall only on the game's own words; anything else may be another room, so where the
   -- player is becomes unknown
-  if not t.name then
-    if elro.current ~= t.cur or (t.off and not elro.offmap) then
+  -- a refusal may show the room again: still no move
+  if not t.name or t.wall or t.still then
+    if t.still then
+      maze_echo("did not move")
+      here_echo()
+    elseif elro.current ~= t.cur or (t.off and not elro.offmap) then
       C.at = nil
       release_view()
     elseif C.at and t.wall then
@@ -593,7 +634,8 @@ local function prompt_once()
     C.used[n] = true ; C.at = n
     msg = string.format("new room %d, dropped %d", n, n)
   end
-  local fixed = C.relSeen and facing_from_text(C.at, t.text)
+  -- a room worded anew each time (carts that move) cannot tell the facing
+  local fixed = C.relSeen and not t.exits and facing_from_text(C.at, t.text)
   if fixed and fixed ~= C.heading then
     msg = msg .. string.format(" (facing corrected from %s to %s by the room's own words)", C.heading or "north", fixed)
     C.heading = fixed
@@ -630,7 +672,7 @@ local function prompt_once()
       rev = nil
     end
   end
-  note_sides(C.at, t.text, C.heading)
+  note_sides(C.at, t.text, C.heading, t.exits)
   draw_room(C.at, prev, t.dir)
   if rev then
     setExit(coin_id(C.at), coin_id(prev), rev) ; elro.cs_dirty(coin_id(C.at))

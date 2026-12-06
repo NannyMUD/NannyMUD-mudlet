@@ -1726,7 +1726,7 @@ function elro.bg_tick(site)
   -- purpose: that is what makes the watchdog work on a foreground relayout too.
   local n = elro._wdN
   if n and n > 1 then elro._wdN = n - 1
-  else elro._wdN = 512 ; elro.wd_hook_arm() ; elro.wd_check(site) end
+  elseif elro._wdT0 then elro._wdN = 512 ; elro.wd_hook_arm() ; elro.wd_check(site) end
   local bg = elro._bg
   if not bg or not bg.live then return end
   -- No-yield window: stock 5.1 cannot yield across a pcall, so a caller that
@@ -1851,6 +1851,7 @@ function elro.bg_step()
     elro._bgGuard = nil
     elro._writeArea, elro._writeCleared, elro._writeCo = nil, nil, nil
     elro._bg = nil
+    elro.wd_stop()
     cecho("\n<red>[elro] background relayout ERROR: " .. tostring(err) .. "\n<reset>")
     return
   end
@@ -1884,6 +1885,7 @@ function elro.bg_cancel(quiet)
   elro._bgGuard = nil
   elro._writeArea, elro._writeCleared, elro._writeCo = nil, nil, nil
   elro._bg = nil
+  elro.wd_stop()
   if not quiet then cecho("\n<yellow>[elro]: background relayout cancelled.\n<reset>") end
   return true
 end
@@ -2627,7 +2629,6 @@ local function relayout(all, quiet, spin)
   -- face-span diagnostics live for one whole relayout (not per compose)
   elro._faceSpans = nil
   elro._faceMinSpans = nil
-  elro.wd_start()
   -- Never run two coroutines on the same canvas: a full flush supersedes the
   -- in-flight run (cancel it); an incremental one defers to its retry.
   if elro.bg_busy() then
@@ -2639,6 +2640,7 @@ local function relayout(all, quiet, spin)
       return -1
     end
   end
+  elro.wd_start()
   -- restart the trace timeline and the per-step timing log for this run
   elro._trLast, elro._trIdle = nil, nil
   elro._stepTimeLog, elro._stepTimeSeg = {}, 0
@@ -2671,7 +2673,10 @@ local function relayout(all, quiet, spin)
     end
     st.bg = nil                                -- lost the race; fall through
   end
-  relayout_body(st)
+  -- A foreground run must disarm the watchdog even when it errors.
+  local ok, err = xpcall(function() relayout_body(st) end, debug.traceback)
+  elro.wd_stop()
+  if not ok then error(err, 0) end
   return st.n
 end
 
@@ -3473,7 +3478,9 @@ function elro.highlight_paint(id)
   -- aOut is the RIM alpha and aIn the CENTRE (highlightRoom's real order). The
   -- occluded and maze values are passed through unchanged on purpose.
   local col, rad, aOut, aIn
-  if getRoomUserData(id, "occl") == "1" then
+  if elro._shown == id then
+    col, rad, aOut, aIn = { 0, 230, 255 }, 1.6, 255, 60     -- mapshow's room, until you move
+  elseif getRoomUserData(id, "occl") == "1" then
     col = (elro.classColours and elro.classColours.occluded) or { 255, 210, 0 }
     rad = elro.onEdgeHiRadius or 0.6
     aOut, aIn = elro.onEdgeHiFill or 25, elro.onEdgeHiEdge or 255
@@ -5051,6 +5058,11 @@ end
 function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
   if not id then return end
   elro.offmap = nil            -- any mapped room ends an excursion off the map
+  if elro._shown then
+    local s = elro._shown
+    elro._shown = nil
+    elro.highlight_paint(s)
+  end
   local _pfTotal
   if elro.profOn then elro._prof = {} ; _pfTotal = pf("total") end
   if dir == nil or dir == "" then dir = "none" end
@@ -6156,11 +6168,18 @@ if type(addMapEvent) == "function" and type(registerAnonymousEventHandler) == "f
   end)
 end
 
+-- The player's own room while NannyBasics' banner shows it: the overlay leaves it to the banner.
+function elro.banner_covers(room)
+  local b = type(NannyBasics) == "table" and NannyBasics.banner
+  return b and b.on and room ~= nil and room == elro.current or false
+end
+
 -- The map's info overlay names the notes of the clicked room (or the player's own). Mudlet has
 -- no hover for rooms; a click selects one.
 local NOTE_INFO = "Notes"
 if type(registerMapInfo) == "function" then
   pcall(registerMapInfo, NOTE_INFO, function(room)
+    if elro.banner_covers(room) then return "" end
     local t = room and note_lines(room) or {}
     if #t == 0 then return "" end
     local s = "Notes: " .. table.concat(t, " \194\183 ")      -- a middle dot; the overlay is plain text
@@ -6199,6 +6218,7 @@ end
 local AREA_INFO = "Area exits"
 if type(registerMapInfo) == "function" then
   pcall(registerMapInfo, AREA_INFO, function(room)
+    if elro.banner_covers(room) then return "" end
     return elro.area_exits_text(room), false, false, 140, 170, 255
   end)
   if type(enableMapInfo) == "function" then pcall(enableMapInfo, AREA_INFO) end
@@ -6552,6 +6572,29 @@ function elro.goto_area(name)
   else
     cecho("\n<red>[elro]: no known path into '" .. nm .. "'.\n<reset>")
   end
+end
+
+-- mapshow <id>: centre the map on a room and ring it until the next move
+function elro.map_show(arg)
+  local id = tonumber((arg or ""):match("^#?(%d+)$"))
+  if not id then cecho("\n<yellow>[elro]: usage: mapshow <room id>\n<reset>") return end
+  if not roomExists(id) then
+    cecho("\n<red>[elro]: no room " .. id .. ". 'mapsearch <text>' finds ids.\n<reset>") return
+  end
+  local old = elro._shown
+  elro._shown = id
+  if old and old ~= id then elro.highlight_paint(old) end
+  elro.highlight_paint(id)
+  centerview(id)
+  local here, way = elro.here_room(), "you are off the map"
+  if here == id then way = "you are here"
+  elseif here then
+    way = getPath(here, id) and (#speedWalkDir .. " steps from you; 'mapgoto " .. id .. "' walks there")
+      or "no known path from you"
+  end
+  local area = getRoomAreaName(getRoomArea(id)) or "?"
+  cecho(string.format("\n<cyan>[elro]: room %d, %s (%s): %s. The map shows you there until you move.\n<reset>",
+    id, getRoomName(id) or "?", tostring(area), way))
 end
 
 -- mapgoto dispatch: a bare number is a room id, anything else is an area name.
