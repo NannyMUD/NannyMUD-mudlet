@@ -58,8 +58,23 @@ B.CHIP = {
 }
 -- the chips shown: what the picture cannot tell
 B.FLAG = { heal = true, shop = true, holy = true, unholy = true }
--- the edge under the strip for a special place
-B.EDGE = { heal = "#5ad07a", holy = "#e8c860", unholy = "#d03040" }
+-- the edge under the strip for a special place, in the mapper's colours and rank order; the
+-- mapper's own table wins when it is loaded
+B.EDGE = { heal = "#ff5f8c", shop = "#96f53c", holy = "#e1d7f5", unholy = "#782d55" }
+B.EDGE_ORDER = { "heal", "shop", "holy", "unholy" }
+
+function B.edge_of(terrain)
+  local m = rawget(_G, "elro") and type(elro.terrain) == "table" and elro.terrain
+  for _, t in ipairs(B.EDGE_ORDER) do
+    if B.has(terrain, t) then
+      local col = m and type(m[t]) == "table" and m[t].col
+      if type(col) == "table" and #col == 3 then
+        return string.format("#%02x%02x%02x", col[1], col[2], col[3])
+      end
+      return B.EDGE[t]
+    end
+  end
+end
 
 -- words that change the picture only when one is named for them (indoors+shop.png): otherwise
 -- they show as chips and edges
@@ -345,6 +360,10 @@ local EXIT_CSS = {
     .. " QLabel::hover{ background-color: rgba(140,170,255,0.30); border: 1px solid #dde6ff; }",
   -- a place in the rose with no exit
   none = "QLabel{ background-color: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.08); border-radius: 4px; }",
+  -- an exit the room does not list, known from the map: the mapper's purple
+  special = "QLabel{ background-color: rgba(50,20,75,0.60); color: #e2ccff; font-weight: bold; font-size: 9pt;"
+    .. " border: 1px solid #a070e0; border-radius: 4px; qproperty-alignment: AlignCenter; }"
+    .. " QLabel::hover{ background-color: rgba(195,110,255,0.30); border: 1px solid #f0e0ff; }",
 }
 local CAPTION_CSS = "QLabel{ background-color: rgba(10,30,70,0.55); color: #c8d8ff; font-weight: bold; font-size: 8pt;"
   .. " border-radius: 3px; padding: 0 4px; qproperty-alignment: 'AlignVCenter | AlignRight'; }"
@@ -389,9 +408,24 @@ end
 
 local function esc(s) return (tostring(s or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
 
+-- thin when the vitals strip shows the rose: the exits are there, so the banner is one line
+B.THIN_H = 30
+function B.thin()
+  local S = N.strip
+  return type(S) == "table" and S.rose and S.style == "strip" or false
+end
+
 local function draw_title()
   local r = B.room or {}
   local area = tostring(r.area or ""):upper()
+  if B.thin() then
+    B.title:echo(string.format(
+      "<span style='font-family: Georgia, serif; font-size: 12pt; font-weight: bold; color: #ffffff;'>%s</span>"
+      .. "<span style='font-size: 10pt; color: rgba(255,255,255,0.85);'>&nbsp;&nbsp;%s</span>%s",
+      esc(area ~= "" and area or "?"), esc(r.name or ""),
+      r.num and r.num > 0 and ("<span style='font-size: 9pt; color: rgba(255,255,255,0.45);'> &#183; " .. r.num .. "</span>") or ""))
+    return
+  end
   B.title:echo(string.format(
     "<div style='font-family: Georgia, serif; font-size: 14pt; font-weight: bold; color: #ffffff;'>%s</div>"
     .. "<div style='font-size: 9pt; color: rgba(255,255,255,0.82);'>%s%s</div>",
@@ -419,8 +453,11 @@ function B.fit(w, h)
   local r = B.room or {}
   local x = w - 8
   local exits = r.exits_sorted or {}
+  local thin = B.thin()
+  if thin then exits = {} end
+  draw_title()
   B.rose_cells, B.captions = B.rose_cells or {}, B.captions or {}
-  if h >= 66 then
+  if h >= 66 and not thin then
     local cw, ch = 30, math.floor((h - 10) / 3)
     x = x - 3 * cw - 4
     local y0 = math.floor((h - 3 * ch - 4) / 2)
@@ -482,11 +519,11 @@ function B.fit(w, h)
     local l = pool(B.exits, "NBB_exit", i)
     local bw = 12 + 8 * select(2, e.label:gsub("[^\128-\191]", ""))
     x = x - bw
-    l:setStyleSheet(e.away and EXIT_CSS.away or EXIT_CSS[e.new])
+    l:setStyleSheet(e.hidden and EXIT_CSS.special or e.away and EXIT_CSS.away or EXIT_CSS[e.new])
     l:echo(esc(e.label))
     l:move(x, math.floor((h - 24) / 2)) ; l:resize(bw, 24) ; l:show()
     local dir = e.dir
-    l:setClickCallback(function() send(dir) end)
+    l:setClickCallback(function() B.go(e) end)
     pcall(function() l:setToolTip(e.tip) end)
     pcall(function() l:setCursor("PointingHand") end)
     x = x - 4
@@ -496,9 +533,13 @@ function B.fit(w, h)
   local terr = r.chips or {}
   for i = #terr, 1, -1 do
     local l = pool(B.chips, "NBB_chip", i)
-    x = x - 26
-    l:echo(terr[i].icon)
-    l:move(x, math.floor((h - 26) / 2)) ; l:resize(26, 26) ; l:show()
+    -- thin, the line has room to say what the icon stands for
+    local short = thin and terr[i].short
+    local cw = short and (30 + 7 * select(2, short:gsub("[^\128-\191]", ""))) or 26
+    x = x - cw - (short and 6 or 0)
+    l:echo(short and ("<span style='font-size: 12pt;'>" .. terr[i].icon .. "</span>"
+      .. "<span style='font-size: 9pt; color: rgba(255,255,255,0.80);'>&nbsp;" .. esc(short) .. "</span>") or terr[i].icon)
+    l:move(x, math.floor((h - 26) / 2)) ; l:resize(cw, 26) ; l:show()
     pcall(function() l:setToolTip((esc(terr[i].tip):gsub("\n", "<br>"))) end)
   end
   for i = #terr + 1, #B.chips do B.chips[i]:hide() end
@@ -511,16 +552,33 @@ function B.map_chips(id)
   local out = {}
   if type(elro) ~= "table" or not id or type(roomExists) ~= "function" or not roomExists(id) then return out end
   local notes = type(elro.note_lines) == "function" and elro.note_lines(id) or {}
-  if #notes > 0 then out[#out + 1] = { icon = "📝", tip = table.concat(notes, "\n") } end
+  if #notes > 0 then
+    out[#out + 1] = { icon = "📝", tip = table.concat(notes, "\n"),
+      short = B.cut(notes[1], 32) .. (#notes > 1 and (" +" .. (#notes - 1)) or "") }
+  end
   local m = elro.mobs
   local rows = type(m) == "table" and type(m.rows) == "function" and m.on and m.on() and m.rows(id) or {}
   if #rows > 0 then
     local t = {}
     for _, r in ipairs(rows) do t[#t + 1] = m.describe(r) end
-    out[#out + 1] = { icon = "🐾", tip = "Seen here:\n" .. table.concat(t, "\n") }
+    out[#out + 1] = { icon = "🐾", tip = "Seen here:\n" .. table.concat(t, "\n"),
+      short = B.cut(t[1], 28) .. (#t > 1 and (" +" .. (#t - 1)) or "") }
   end
   return out
 end
+
+-- a text cut to n letters, with an ellipsis when it was longer
+function B.cut(s, n)
+  s = tostring(s or ""):gsub("\n.*", "")
+  local out, k = {}, 0
+  for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    k = k + 1
+    if k > n then return table.concat(out) .. "…" end
+    out[#out + 1] = ch
+  end
+  return s
+end
+B.CHIP_WORD = { heal = "healing", shop = "shop", holy = "holy ground", unholy = "unholy ground" }
 
 local function area_of(id)
   if type(getRoomArea) ~= "function" or type(roomExists) ~= "function" or not roomExists(id) then return nil end
@@ -548,12 +606,42 @@ local function sorted_exits(ex, here)
     out[#out + 1] = { dir = dir, label = label, new = not mapped, away = label ~= (B.SHORT[dir] or dir),
                       tip = mapped and tip or (dir .. ": not on your map yet") }
   end
+  -- exits the room does not list ('enter tent'), from the map: the mapper keeps each one it saw
+  -- walked, with the command(s) that take it, joined by ";;" when there are several
+  if known and here and type(getSpecialExitsSwap) == "function" and roomExists(here) then
+    local listed = {}
+    for _, e in ipairs(out) do listed[e.dir] = true end
+    local ok, sp = pcall(getSpecialExitsSwap, here)
+    for cmd, id in pairs(ok and type(sp) == "table" and sp or {}) do
+      cmd = tostring(cmd)
+      local cmds = {}
+      for c in (cmd .. ";;"):gmatch("(.-);;") do if c ~= "" then cmds[#cmds + 1] = c end end
+      if #cmds > 0 and not listed[cmd] then
+        local label = table.concat(cmds, ", ")
+        local tip = label
+        id = tonumber(id)
+        local nm = id and type(getRoomName) == "function" and getRoomName(id)
+        if nm and nm ~= "" then tip = tip .. ": " .. nm end
+        local a = id and area_of(id)
+        local an = home and a and a ~= home and type(getRoomAreaName) == "function" and getRoomAreaName(a)
+        if type(an) == "string" and an ~= "" then tip = tip .. " (" .. an .. ")" end
+        out[#out + 1] = { dir = cmd, cmds = cmds, label = label, hidden = true, new = false, away = false,
+                          tip = tip .. " (not listed: from your map)" }
+      end
+    end
+  end
   table.sort(out, function(a, b)
     local oa, ob = B.ORDER[a.dir] or 99, B.ORDER[b.dir] or 99
     if oa ~= ob then return oa < ob end
     return a.dir < b.dir
   end)
   return out
+end
+B.sorted_exits, B.EXIT_CSS = sorted_exits, EXIT_CSS
+
+-- take an exit: its command, or each of the commands the map has for it
+function B.go(e)
+  for _, c in ipairs(e.cmds or { e.dir }) do send(c) end
 end
 
 -- fade the picture area through black to the new picture
@@ -569,10 +657,9 @@ end
 function B.room_info(v)
   if type(v) ~= "table" or not B.on then return end
   build()
-  local terr, edge = {}, nil
+  local terr, edge = {}, B.edge_of(v.terrain)
   for _, t in ipairs(type(v.terrain) == "table" and v.terrain or {}) do
-    if B.CHIP[t] and B.FLAG[t] then terr[#terr + 1] = { icon = B.CHIP[t], tip = t } end
-    edge = edge or B.EDGE[t]
+    if B.CHIP[t] and B.FLAG[t] then terr[#terr + 1] = { icon = B.CHIP[t], tip = t, short = B.CHIP_WORD[t] } end
   end
   for _, c in ipairs(B.map_chips(tonumber(v.num))) do terr[#terr + 1] = c end
   local set, key = B.scene(v.terrain, v.name)
@@ -621,7 +708,13 @@ function B.room_info(v)
   B.slot()
 end
 
-function B.height() return B.H end
+function B.height() return B.thin() and B.THIN_H or B.H end
+
+-- the strip took or gave back the rose: a new height and layout
+function B.relayout()
+  if B.room then B.slot() end
+  if B.w then pcall(B.fit, B.w, B.h) end
+end
 
 function B.slot()
   if type(MudletBorders) ~= "table" then return end

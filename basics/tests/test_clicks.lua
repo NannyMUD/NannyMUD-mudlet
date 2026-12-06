@@ -124,7 +124,7 @@ eq(sent[#sent], "south", "clicking an exit walks there")
 eq(made.NBB_chip1.text, "✨", "a chip only for what the picture cannot show")
 eq(made.NBB_chip1.tip, "holy", "...with the word on hover")
 eq(made.NBB_chip2, nil, "no chip for forest or road")
-eq(made.NBB_bg.css:find("#e8c860", 1, true) ~= nil, true, "holy ground edges the strip in gold")
+eq(made.NBB_bg.css:find("#e1d7f5", 1, true) ~= nil, true, "holy ground edges the strip in the mapper's holy colour")
 eq(made.NBB_bg.css:find("#0f3d1e", 1, true) ~= nil, true, "the forest background")
 
 -- a smaller room: the extra buttons and chips go away
@@ -192,7 +192,7 @@ handlers["gmcp.Room.Info"]()
 eq(made.NBB_pic.css:find("forest+snow.png", 1, true) ~= nil, true, "the picture is shown")
 eq(made.NBB_pic.shown, true, "...once")
 eq(made.NBB_bg.css:find("#246d35", 1, true) ~= nil, true, "the strip behind it in the forest's colour")
-eq(made.NBB_bg.css:find("#e8c860", 1, true) ~= nil, true, "...still edged for holy ground")
+eq(made.NBB_bg.css:find("#e1d7f5", 1, true) ~= nil, true, "...still edged for holy ground")
 eq(made.NBB_shade.shown, true, "a shade behind the title on a picture")
 slotted.spec.cb(0, 0, 1000, 72)
 eq(made.NBB_pic.x .. "," .. made.NBB_pic.w, "360,400", "a narrow picture right of the middle, its own width")
@@ -304,6 +304,14 @@ eq(made.NBB_chip1.text, "📝", "a chip for the room's notes")
 eq(made.NBB_chip1.tip, "orc guard<br>2 swords", "...listing them on hover")
 eq(made.NBB_chip2.tip:find("An orc 3/4", 1, true) ~= nil, true, "a chip for the monsters seen")
 elro, roomExists, getRoomArea, getRoomAreaName, getRoomName = nil, nil, nil, nil, nil
+
+-- the edge: the mapper's colours, healing first
+eq(B.edge_of({ "holy", "heal" }), "#ff5f8c", "a healing place edges in the mapper's pink")
+eq(B.edge_of({ "shop" }), "#96f53c", "...a shop in its lime")
+eq(B.edge_of({ "forest" }), nil, "...plain ground has no edge")
+elro = { terrain = { heal = { col = { 1, 2, 3 } } } }
+eq(B.edge_of({ "heal" }), "#010203", "...and the loaded mapper's own table wins")
+elro = nil
 
 print(string.format("test_clicks: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

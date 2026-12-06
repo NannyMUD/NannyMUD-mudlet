@@ -1,0 +1,343 @@
+-- The vitals styles: the real nannybasics.lua and strip.lua against fake widgets.
+--   luajit basics/tests/test_strip.lua
+local any ; any = setmetatable({}, { __index = function() return any end, __call = function() return any end })
+setmetatable(_G, { __index = function(_, k) return function() return any end end })
+gmcp = {}
+NannyBasics, MudletBorders = {}, {}
+function getMainWindowSize() return 2560, 1143 end
+function getMudletHomeDir() return os.getenv("TEMP") or "." end
+function calcFontSize() return 8, 15 end
+function getEpoch() return os.time() end
+function getMousePosition() return nil end
+yajl = { to_string = function() return "{...}" end }
+os.remove(getMudletHomeDir() .. "/nanny_vitals.txt")
+
+-- fake widgets: each remembers its text, value, place and whether it is shown
+local made = {}
+local function widget(o)
+  local w = { o = o, shown = true }
+  setmetatable(w, { __index = function() return function() end end })
+  function w:echo(s) self.text = s end
+  function w:setValue(v, m, s) self.v, self.m, self.label = v, m, s end
+  function w:move(x, y) self.x, self.y = x, y end
+  function w:resize(a, b) self.w, self.h = a, b end
+  function w:show() self.shown = true end
+  function w:hide() self.shown = false end
+  function w:setToolTip(t) self.tip = t end
+  function w:setStyleSheet(s) self.css = s end
+  function w:setClickCallback(f) self.click = f end
+  if o and o.name then made[o.name] = w end
+  return w
+end
+local function gauge(o)
+  local g = widget(o)
+  g.front, g.back, g.text = widget({}), widget({}), widget({})
+  g.text.setToolTip = function(self, t) g.tip = t end
+  return g
+end
+Geyser = setmetatable({ Container = { new = function(_, o) return widget(o) end },
+  Label = { new = function(_, o) return widget(o) end },
+  Gauge = { new = function(_, o) return gauge(o) end } }, { __index = function() return any end })
+
+local HERE = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "../"
+dofile(HERE .. "border.lua")
+dofile(HERE .. "nannybasics.lua")
+local N = NannyBasics
+os.remove(getMudletHomeDir() .. "/nanny_vitals_rose.txt")
+local sent = {}
+send = function(c) sent[#sent + 1] = c end
+dofile(HERE .. "banner.lua")
+dofile(HERE .. "strip.lua")
+local S = N.strip
+
+local fail, checks = 0, 0
+local function eq(got, want, what)
+  checks = checks + 1
+  if got ~= want then
+    fail = fail + 1
+    print(string.format("FAIL %-56s got %s want %s", what, tostring(got), tostring(want)))
+  end
+end
+local function has(s, part, what) eq(type(s) == "string" and s:find(part, 1, true) ~= nil, true, what) end
+
+eq(S.style, "classic", "classic until asked for another")
+eq(S.box, nil, "...and the strip is not even made")
+
+-- the foe's exact health, in the classic gauge too
+N.foe_show({ name = "orc guard", shape = "good", health = 62.45 })
+eq(made.NannyFoe.v, 62.45, "the foe gauge takes the game's own percent")
+has(made.NannyFoe.label, "orc guard: good (62%)", "...and shows it")
+N.foe_show({ name = "rat", shape = "poor" })
+eq(made.NannyFoe.v, 35, "without one, the shape still gives a guess")
+
+S.cmd("strip")
+eq(S.style, "strip", "'nanny vitals strip' switches")
+eq(made.NannyFoe.shown, false, "...the classic gauges hide")
+eq(S.box.shown, true, "...the strip shows")
+eq(N.comps.vitals.hint_h, S.height(), "...and the pane asks for the strip's height")
+
+N.on_event(nil, "gmcp.Char.Vitals")
+gmcp.Char = { Vitals = { hp = 168, maxhp = 202, sp = 64, maxsp = 202, tox = 3, full = 40, soak = 0,
+  weight = 10, maxweight = 50 },
+  Status = { name = "Hero", level = 12, guild = "Strigoi", race = "elf", exp = 5000, np = 150,
+    neednp = 50, basenp = 100, gold = 1 },
+  Foe = { name = "orc guard", shape = "good", health = 62.45 } }
+N.on_event(nil, "gmcp.Char.Vitals")
+N.on_event(nil, "gmcp.Char.Status")
+N.on_event(nil, "gmcp.Char.Foe")
+has(S.hp.label, "168 / 202", "HP with its figures")
+eq(S.hp.v, 168, "...and its value")
+has(S.sp.label, "64 / 202", "SP likewise")
+has(S.name.text, "Hero", "the name by the input")
+has(S.name.text, "L12 &#183; Strigoi", "...with level and guild")
+eq(S.xp.v, 50, "the thin XP bar counts NP within the level")
+eq(S.xp.m, 100, "...against what the level takes")
+has(S.xp.tip, "NP 150 / 200", "...the figures on hover")
+has(S.foeName.text, "orc guard", "the foe by name")
+has(S.foeName.text, "&#183; good", "...its shape beside it")
+eq(S.foe.label, "", "...not on the gauge")
+has(S.foeName.text, "62.5%", "...with its exact health")
+eq(S.foe.v, 62.45, "...on its gauge")
+has(S.bodyG[1].label, "Tox 3", "the body gauges")
+has(S.bodyG[1].tip, "Tox 3%", "...the whole on hover")
+eq(S.body.y < S.hp.y and S.body.x > S.name.x, true, "...beside the name, not with the foe")
+eq(S.foe.h > S.hp.h, true, "the foe gauge is the tall one")
+eq(S.gxp.shown, false, "no guild yet: no guild bar")
+eq(S.mid.shown, false, "...and no guild column")
+
+gmcp.Guild = { Strigoi = { level = 56, form = "human", penalty = 40, points = 1500, next = 500, base = 1000,
+  stack = {}, stack_size = 6, wasp = { out = 1, hp = 90, maxhp = 120, level = 8 } } }
+N.on_event(nil, "gmcp.Guild.Strigoi")
+eq(S.mid.shown, true, "a guild: its column shows")
+has(S.mid.text, "L56 &#183; human", "...level and form")
+has(S.mid.text, "penalty 40%", "...the penalty")
+has(S.mid.text, "wasp 90/120", "...the wasp")
+eq(S.mid.text:find("0/6", 1, true), nil, "...but not the stack")
+eq(S.gxp.shown, true, "...and the guild bar")
+eq(S.gxp.v, 500, "...counting GP within the level")
+eq(S.gxp.m, 1000, "...against what the level takes")
+has(S.mid.text, "<b>STR</b> 0", "a card per stat, unchanged ones too")
+eq(S.harv == nil or not S.harv.shown, true, "no harvest: no harvest line or bar")
+eq(S.mid.text:find("harvest", 1, true), nil, "...nor its text")
+
+-- a harvest: the stat cards carry its share, a line and a thin bar count it down
+N.sbuffs.learned.harvest = { 100 }
+gmcp.Guild.Strigoi = { str = -2, dex = 3, temp = { dex = 1 } }
+N.on_event(nil, "gmcp.Guild.Strigoi")
+has(S.mid.text, "<b>STR</b> -2", "a guild loss on its card")
+has(S.mid.text, "#4a1c1c", "...in red")
+has(S.mid.text, "<b>DEX</b> +3 <span style='color:#6fb8e0;'>(+1)</span>", "a gain, the harvest's share in blue")
+has(S.mid.text, "<b>harvest</b> Dex +1 &#183; 1:40", "the harvest: what it gave and the time left")
+has(S.mid.text, "<td width='70' bgcolor='#2f6f9a'></td>", "...a bar in the line, full at the start")
+eq(S.mid.text:find("#1c2e3c", 1, true), nil, "...with nothing yet worn off")
+eq(S.harv == nil or not S.harv.shown, true, "...and no widget under the text")
+N.sbuffs.on.harvest.t = N.sbuffs.on.harvest.t - 40
+S.draw()
+has(S.mid.text, "1:00", "...counting down")
+has(S.mid.text, "<td width='42' bgcolor='#2f6f9a'></td><td width='28' bgcolor='#1c2e3c'>", "...and emptying")
+N.sbuffs.learned.harvest = nil
+S.draw()
+has(S.mid.text, "learning", "a length not learned yet says so")
+N.harvest_line("fades")
+eq(S.mid.text:find("2f6f9a", 1, true), nil, "the harvest fades: the bar goes")
+eq(S.mid.text:find("harvest", 1, true), nil, "...and its line")
+
+-- the Strigoi's row under the foe: the rotation and guild points per combat beat
+eq(S.rot and S.rot.shown, true, "a Strigoi gets a row under the foe")
+eq(S.foe.h, S.hp.h, "...and the foe gauge gives up its second row for it")
+has(S.rot.text, "Rotation: none set", "the rotation's line")
+gmcp.Guild.Strigoi = { soultick = { guild_points = 12000, combat_hb = 10, hb = 100 } }
+N.on_event(nil, "gmcp.Guild.Strigoi")
+has(S.rot.text, "1,200 gp/beat", "guild points per combat beat")
+N.rot.saved.variants.test, N.rot.saved.current = { "claw", "drain" }, "test"
+N.rot_draw()
+has(S.rot.text, "next: claw", "...the next power once a list is set")
+local mode = N.rot.saved.mode
+S.rot.click({ button = "LeftButton" })
+eq(N.rot.saved.mode ~= mode, true, "a click on it steps the mode")
+N.rot.saved.mode, N.rot.saved.variants.test, N.rot.saved.current = mode, nil, nil
+
+N.foe_show({})
+has(S.foeName.text, "no foe", "the fight over: no foe")
+eq(S.foe.v, 0, "...an empty gauge")
+
+-- the compass rose at the right end
+eq(S.rose, true, "the rose is on from the start")
+S.cmd("rose off")
+S.fit(1000, 90)
+S.room({ num = 5, exits = { north = 6, east = 0, up = 7 } })
+eq(S.roseCells.north.shown, false, "...and shows nothing while off")
+S.cmd("rose on")
+eq(S.rose, true, "'nanny vitals rose on' turns it on")
+S.fit(1000, 90)
+local cell = S.roseCells.north
+eq(cell.shown, true, "the north cell shows")
+eq(cell.text, "N", "...labelled")
+eq(cell.x >= 1000 - S.rose_w(), true, "...at the strip's right end")
+eq(S.foe.x + S.foe.w <= 1000 - S.rose_w(), true, "...and the fight column makes room for it")
+eq(S.div.shown and S.div.x, 1000 - S.rose_w(), "...behind a thin line")
+cell.click()
+eq(sent[#sent], "north", "clicking a cell walks there")
+eq(S.roseCells.east.text, "E", "an exit not on the map yet is shown too")
+eq(S.roseCells.west.text, "", "a direction without an exit is blank")
+eq(S.roseCells.x1.text, "Up", "up stands beside the rose")
+eq(S.roseCells.x2.shown, false, "...with nothing below it")
+eq(S.roseCells.cap1.shown, false, "no exit into another area: no caption")
+S.room({ num = 5, exits = { north = 6, up = 7, ["enter tent"] = 8 } })
+eq(S.roseCells.cap1.text, "enter tent", "a special exit gets a caption")
+has(S.roseCells.cap1.css, "#a070e0", "...in purple")
+eq(S.roseCells.x1.text, "Up", "...while up stays beside the rose")
+eq(S.roseCells.x2.shown, false, "...alone")
+S.roseCells.cap1.click()
+eq(sent[#sent], "enter tent", "...and a click on it goes")
+S.room({ num = 5, exits = { north = 6, east = 0, up = 7 } })
+
+-- an exit into another area: a caption with its name, left of the rose
+elro = {}
+roomExists = function() return true end
+getRoomArea = function(id) return id == 9 and 2 or 1 end
+getRoomAreaName = function(a) return a == 2 and "Darkwood" or "Town" end
+getRoomName = function() return "a room" end
+local w0 = S.rose_w()
+S.room({ num = 5, exits = { north = 9, south = 6 } })
+eq(S.roseCells.cap1.shown, true, "an exit into another area gets a caption")
+has(S.roseCells.cap1.text, "Darkwood", "...naming the area")
+eq(S.rose_w(), w0, "...and the rose keeps its width")
+eq(S.roseCells.cap1.x < S.roseCells.northwest.x, true, "...left of the rose")
+eq(S.roseCells.cap1.y, S.roseCells.north.y, "...on the row of its direction")
+eq(S.foe.x + S.foe.w <= 1000 - S.rose_w(), true, "...and the fight column makes room")
+S.roseCells.cap1.click()
+eq(sent[#sent], "north", "clicking the caption walks there")
+S.room({ num = 5, exits = { south = 6 } })
+eq(S.roseCells.cap1.shown, false, "the next room without one drops it")
+eq(S.rose_w(), w0, "...the rose still the same width")
+getRoomAreaName = function(a) return a == 2 and "The Very Long Forest of Names" or "Town" end
+S.room({ num = 5, exits = { north = 9 } })
+has(S.roseCells.cap1.text, "…", "a long area name is cut to fit")
+has(S.roseCells.cap1.tip, "The Very Long Forest of Names", "...and whole on hover")
+-- exits the room does not list, from the map: a purple caption each; several commands all go
+getSpecialExitsSwap = function() return { ["climb mountain"] = 12, ["open door;;enter"] = 13, south = 6 } end
+S.room({ num = 5, exits = { south = 6 } })
+local caps = {}
+for i = 1, 3 do local c = S.roseCells["cap" .. i] ; if c.shown then caps[c.text] = c end end
+eq(caps["climb mountain"] ~= nil, true, "a hidden exit the map knows gets a caption")
+has(caps["climb mountain"] and caps["climb mountain"].css, "#a070e0", "...in purple")
+has(caps["climb mountain"] and caps["climb mountain"].tip, "not listed", "...saying where it comes from")
+eq(caps["open door, enter"] ~= nil, true, "one taken by several commands lists them")
+caps["open door, enter"].click()
+eq(sent[#sent - 1] .. "/" .. sent[#sent], "open door/enter", "...and a click sends each")
+eq(caps.south, nil, "an exit the room lists is not doubled")
+getSpecialExitsSwap = nil
+elro, roomExists, getRoomArea, getRoomAreaName, getRoomName = nil, nil, nil, nil, nil
+-- the banner thins to one line while the strip has the rose
+local B = N.banner
+B.on = true
+B.room_info({ area = "Town", name = "The green", num = 2, exits = { north = 6, up = 7 }, terrain = { "heal" } })
+eq(B.height(), B.THIN_H, "with the rose on the strip the banner is thin")
+B.fit(1200, B.THIN_H)
+has(made.NBB_title.text, "TOWN", "...one line: the area")
+has(made.NBB_title.text, "The green", "...the room")
+eq(made.NBB_title.text:find("<div", 1, true), nil, "...not two")
+eq(made.NBB_exit1 == nil or not made.NBB_exit1.shown, true, "...and no exits: the rose has them")
+has(made.NBB_chip1.text, "healing", "a chip says what it stands for")
+S.cmd("rose off")
+eq(S.roseCells.north.shown, false, "'rose off' hides it")
+eq(S.div.shown, false, "...and its line")
+eq(N.banner.height(), N.banner.H, "...and the banner is tall again, with its own rose")
+eq(S.foe.x + S.foe.w > 1000 - S.rose_w(), true, "...and the fight column takes the room back")
+os.remove(getMudletHomeDir() .. "/nanny_vitals_rose.txt")
+
+-- hits: a ghost and a number on HP and on the foe
+local T = 1000
+local realEpoch = getEpoch
+getEpoch = function() return T end
+S.fx = {}
+gmcp.Char.Vitals = { hp = 200, maxhp = 200 }
+N.on_event(nil, "gmcp.Char.Vitals")
+eq(S.hp.label:find("rgba", 1, true), nil, "no change yet: no number")
+gmcp.Char.Vitals = { hp = 150 }
+N.on_event(nil, "gmcp.Char.Vitals")
+local gh = S.ghosts and S.ghosts.hp
+eq(gh and gh.shown, true, "a loss leaves a ghost")
+eq(gh.x, "75.00%", "...from the new level")
+eq(gh.w, "25.00%", "...up to the old")
+has(S.hp.label, ">-50</span>", "...and the loss by the figures")
+T = T + 0.5
+gmcp.Char.Vitals = { hp = 140 }
+N.on_event(nil, "gmcp.Char.Vitals")
+has(S.hp.label, ">-60</span>", "hits close together are summed")
+eq(gh.w, "30.00%", "...and the ghost reaches back to where they began")
+T = T + 0.3
+S.fx_tick(0.05)
+eq(gh.w, "30.00%", "the ghost holds a moment")
+T = T + 0.5
+S.fx_tick(0.05)
+eq(gh.w, "26.00%", "...then drains")
+for _ = 1, 20 do S.fx_tick(0.05) end
+eq(gh.shown, false, "...until it is gone")
+T = T + 2
+S.fx_tick(0.05)
+eq(S.hp.label:find(">-60<", 1, true), nil, "the number fades away")
+eq(S.fxTimer, nil, "...and nothing keeps ticking")
+T = T + 5
+gmcp.Char.Vitals = { hp = 180 }
+N.on_event(nil, "gmcp.Char.Vitals")
+has(S.hp.label, ">+40</span>", "a heal shows as a gain")
+eq(gh.shown, false, "...without a ghost")
+gmcp.Char.Vitals = { maxhp = 300 }
+N.on_event(nil, "gmcp.Char.Vitals")
+eq(S.fx.hp.frac, 0.6, "max HP alone moves the level, not a hit")
+
+N.foe_show({ name = "troll", shape = "good", health = 80 })
+eq(S.ghosts.foe == nil or not S.ghosts.foe.shown, true, "a new foe: no ghost")
+N.foe_show({ name = "troll", shape = "good", health = 72.5 })
+eq(S.ghosts.foe.shown, true, "a hit on the foe leaves a ghost")
+has(S.foeName.text, ">-7.5%</span>", "...and its loss by its health")
+N.foe_show({ name = "ogre", shape = "good", health = 90 })
+eq(S.ghosts.foe.shown, false, "the next foe starts clean")
+eq(S.foeName.text:find("-7.5", 1, true), nil, "...without the last one's number")
+N.foe_show({})
+getEpoch = realEpoch
+gmcp.Char.Vitals = { hp = 200, maxhp = 202 }
+N.on_event(nil, "gmcp.Char.Vitals")
+
+-- wimpy: a tick on the HP gauge, read off what the game prints
+os.remove(getMudletHomeDir() .. "/nanny_wimpy.lua")
+S.wimpy = {}
+eq(S.wimpy_hp(), nil, "no wimpy known: no tick")
+local function line(i, ...) N.WIMPY_LINES[i][2]({ "", ... }) end
+line(1, "40", "202")
+eq(S.wimpy_hp(), 40, "'wimpy' prints the HP you flee at")
+eq(S.ticks.strip.shown, true, "...a tick on the strip's HP gauge")
+eq(S.ticks.strip.x, "19.80%", "...at that share of max HP")
+has(S.ticks.strip.tip, "below 40 HP", "...saying so on hover")
+line(1, "50", "250")
+eq(S.wimpy.hero, "fifth", "a figure of max/5 is plain wimpy on")
+gmcp.Char.Vitals = { maxhp = 300 }
+N.on_event(nil, "gmcp.Char.Vitals")
+eq(S.wimpy_hp(), 60, "...which follows max HP")
+line(2)
+eq(S.wimpy_hp(), nil, "'Brave mode.' takes it away")
+eq(S.ticks.strip.shown, false, "...and the tick")
+line(3, "70")
+eq(S.wimpy_hp(), 70, "score's 'Wimpy mode [70]'")
+line(3, "on")
+eq(S.wimpy_hp(), 60, "...and '[on]'")
+line(4, "0")
+eq(S.wimpy_hp(), nil, "toggle's '0 hp' is off")
+line(4, "80")
+eq(S.wimpy_hp(), 80, "...and a figure is that figure")
+os.remove(getMudletHomeDir() .. "/nanny_wimpy.lua")
+
+S.cmd("classic")
+eq(S.ticks.classic and S.ticks.classic.shown, true, "the classic HP gauge gets the tick too")
+eq(S.ticks.strip.shown, false, "...and the strip's hides")
+eq(S.box.shown, false, "back to classic: the strip hides")
+eq(made.NannyFoe.shown, true, "...the classic gauges show")
+eq(N.comps.vitals.hint_h, 2 * N.BAR, "...at their own height")
+S.cmd("fancy")
+eq(S.style, "classic", "an unknown style changes nothing")
+os.remove(getMudletHomeDir() .. "/nanny_vitals.txt")
+
+print(string.format("test_strip: %d check(s), %d failure(s)", checks, fail))
+os.exit(fail == 0 and 0 or 1)

@@ -244,6 +244,10 @@ local function gauge_style(g, front, back)
   g.back:setStyleSheet("background-color: " .. back .. "; border-radius: 3px;")
   g.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 8px; font-weight: bold;")
 end
+N.gauge_style = gauge_style
+
+-- the vitals in the style chosen (strip.lua), drawn again after any of their data changes
+local function restyle() if type(N.strip) == "table" and N.strip.draw then pcall(N.strip.draw) end end
 
 local function build_vitals(box)
   N.foe = Geyser.Gauge:new({ name = "NannyFoe", x = 0, y = 0, width = "100%", height = "48%" }, box)
@@ -264,8 +268,10 @@ end
 
 local function hp_colour(c)
   if not N.hp then return end
-  N.hp.front:setStyleSheet(string.format("background-color: rgb(%d,%d,%d); border-radius: 3px;",
-                                         c[1], c[2], c[3]))
+  local css = string.format("background-color: rgb(%d,%d,%d); border-radius: 3px;", c[1], c[2], c[3])
+  N.hp.front:setStyleSheet(css)
+  local s = type(N.strip) == "table" and N.strip.hp
+  if s then s.front:setStyleSheet(css) end
 end
 
 -- Below PULSE_AT of max HP the bar pulses, faster and brighter the lower it is.
@@ -310,13 +316,17 @@ function N.vitals(v)
   gauge(N.sp, v.sp, v.maxsp, "SP")
   hp_pulse(v.hp, v.maxhp)
   N.body_show(v)
+  N.bp = nil
+  restyle()
 end
 
 function N.blood(bp, maxbp)
   if not N.hp or not tonumber(bp) then return end
   blood_mode(true)
   gauge(N.hp, bp, maxbp, "BP")
+  N.bp = { bp, maxbp }
   hp_pulse(bp, maxbp)
+  restyle()
 end
 
 N.SHAPE = {
@@ -324,12 +334,23 @@ N.SHAPE = {
   ["fairly poor"] = 45, ["poor"] = 35, ["weak"] = 25, ["very weak"] = 15, ["deplorable"] = 5,
 }
 
+-- the foe's health in percent: the game's own figure, or one guessed from its shape
+function N.foe_health(v)
+  if type(v) ~= "table" then return nil end
+  local h = tonumber(v.health)
+  if h then return math.max(0, math.min(h, 100)), true end
+  return N.SHAPE[tostring(v.shape or ""):lower()] or 50, false
+end
+
 function N.foe_show(v)
   if not N.foe then return end
   local name, shape = type(v) == "table" and v.name, type(v) == "table" and v.shape
-  if not name or name == "" then N.foe:setValue(0, 100, "no foe") ; return end
-  N.foe:setValue(N.SHAPE[tostring(shape or ""):lower()] or 50, 100,
-                 tostring(name) .. ": " .. tostring(shape or "?"))
+  N.foeV = (name and name ~= "") and v or nil
+  if not N.foeV then N.foe:setValue(0, 100, "no foe") ; restyle() ; return end
+  local h, exact = N.foe_health(v)
+  N.foe:setValue(h, 100, tostring(name) .. ": " .. tostring(shape or "?") ..
+                 (exact and string.format(" (%.0f%%)", h) or ""))
+  restyle()
 end
 
 -- ================= channels =======================================================
@@ -833,6 +854,7 @@ function N.status(v)
     unit, shown, cur, need = "NP", t.base, np - t.base, t.total - t.base
   end
   local over = need and cur >= need
+  N.xpProg = need and { cur = cur, need = need, unit = unit, shown = shown, over = over } or nil
   if N.stTitle then
     N.stTitle:echo(string.format(
       "<center><b style='font-size:13pt;'>%s</b></center>" ..
@@ -865,7 +887,9 @@ function N.status(v)
   end
   -- the guild pane's stat totals are built on these base stats
   if N.guildName and (v.str or v.con or v.int or v.dex) then N.guild("Guild." .. N.guildName, {}) end
+  restyle()
 end
+N.commas = commas
 
 -- ================= party: your group =============================================
 -- One row per member: name (leader, follow state, away marked), with small HP and SP gauges.
@@ -1203,6 +1227,15 @@ function N.track_harvest(temp)
   N.sbuffs.update(sum > 0 and { harvest = true } or {})
 end
 
+-- the harvest now: nil when off, else the seconds left and the length (both nil until learned)
+function N.harvest_left(now)
+  local run = N.sbuffs and N.sbuffs.on.harvest
+  if not run then return nil end
+  local len = N.sbuffs.length("harvest")
+  if not len then return false end
+  return math.ceil(run.t + len - (now or getEpoch())), len
+end
+
 -- The game's own lines: a harvest that worked (worded by the stat gained) and its end. A gain
 -- line restarts the bar, since a second harvest can leave the bonus as it was; one a moment
 -- after the guild data started it is the same harvest.
@@ -1220,6 +1253,7 @@ function N.harvest_line(what)
     if not on or now - on.t > 5 then N.sbuffs.on.harvest = { t = now, clean = true, text = true } end
   end
   N.draw_cooldowns()
+  restyle()
 end
 
 function N.track_cooldowns(active)
@@ -1912,6 +1946,7 @@ local function stack_icons(st, size)
   end
   return "<table cellspacing='0' cellpadding='0'><tr>" .. table.concat(cells) .. "</tr></table>"
 end
+N.stack_icons = stack_icons
 
 N.gd = N.gd or {}
 function N.guild(name, v)
@@ -1927,6 +1962,7 @@ function N.guild(name, v)
   if gname == "Strigoi" then N.track_cooldowns(v.active) ; N.track_harvest(N.gd.temp) end
   local g = N.gd
   if gname == "Vampire" then N.blood(g.bp, g.maxbp) end
+  restyle()
   if not N.gTxt then return end
   if N.guildName == "Vampire" then return N.render_vampire(g) end
   if N.guildName == "Druid" then return N.render_druid(g) end
@@ -2290,21 +2326,23 @@ local function stack_new(old, new)
   end
 end
 
-function N.rot_draw()
-  if not N.gRot then return end
+-- the rotation in a line: mode, list, and what goes out next (or why nothing does)
+function N.rot_html()
   local S, list = R.saved, rot_list()
-  if #list == 0 then
-    N.gRot:echo("<span style='color:#777777;'>Rotation: none set. 'nanny rot' for how.</span>")
-    return
-  end
+  if #list == 0 then return "<span style='color:#777777;'>Rotation: none set. 'nanny rot' for how.</span>" end
   local COL = { off = "#777777", key = "#e0b64a", auto = "#70c070" }
   local detail
   if R.blocked then detail = "<span style='color:#d06060;'>blocked: " .. esc(R.blocked) .. "</span>"
   elseif R.note then detail = "<span style='color:#e0a030;'>" .. esc(R.note) .. "</span>"
   elseif R.pending then detail = "sent: " .. esc(R.pending.cmd)
   else detail = "next: " .. esc(list[(R.i - 1) % #list + 1]) end
-  N.gRot:echo(string.format("<b style='color:%s;'>%s</b> &#183; %s &#183; %s",
-    COL[S.mode] or "#777777", S.mode, esc(S.current), detail))
+  return string.format("<b style='color:%s;'>%s</b> &#183; %s &#183; %s",
+    COL[S.mode] or "#777777", S.mode, esc(S.current), detail)
+end
+
+function N.rot_draw()
+  if N.gRot then N.gRot:echo(N.rot_html()) end
+  restyle()
 end
 
 local function rot_trace(s)
@@ -2912,7 +2950,9 @@ HELP.sections = {
   } },
   { title = "Screen", rows = {
     { "nanny banner [on|off|images on|off|seen [all]|wrong|pictures]", "the room banner at the top",
-      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). 'images on' adds a picture for the kind of place (experimental, off from the start): the one whose name fits the room's ground best ('forest+snow'), the colour where none does. 'seen' lists the kinds of place you have walked through that have no picture of their own, most rooms first ('seen all' every one); 'wrong' notes that the picture here feels wrong, which puts it first in that list; 'pictures' lists the pictures, and reads your own from nanny_banner in the profile folder, named by their words. On from the start." },
+      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. 'images on' adds a picture for the kind of place (experimental, off from the start): the one whose name fits the room's ground best ('forest+snow'), the colour where none does. 'seen' lists the kinds of place you have walked through that have no picture of their own, most rooms first ('seen all' every one); 'wrong' notes that the picture here feels wrong, which puts it first in that list; 'pictures' lists the pictures, and reads your own from nanny_banner in the profile folder, named by their words. On from the start." },
+    { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
+      "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the penalty, the wasp, a card per stat with the guild's change to it and the harvest's share in blue, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a tall gauge; for the Strigoi a row under it with the rotation (click it as on the guild pane) and guild points per combat beat. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. Classic from the start." },
     { "nanny click [on|off]", "clickable exits and monsters",
       "Each way on the exits line is a link that walks there. In the game's xml mode a monster is one too: a left click runs the first command of its menu, a right click shows the whole menu ('nanny menu'). On from the start." },
     { "nanny menu [monster <command>, ... | default]", "what clicking a monster offers",
@@ -3278,6 +3318,7 @@ N.cdTimer = tempTimer(1, function()
     N.draw_cooldowns()
   end
   if N.guildName == "Druid" and next(N.buffs.on) then N.draw_bark() end
+  if N.guildName == "Strigoi" and N.sbuffs.on.harvest then restyle() end
   N.rot_tick()
 end, true)
 N.draw_cooldowns()
@@ -3313,7 +3354,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "banner.lua", "clicks.lua" }) do
+  for _, f in ipairs({ "banner.lua", "clicks.lua", "strip.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
