@@ -9,10 +9,10 @@
 --
 -- Singleton in a neutral global: every package carries a copy and the NEWEST revision wins,
 -- whatever the load order. So the shared API may only grow: plan, listen, on_line, strip,
--- known, stack, cost, state, want, on_state, answer, untag. Raise REV with every change; a
--- break needs a new global name.
+-- known, stack, cost, state, want, on_state, answer, untag, prompt, col. Raise REV with every change;
+-- a break needs a new global name.
 
-local REV = 5
+local REV = 9
 NannyXml = NannyXml or {}
 local X = NannyXml
 if (X.REV or 0) > REV then return X end
@@ -66,9 +66,18 @@ end
 -- class, depth }, counted on the line once the tags are gone, outer classes first; the line
 -- once cut; and its whole elements (<sound ... />) as { name, attributes }. Learns from the
 -- line: opens left unclosed, and names whose pair is proven.
+-- a tag's name: with no '=' all of it, since a club's class can hold a space ("Body Builders_low")
+local function tag_name(name, attr)
+  if attr ~= "" and attr:sub(-1) ~= "/" and not attr:find("=", 1, true) then
+    return (name .. attr):gsub("%s+$", ""), ""
+  end
+  return name, attr
+end
+
 function X.plan(s)
   local tags = {}
   for a, slash, name, attr, b in s:gmatch("()<(/?)([%a_]+)([^<>]*)>()") do
+    name, attr = tag_name(name, attr)
     tags[#tags + 1] = { a - 1, b - a, name = name, close = slash == "/", whole = attr:sub(-1) == "/",
                         attr = attr }
   end
@@ -144,8 +153,9 @@ function X.untag(s)
   s = tostring(s or "")
   if not s:find("<", 1, true) then return s end
   local closed = {}
-  for name in s:gmatch("</([%a_]+)>") do closed[name] = true end
+  for name, attr in s:gmatch("</([%a_]+)([^<>]*)>") do closed[tag_name(name, attr)] = true end
   return (s:gsub("<(/?)([%a_]+)([^<>]*)>", function(_, name, attr)
+    name, attr = tag_name(name, attr)
     if attr:sub(-1) == "/" or X.known[name] or closed[name] then return "" end
   end))
 end
@@ -164,12 +174,32 @@ local function back_cut(e, here)
   if type(moveCursorEnd) == "function" then moveCursorEnd() end
 end
 
+-- byte offset `b` of `s` as a console column: Mudlet counts UTF-16 units, one per å/ä/ö, two
+-- for a 4-byte character
+local function col(s, b)
+  if b <= 0 then return b end
+  local p = s:sub(1, b)
+  local _, cont = p:gsub("[\128-\191]", "")
+  local _, four = p:gsub("[\240-\247]", "")
+  return b - cont + four
+end
+X.col = col
+
+local function to_cols(s, list)
+  for _, r in ipairs(list) do
+    local a = col(s, r[1])
+    r[1], r[2] = a, col(s, r[1] + r[2]) - a
+  end
+end
+
 -- One line of the console. Listeners hear each span's text; line readers get the line once its
 -- tags are cut, while it is still the current line: { spans, wholes, text, here, carried,
 -- empty, base }, carried being the classes open from the line before, base the colour of text
 -- no trigger has touched (nil when unknown). A line left blank goes.
 function X.strip()
-  local s = line or ""
+  -- the console's own text: a trigger before us may have changed it ('nanny encoding')
+  local s = type(getCurrentLine) == "function" and getCurrentLine()
+  if type(s) ~= "string" then s = line or "" end
   if #X.stack == 0 and not s:find("<", 1, true) then return end
   local t0 = os.clock()
   local carried = {}
@@ -182,6 +212,10 @@ function X.strip()
     local piece = text:sub(sp[1] + 1, sp[1] + sp[2])
     for _, fn in pairs(X.listeners) do pcall(fn, sp[3], piece) end
   end
+  -- from here on positions are columns, as selectSection wants
+  to_cols(s, cut)
+  to_cols(text, spans)
+  for _, e in ipairs(X.fresh) do e.col = col(text, e.col) end
   -- the colour of untouched text, read off a tag before it goes: a listener can tell text a
   -- trigger has coloured already (a highlight) from text no one has
   local base
@@ -207,6 +241,14 @@ function X.strip()
   if d > X.cost.max then X.cost.max = d end
 end
 
+-- The game closes its classes before a prompt, so one still open there was game text that
+-- looked like a tag ("shield <player>: ...") and must not colour what follows.
+function X.prompt() X.stack = {} end
+
+if type(tempPromptTrigger) == "function" then
+  if X.promptT then pcall(killTrigger, X.promptT) end
+  X.promptT = tempPromptTrigger(function() NannyXml.prompt() end)
+end
 if type(tempRegexTrigger) == "function" then
   if X.tagT then pcall(killTrigger, X.tagT) end
   -- every line: one inside a class opened earlier has no tag of its own

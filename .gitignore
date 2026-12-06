@@ -11,6 +11,11 @@ mapper/PLAN-maze.md
 # build output
 *.mpackage
 basics/NannyBasics.xml
+__pycache__/
+
+# banner art: the generator's own exports, and previews pixelize.py writes again
+basics/art/comfy-export-*.zip
+basics/art/**/*_preview.png
 
 # cut from the engine by topo_extract.sh / outer_extract.sh; re-cut, never edited
 mapper/analysis/topo_extract.lua

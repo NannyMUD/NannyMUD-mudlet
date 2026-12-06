@@ -63,6 +63,10 @@ lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte wit
       '_ = (function()\n' + colours + '\nend)()\n\n' \
       '-- what changed, release by release (see changes.lua)\n' \
       '_ = (function()\n' + changes + '\nend)()\n\n' + body
+# modules that use the body's NannyBasics, after it; in development the body reads them itself
+for name in ('banner.lua', 'clicks.lua'):
+    mod = open(os.path.join(here, name), encoding='utf-8').read()
+    lua += '\n\n-- see %s\n_ = (function()\n%s\nend)()\n' % (name, mod)
 
 # the whole script must compile, or Mudlet runs none of it
 lj = shutil.which('luajit')
@@ -113,5 +117,10 @@ pkg = os.path.join(here, 'NannyBasics.mpackage')
 with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
+    # the banner's pictures; Mudlet unpacks them to <profile>/NannyBasics/banner
+    tiles = os.path.join(here, 'art', 'tiles')
+    for f in sorted(os.listdir(tiles)) if os.path.isdir(tiles) else []:
+        if f.endswith('.png') and '_preview' not in f:
+            z.write(os.path.join(tiles, f), 'banner/' + f)
 print('build: %s (version %s; %d bytes of Lua: %d border + %d body)'
       % (pkg, m.group(1), len(lua), len(border), len(body)))

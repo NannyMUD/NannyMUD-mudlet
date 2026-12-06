@@ -8,12 +8,21 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 
 ### Mapper
 
+- mapshow <id> shows a room on the map without walking there, ringed until you move, and says how far it is or that no known path leads there. (`maphelp mapshow`)
 - mapmobs seen off holds after a restart, and maphelp mapnotes tells of it. (`maphelp mapmobs`)
 - In the game's xml mode a spell gate and a dark room are known again, so 'enter gate' records no exit. (`maphelp auto`)
+- The layout watchdog no longer stays armed after a relayout that ran at once, was cancelled or failed; a minute later it used to stop another package's script. (`maphelp mapwd`)
 
 ### NannyBasics
 
+- A banner at the top of the main window for the room you are in: area, room and number in a colour for the kind of place, the compass exits as a rose with the names of areas they lead into, gold for a room your map lacks, and icons for healing, holy and shop rooms and, with the mapper, for the room's notes and monsters seen. Pictures for the kind of place are an experiment, off from the start ('nanny banner images on'). (`nanny help banner`)
+- The ways on the exits line can be clicked to walk there, and in xml mode a monster's name, with a menu you choose ('nanny menu'). (`nanny help click`)
 - In xml mode, a chat line the game wraps onto a second line loses its tag the first time too, not only from the second time on. (`nanny help xml`)
+- In xml mode, game text that happens to hold a colour's name in angle brackets ('<player>') no longer colours everything after it; the next prompt ends it. (`nanny help xml`)
+- In xml mode, a line with å, ä or ö (or any letter beyond plain ASCII) has its tags cut and its colours put in the right place; a closing tag after such a letter used to stay on screen, also when 'nanny encoding' had repaired the letter. (`nanny help xml`)
+- In xml mode, a club whose name has a space in it ('Body Builders') has its tags cut, in the chat tabs too, and takes its own colour. (`nanny help xml`)
+- A bar for the turkish delight on the Cooldowns card: it learns the cooldown and, from the bites you have had, how much a bite would heal now. (`nanny help delight`)
+- A Strigoi power's bar can be taken off the Cooldowns card: 'nanny cd hide <name>'. (`nanny help cd`)
 
 ## 0.10.0 (2026-11-20)
 

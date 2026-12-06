@@ -1326,11 +1326,20 @@ end
 
 local function tome_used() return TM.stored ~= nil or next(TM.spells) ~= nil end
 
+-- Strigoi bars the player hid ('nanny cd hide'), by the game's name for them
+local function cd_hidden_file() return getMudletHomeDir() .. "/nanny_cd_hidden.lua" end
+if not N.cdHidden then
+  N.cdHidden = {}
+  if type(table.load) == "function" then pcall(table.load, cd_hidden_file(), N.cdHidden) end
+end
+
 -- the Strigoi's bars; the skip list also hides a length learned before a name joined it
 local function strigoi_cds()
   local names = {}
   if N.guildName ~= "Strigoi" then return names end
-  for _, k in ipairs(N.cd.names()) do if not cd_skip(k) then names[#names + 1] = k end end
+  for _, k in ipairs(N.cd.names()) do
+    if not cd_skip(k) and not N.cdHidden[k] then names[#names + 1] = k end
+  end
   return names
 end
 
@@ -1338,11 +1347,146 @@ end
 local function strigoi_buffs()
   local names = {}
   if N.guildName ~= "Strigoi" then return names end
-  for _, k in ipairs(N.sbuffs.names()) do if N.sbuffs.on[k] then names[#names + 1] = k end end
+  for _, k in ipairs(N.sbuffs.names()) do
+    if N.sbuffs.on[k] and not N.cdHidden[k] then names[#names + 1] = k end
+  end
   return names
 end
 
-function N.cd_wanted() return tome_used() or #strigoi_cds() > 0 or #strigoi_buffs() > 0 end
+function N.cd_cmd(rest)
+  local verb, word = (rest or ""):match("^(%S*)%s*(.-)%s*$")
+  local k = (word or ""):lower():gsub("%s+", "_")
+  if (verb == "hide" or verb == "show") and k ~= "" then
+    local known = N.cdHidden[k]
+    for _, x in ipairs(N.cd.names()) do if x == k then known = true end end
+    for _, x in ipairs(N.sbuffs.names()) do if x == k then known = true end end
+    if not known then say("no Strigoi bar called '" .. word .. "'. For a tome spell: 'nanny tome " .. verb .. " <spell>'.") return end
+    N.cdHidden[k] = verb == "hide" or nil
+    if type(table.save) == "function" then pcall(table.save, cd_hidden_file(), N.cdHidden) end
+    N.draw_cooldowns()
+    say(word .. (verb == "hide" and " hidden; 'nanny cd show " .. word .. "' brings it back." or " shown again."))
+    return
+  end
+  local h = {}
+  for x in pairs(N.cdHidden) do h[#h + 1] = x:gsub("_", " ") end
+  table.sort(h)
+  say("hidden: " .. (#h > 0 and table.concat(h, ", ") or "none") .. ". 'nanny cd hide <name>' or 'show <name>', the name as the bar shows it.")
+end
+
+-- ================= turkish delight ================================================
+-- An autoloader eaten for as much HP as SP, more the longer since the last bite. Its cooldown
+-- is bracketed like a tome spell's. Each bite's heal is read off the vitals: exact when one of
+-- the two stayed below its maximum, otherwise only a floor. Nothing is ever eaten for you.
+local DELIGHT_LINES = "^(?:</?[a-z_]+>|> )*(You eat your turkish delight\\."
+  .. "|You are still filled with ecstasy from your last bite\\.)"
+local DELIGHT_WAIT, DELIGHT_KEEP, DELIGHT_SLOP = 1.5, 30, 2   -- s for the vitals to catch up; bites kept
+
+local function delight_load()
+  local t = {}
+  if type(table.load) == "function" then pcall(table.load, getMudletHomeDir() .. "/nanny_delight.lua", t) end
+  t.bites = t.bites or {}
+  return t
+end
+N.delight = N.delight or delight_load()
+local DL = N.delight
+
+local function delight_save()
+  if type(table.save) ~= "function" then return end
+  pcall(table.save, getMudletHomeDir() .. "/nanny_delight.lua",
+    { last = DL.last, lo = DL.lo, hi = DL.hi, bites = DL.bites, hidden = DL.hidden })
+end
+
+local function delight_shown() return DL.last ~= nil and not DL.hidden end
+
+-- the vitals now, and as they were when the last command went out: a bite's answer comes after
+function N.delight_vitals(v)
+  if type(v) ~= "table" then return end
+  local hp, sp = tonumber(v.hp), tonumber(v.sp)
+  if not (hp and sp) then return end
+  DL.now = { hp = hp, sp = sp, maxhp = tonumber(v.maxhp) or hp, maxsp = tonumber(v.maxsp) or sp }
+  local b = DL.bite
+  if b then
+    b.hp, b.sp = math.max(b.hp, hp), math.max(b.sp, sp)
+    b.maxhp, b.maxsp = DL.now.maxhp, DL.now.maxsp
+  end
+end
+function N.delight_sent() DL.before = DL.now end
+
+function N.delight_line(text)
+  local now = getEpoch()
+  local e = DL.last and now - DL.last
+  if text:find("^You are still") then
+    if not e then return end
+    DL.lo = math.max(DL.lo or 0, math.floor(e))
+    if DL.hi and e > DL.hi + DELIGHT_SLOP then DL.hi = nil end
+  else
+    if e then
+      DL.hi = math.min(DL.hi or math.huge, math.ceil(e))
+      if DL.lo and e < DL.lo - DELIGHT_SLOP then DL.lo = nil end
+    end
+    -- the heal is read once the vitals have caught up, from their highest in the meantime
+    local b4, cur = DL.before or DL.now, DL.now or DL.before
+    if b4 and type(tempTimer) == "function" then
+      DL.bite = { e = e, b4 = b4, hp = cur.hp, sp = cur.sp, maxhp = cur.maxhp, maxsp = cur.maxsp }
+      tempTimer(DELIGHT_WAIT, function() N.delight_read() end)
+    end
+    DL.last = now
+  end
+  delight_save()
+  N.draw_cooldowns()
+end
+
+-- "45s", "12m", "2h05m"
+local function dur(s)
+  s = math.max(0, math.floor(s))
+  if s < 600 then return s .. "s" end
+  if s < 3600 then return math.floor(s / 60) .. "m" end
+  return string.format("%dh%02dm", math.floor(s / 3600), math.floor(s % 3600 / 60))
+end
+
+function N.delight_read()
+  local b = DL.bite
+  DL.bite = nil
+  if not b then return end
+  local gh, gs = b.hp - b.b4.hp, b.sp - b.b4.sp
+  local fullh, fulls = b.hp >= b.maxhp, b.sp >= b.maxsp
+  local heal, exact
+  if not fullh and not fulls then heal, exact = math.max(gh, gs), true
+  elseif not fullh then heal, exact = gh, true
+  elseif not fulls then heal, exact = gs, true
+  else heal = math.max(gh, gs) end
+  if heal <= 0 then return end
+  if b.e then
+    DL.bites[#DL.bites + 1] = { e = math.floor(b.e), heal = heal, exact = exact or nil }
+    while #DL.bites > DELIGHT_KEEP do table.remove(DL.bites, 1) end
+    delight_save()
+  end
+  say("turkish delight healed " .. heal .. (exact and "" or " or more (you were full)")
+    .. (b.e and (", " .. dur(b.e) .. " after the bite before.") or "."))
+  N.draw_cooldowns()
+end
+
+-- What a bite e seconds after the last would heal. Waiting longer never heals less, so a bite
+-- at or before e is a floor and an exact one at or after e a ceiling.
+function N.delight_guess(e)
+  local lo, hi
+  for _, b in ipairs(DL.bites) do
+    if b.e <= e then lo = math.max(lo or 0, b.heal) end
+    if b.exact and b.e >= e then hi = math.min(hi or math.huge, b.heal) end
+  end
+  if lo and hi and hi < lo then hi = lo end
+  return lo, hi
+end
+
+local function heal_text(lo, hi)
+  if lo and hi then
+    if hi - lo <= math.max(3, hi * 0.05) then return "~" .. hi end
+    return lo .. "-" .. hi
+  end
+  if lo then return lo .. "+" end
+end
+
+function N.cd_wanted() return tome_used() or #strigoi_cds() > 0 or #strigoi_buffs() > 0 or delight_shown() end
 
 -- the space between two groups of bars on the Cooldowns card
 local CD_GAP = 4
@@ -1350,8 +1494,9 @@ local CD_GAP = 4
 function N.cd_card_h()
   local row = guild_dims()
   local groups = 0
-  for _, k in ipairs({ #strigoi_buffs(), #strigoi_cds(), #tome_bars() }) do if k > 0 then groups = groups + 1 end end
-  return row * ((tome_used() and 1 or 0) + #strigoi_cds() + #strigoi_buffs() + #tome_bars())
+  local dl = delight_shown() and 1 or 0
+  for _, k in ipairs({ #strigoi_buffs(), #strigoi_cds(), #tome_bars(), dl }) do if k > 0 then groups = groups + 1 end end
+  return row * ((tome_used() and 1 or 0) + #strigoi_cds() + #strigoi_buffs() + #tome_bars() + dl)
     + math.max(0, groups - 1) * CD_GAP + 4
 end
 
@@ -1547,6 +1692,19 @@ local function sbuff_bar(k, now)
   return 1, 1, slotted(icon, k .. " bonus" .. up), col, ground
 end
 
+-- the turkish delight: its cooldown like a tome spell's, then the heal a bite now would give
+local function delight_bar(now)
+  local e, lo, hi, g = now - DL.last, DL.lo or 0, DL.hi, "#1e1612"
+  local icon = N.iconSet == "dark" and ("<span style='color:" .. BONE .. ";'>❦" .. TEXT_FORM .. "</span>") or "🍬"
+  local heal = heal_text(N.delight_guess(e))
+  local function label(t) return slotted(icon, "delight  " .. t .. (heal and ("  heals " .. heal) or "")) end
+  if hi and e >= hi then return 1, 1, label("ready"), "#3a8f3a", g end
+  local sure = hi and hi - lo <= TOME_TIGHT and hi or lo
+  if e < sure then return e, sure, label(dur(sure - e)), "#8a5a3a", g end
+  if hi then return e, hi, label("maybe, sure in " .. dur(hi - e)), "#b07a20", g end
+  return 0, 1, label(dur(e) .. " since, learning"), "#8a5a3a", g
+end
+
 local function cd_row(i)
   if N.cRows[i] then return N.cRows[i] end
   local g = Geyser.Gauge:new({ name = "NannyCd" .. i, x = 0, y = 0, width = "100%", height = 10 },
@@ -1569,6 +1727,7 @@ function N.draw_cooldowns()
   for _, k in ipairs(strigoi_buffs()) do n = n + 1 ; group[n] = 1 ; cd_set(cd_row(n), sbuff_bar(k, now)) end
   for _, k in ipairs(strigoi_cds()) do n = n + 1 ; group[n] = 2 ; cd_set(cd_row(n), strigoi_bar(k, now)) end
   for _, w in ipairs(tome_bars()) do n = n + 1 ; group[n] = 3 ; cd_set(cd_row(n), tome_bar(w, now)) end
+  if delight_shown() then n = n + 1 ; group[n] = 4 ; cd_set(cd_row(n), delight_bar(now)) end
   N.cdGroup = group
   local stored = TM.stored == "?" and "a spell" or TM.stored
   local head = "Stored: " .. (stored and ("<b>" .. esc(stored) .. "</b>") or "nothing")
@@ -1645,6 +1804,33 @@ function N.tome_cmd(rest)
       (s.lo and (", more than " .. s.lo .. "s") or "") ..
       ((s.cd or s.lo) and "" or ", never refused so no bar") ..
       (TM.hidden[w] and ", hidden" or "") .. (TM.probe[w] and ", probing" or ""))
+  end
+end
+
+function N.delight_cmd(rest)
+  local verb = (rest or ""):match("^(%S*)")
+  if verb == "hide" or verb == "show" then
+    DL.hidden = verb == "hide" or nil
+    delight_save()
+    N.draw_cooldowns()
+    say("the turkish delight bar is " .. (DL.hidden and "hidden; what was learned is kept." or "shown."))
+    return
+  elseif verb == "forget" then
+    DL.last, DL.lo, DL.hi, DL.bites = nil, nil, nil, {}
+    delight_save()
+    N.draw_cooldowns()
+    say("forgot all about the turkish delight.")
+    return
+  end
+  if not DL.last then say("no bite of turkish delight seen yet.") return end
+  local e = getEpoch() - DL.last
+  say("last bite " .. dur(e) .. " ago. Cooldown: " .. (DL.lo and ("more than " .. dur(DL.lo)) or "never refused yet")
+    .. (DL.hi and (", at most " .. dur(DL.hi)) or "") .. ".")
+  local h = heal_text(N.delight_guess(e))
+  if h then say("a bite now would heal " .. h .. ".") end
+  for i = math.max(1, #DL.bites - 9), #DL.bites do
+    local b = DL.bites[i]
+    say(string.format("  after %s: %d%s", dur(b.e), b.heal, b.exact and "" or " or more"))
   end
 end
 
@@ -2401,7 +2587,7 @@ function N.on_event(_, ev)
   local name = ev:gsub("^gmcp%.", "")
   local v = at(name)
   log(name, v)
-  if name == "Char.Vitals" then N.vitals(v)
+  if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v)
   elseif name == "Char.Foe" then N.foe_show(v) ; N.rot_foe(v)
   elseif name == "Comm.Channel.Text" then N.channel(v)
   elseif name == "Char.Status" then N.status(v) ; N.status_consume(v)
@@ -2724,6 +2910,14 @@ HELP.sections = {
       "Hide the whole panel, map and panes, so the text has the whole window: for a second session in MultiView. It stays off across restarts of this profile until 'nanny on'." },
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
+  { title = "Screen", rows = {
+    { "nanny banner [on|off|images on|off|seen [all]|wrong|pictures]", "the room banner at the top",
+      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). 'images on' adds a picture for the kind of place (experimental, off from the start): the one whose name fits the room's ground best ('forest+snow'), the colour where none does. 'seen' lists the kinds of place you have walked through that have no picture of their own, most rooms first ('seen all' every one); 'wrong' notes that the picture here feels wrong, which puts it first in that list; 'pictures' lists the pictures, and reads your own from nanny_banner in the profile folder, named by their words. On from the start." },
+    { "nanny click [on|off]", "clickable exits and monsters",
+      "Each way on the exits line is a link that walks there. In the game's xml mode a monster is one too: a left click runs the first command of its menu, a right click shows the whole menu ('nanny menu'). On from the start." },
+    { "nanny menu [monster <command>, ... | default]", "what clicking a monster offers",
+      "Bare, the menus. 'nanny menu monster look at $, kill $, consider $' sets the monster menu: the first command is the left click, $ is the monster, and a command without $ gets it at the end. 'default' goes back to look and kill." },
+  } },
   { title = "The game's data", rows = {
     { "nanny", "what has arrived from the game",
       "Which kinds of data the game has sent so far, and how often. A pane that stays empty usually needs its toggle in the game: 'nanny help game' lists them." },
@@ -2743,6 +2937,10 @@ HELP.sections = {
       "'on' and 'off' switch the game's xml mode; off goes back to the game's colours, or with 'off plain' to plain text without any, which is remembered ('off ansi' undoes it). The mode marks what each piece of text is; the client cuts the marks and colours the text in your own colours, read from the game's 'colour list' each time the mode comes on. An empty list means you set none and saw the text uncoloured, so nothing is painted; 'defaults on' uses a built-in scheme instead. 'hits on' colours each hit by its damage tier, yours on a warm scale and those on you on a cool one, 'hits mine' only yours; off by default, since it paints over your own attack colour. 'numbers on' also puts the tier in front of the hit. Bare, where it all stands. 'nanny help xml' explains more." },
     { "nanny tome [probe|hide|show|relearn|forget] [spell]", "what the Cooldowns card has learned",
       "Bare, the spell you have stored and what the Cooldowns card has learned about each spell's cooldown. 'probe <spell>' learns a cooldown for you: after each release the spell is chanted every few seconds until a chant works, never while a spell is stored, and the game's refusals are hidden; it stops by itself once the cooldown is known, 'probe off' stops it at once. 'hide <spell>' hides a bar and keeps what was learned, 'show <spell>' brings it back. 'relearn' (or 'relearn <spell>') after something shortened your cooldowns: the bar says maybe from the release, and a few early tries find the new length. 'forget <spell>' wipes what was learned about a spell." },
+    { "nanny cd [hide|show] [name]", "hide a Strigoi bar on the Cooldowns card",
+      "'hide <name>' takes a Strigoi power or buff off the Cooldowns card, named as its bar shows it ('nanny cd hide prescience'); its timing is still learned. 'show <name>' brings it back. Bare, the bars hidden. Tome spells and the turkish delight have their own: 'nanny tome hide', 'nanny delight hide'." },
+    { "nanny delight [hide|show|forget]", "the turkish delight's cooldown and heal",
+      "The Cooldowns card shows a bar for the turkish delight once you have eaten it: its cooldown, learned from when the game refuses a bite and when one works, and how much a bite would heal now. Each bite's heal is read off your HP and SP, which it raises alike; when both end up full it is only a floor. A bite heals more the longer you waited, so the guess comes from the bites you have had. Nothing is ever eaten for you. Bare, what has been learned and the last bites. 'hide' and 'show' the bar, 'forget' wipes it all." },
     { "nanny icons [dark|emoji]", "the cooldown icons",
       "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: dark symbols, or emoji." },
     { "nanny stack [chips|icons]", "how the Strigoi stack is shown",
@@ -2963,6 +3161,10 @@ function N.cmd(arg)
     N.rot_cmd(rest)
   elseif verb == "tome" then
     N.tome_cmd(rest)
+  elseif verb == "delight" then
+    N.delight_cmd(rest)
+  elseif verb == "cd" then
+    N.cd_cmd(rest)
   elseif arg == "hello" then
     N.hello()
     say("asked the game for: " .. table.concat(N.WANT, ", "))
@@ -3020,6 +3222,8 @@ function N.cmd(arg)
     say(N.encOn and "encoding repair on: the game is read as Latin-1, and other players' " ..
         "UTF-8 and Windows text is turned back into å, ä and ö. 'nanny encoding off' undoes it."
         or "encoding repair off. 'nanny encoding on' repairs å, ä and ö sent by other players' clients.")
+  elseif N.verbs and verb and N.verbs[verb] then
+    N.verbs[verb](rest)
   elseif arg == "reload" then
     if N.SRC == "" then say("no source file set: 'nanny src <path to nannybasics.lua>' first.") return end
     local ok, err = N.load_file()
@@ -3070,7 +3274,9 @@ N.rateTimer = tempTimer(20, function() if next(N.st) then N.status(N.st) end end
 -- count the Strigoi cooldown bars and the barkskin bar down between messages
 if N.cdTimer then killTimer(N.cdTimer) ; N.cdTimer = nil end
 N.cdTimer = tempTimer(1, function()
-  if (N.guildName == "Strigoi" and (next(N.cd.on) or next(N.sbuffs.on))) or next(TM.on) then N.draw_cooldowns() end
+  if (N.guildName == "Strigoi" and (next(N.cd.on) or next(N.sbuffs.on))) or next(TM.on) or delight_shown() then
+    N.draw_cooldowns()
+  end
   if N.guildName == "Druid" and next(N.buffs.on) then N.draw_bark() end
   N.rot_tick()
 end, true)
@@ -3086,6 +3292,11 @@ if N.tomeTrig then killTrigger(N.tomeTrig) end
 N.tomeTrig = tempRegexTrigger(TOME_LINES, function() N.tome_line(matches[2]) end)
 if N.harvestTrig then killTrigger(N.harvestTrig) end
 N.harvestTrig = tempRegexTrigger(HARVEST_LINES, function() N.harvest_line(matches[2]) end)
+if N.delightTrig then killTrigger(N.delightTrig) end
+N.delightTrig = tempRegexTrigger(DELIGHT_LINES, function() N.delight_line(matches[2]) end)
+if N.delightSentId then killAnonymousEventHandler(N.delightSentId) end
+N.delightSentId = registerAnonymousEventHandler("sysDataSendRequest", function() N.delight_sent() end)
+N.delight_vitals(at("Char.Vitals"))
 if N.tomeSentId then killAnonymousEventHandler(N.tomeSentId) end
 N.tomeSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...) N.tome_sent(...) end)
 rot_bind()
@@ -3098,6 +3309,14 @@ say("NannyBasics " .. N.VERSION .. " loaded. Type 'nanny' for commands.")
 if not N._checked and type(tempTimer) == "function" then
   N._checked = true
   tempTimer(5, function() pcall(N.check_latest) end)
+end
+-- development: the modules the build puts after this body, read from beside the source file
+if N.fromFile then
+  local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
+  for _, f in ipairs({ "banner.lua", "clicks.lua" }) do
+    local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
+    if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
+  end
 end
 -- Mudlet's starter interface would draw a second map, chat and bars over ours
 if type(tempTimer) == "function" then
