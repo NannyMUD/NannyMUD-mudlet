@@ -4,7 +4,7 @@
 
 elro = elro or {}
 elro.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.0", date = "2026-12-06", items = {
     { "mapshow <id> shows a room on the map without walking there, ringed until you move, and says how far it is or that no known path leads there.", "maphelp mapshow" },
     { "mapmobs seen off holds after a restart, and maphelp mapnotes tells of it.", "maphelp mapmobs" },
     { "In the game's xml mode a spell gate and a dark room are known again, so 'enter gate' records no exit.", "maphelp auto" },

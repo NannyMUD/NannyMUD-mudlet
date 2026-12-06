@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.0", date = "2026-12-06", items = {
     { "A banner at the top of the main window for the room you are in: area, room and number in a colour for the kind of place, the compass exits as a rose with the names of areas they lead into, gold for a room your map lacks, and icons for healing, holy and shop rooms and, with the mapper, for the room's notes and monsters seen. Pictures for the kind of place are an experiment, off from the start ('nanny banner images on').", "nanny help banner" },
     { "The vitals can be shown as a strip of three columns ('nanny vitals strip'): your name, HP and SP with thin bars for level and guild progress; what your guild is doing (for the Strigoi a card per stat and the harvest with its time left); and the foe, with the Strigoi rotation and guild points per combat beat under it; exits the room does not list but your map knows show in purple, on the banner too; with the rose on the strip the banner thins to one line, its icons spelled out; each hit leaves a draining ghost on the HP or foe gauge and its number by the figures; the room's exits as a compass rose at its end ('nanny vitals rose off' takes it away). A yellow tick on the HP gauge marks your wimpy, learned from 'wimpy', 'score' or 'toggle'. The foe's health is now the game's exact figure, in both styles.", "nanny help vitals" },
     { "The chat pane has a new look, the only one now: channels down the left with unread counts, messages grouped under a coloured name with the time, your own lines under your name, and lines naming you marked in gold.", "nanny help chat" },
