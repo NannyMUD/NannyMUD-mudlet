@@ -45,14 +45,14 @@ if N.SRC and N.SRC ~= "" then
   if dir then pcall(dofile, dir .. "/border.lua") end
 end
 
-N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Guild 1" }
+N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Guild 1", "TheOnes 1" }
 -- Room.Info is the mapper's, listed so the log shows it. Char.Status rides the "Char"
 -- subscription; Group.Info and the guild packages need their own top-level lines above. Every
 -- guild package is logged; only those in N.GUILD_PANES get the guild pane, which is built for them.
 N.EVENTS = { "Char.Vitals", "Char.Foe", "Comm.Channel.Text",
              "External.Discord.Info", "External.Discord.Status", "Room.Info",
              "Char.Status", "Group.Info", "Guild.Strigoi", "Guild.Alchemy", "Guild.Druid",
-             "Guild.Vampire", "Guild.Druid.Owl" }
+             "Guild.Vampire", "Guild.Druid.Owl", "TheOnes" }
 N.GUILD_PANES = { Strigoi = true, Druid = true, Alchemy = true, Vampire = true }
 N.seen = N.seen or {}
 
@@ -375,10 +375,56 @@ end
 
 local function safe(name) return (name:gsub("[^%w]", "_")) end
 
+-- the chat's look: classic (tabs on top, a line per message) or discord (channels in a list
+-- on the left, messages grouped under who said them)
+local function chatstyle_file() return getMudletHomeDir() .. "/nanny_chatstyle.txt" end
+if N.chatStyle == nil then
+  local fh = io.open(chatstyle_file(), "r")
+  N.chatStyle = (fh and fh:read("*l") == "discord") and "discord" or "classic"
+  if fh then fh:close() end
+end
+N.SIDE_W, N.SIDE_ROW = 118, 24                -- the channel list's width and a row's height, px
+N.GROUP_GAP = 300                             -- seconds after which the same speaker gets a new header
+N.SIDE_STYLE = {
+  idle   = "background-color: #111214; color: #949ba4;",
+  active = "background-color: #2b2d31; color: #ffffff;",
+  unread = "background-color: #111214; color: #f2f3f5; font-weight: bold;",
+}
+N.DISCORD_BG = { 26, 27, 30 }
+local function discord() return N.chatStyle == "discord" end
+
 local function build_channels(box)
   N.chatBox = box
   N.tabBar = Geyser.HBox:new({ name = "NannyChatTabs", x = 0, y = 0, width = "100%", height = N.TAB_H }, box)
+  N.sideBar = Geyser.Label:new({ name = "NannyChatSide", x = 0, y = 0, width = N.SIDE_W, height = "100%" }, box)
+  N.sideBar:setStyleSheet("background-color: #111214;")
   N.tabs, N.tabOrder = N.tabs or {}, N.tabOrder or {}
+end
+
+-- the channel list: each tab still in the chat pane, a row each, in the order they appeared
+function N.side_layout()
+  if not discord() or not N.chatBox then return end
+  local y = 6
+  for _, name in ipairs(N.tabOrder or {}) do
+    local t = N.tabs[name]
+    if t and not N.split[name] then
+      pcall(function() t.label:move(6, y) ; t.label:resize(N.SIDE_W - 12, N.SIDE_ROW) ; t.label:show() end)
+      y = y + N.SIDE_ROW + 2
+    end
+  end
+end
+
+-- a tab's label into the bar or list the style uses
+local function label_in(name)
+  local t = N.tabs[name]
+  if not t then return end
+  if discord() then
+    pcall(function() N.tabBar:remove(t.label) end)
+    pcall(function() t.label:changeContainer(N.sideBar) ; t.label:show() end)
+    N.side_layout()
+  else
+    pcall(function() N.tabBar:add(t.label) ; t.label:show() ; N.tabBar:organize() end)
+  end
 end
 
 local CHAT_KEEP = 500                  -- messages per tab kept to print again at a new width
@@ -405,8 +451,9 @@ function N.chat_wrap()
     return math.max(20, math.floor((w - 20) / cw))
   end
   local changed = false
+  local side = discord() and math.floor((N.SIDE_W + 8) / cw) or 0
   for name, t in pairs(N.tabs or {}) do
-    local cols = cols_of(N.split[name] and t.pane or N.chatBox)
+    local cols = N.split[name] and cols_of(t.pane) or math.max(20, cols_of(N.chatBox) - side)
     pcall(function() t.con:setWrap(cols) end)
     if t.cols and t.cols ~= cols then changed = true end
     t.cols = cols
@@ -419,18 +466,36 @@ function N.chat_wrap()
   end
 end
 
--- each tab's console fills every pixel below the tab bar (see component() on negative heights)
+-- each tab's console fills every pixel below the tab bar, or right of the channel list
+-- (see component() on negative heights)
 local function fit_channels(w, h)
+  if not w and N.chatBox then
+    local ok, bw = pcall(function() return N.chatBox:get_width() end)
+    w = ok and type(bw) == "number" and bw or nil
+  end
+  local d = discord()
+  pcall(function() if d then N.tabBar:hide() ; N.sideBar:show() else N.tabBar:show() ; N.sideBar:hide() end end)
+  local bg = d and N.DISCORD_BG or { 0, 0, 0 }
+  for _, t in pairs(N.tabs or {}) do
+    pcall(function() t.con:setColor(bg[1], bg[2], bg[3], 255) end)
+  end
   for name, t in pairs(N.tabs or {}) do
     if not N.split[name] then
-      pcall(function() t.con:move(0, N.TAB_H) ; t.con:resize("100%", math.max(1, h - N.TAB_H)) end)
+      pcall(function()
+        if d then
+          t.con:move(N.SIDE_W, 0) ; t.con:resize(math.max(1, (w or 400) - N.SIDE_W), math.max(1, h))
+        else
+          t.con:move(0, N.TAB_H) ; t.con:resize("100%", math.max(1, h - N.TAB_H))
+        end
+      end)
     end
   end
+  N.side_layout()
 end
 
 function N.tab(name)
   if N.tabs[name] then return N.tabs[name] end
-  local t = { hist = {} }
+  local t = { hist = {}, name = name, unreadN = 0 }
   t.label = Geyser.Label:new({ name = "NChatTab_" .. safe(name) }, N.tabBar)
   t.label:echo("<center>" .. name)
   -- a press selects on release unless the tab is pulled out; a right-click offers its own pane.
@@ -444,10 +509,14 @@ function N.tab(name)
     width = "100%", height = 10, autoWrap = false, scrollBar = true, fontSize = N.CHAT_FONT,
     color = "black" }, N.chatBox)
   N.tabs[name] = t
+  N.tabOrder[#N.tabOrder + 1] = name
+  if discord() then
+    pcall(function() t.con:setColor(N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3], 255) end)
+    label_in(name)
+  end
   local ok, bh = pcall(function() return N.chatBox:get_height() end)
   if ok and type(bh) == "number" then fit_channels(nil, bh) end
   N.chat_wrap()
-  N.tabOrder[#N.tabOrder + 1] = name
   if N.current and N.current ~= name then t.con:hide() end
   N.tab_style(name)
   -- a channel given its own pane in an earlier session gets it back on its first message
@@ -458,7 +527,16 @@ end
 function N.tab_style(name)
   local t = N.tabs[name]
   local k = (name == N.current) and "active" or (t.unread and "unread" or "idle")
-  t.label:setStyleSheet(N.TAB_STYLE[k] .. TAB_SHAPE)
+  if discord() then
+    t.label:setStyleSheet(N.SIDE_STYLE[k] .. " border-radius: 4px; padding-left: 6px;")
+    local n = t.unread and (t.unreadN or 0) or 0
+    local badge = n > 0 and ("&nbsp;<span style='background-color: #da373c; color: #ffffff;'>&nbsp;"
+      .. (n > 99 and "99+" or n) .. "&nbsp;</span>") or ""
+    t.label:echo("<span style='color: #80848e;'>#</span>&nbsp;" .. name:gsub("^club_", "") .. badge)
+  else
+    t.label:setStyleSheet(N.TAB_STYLE[k] .. TAB_SHAPE)
+    t.label:echo("<center>" .. name)
+  end
 end
 
 function N.select(name)
@@ -467,7 +545,7 @@ function N.select(name)
   for n, t in pairs(N.tabs) do
     -- a tab in its own pane is always shown, whichever tab the chat pane has selected
     if not N.split[n] then
-      if n == name then t.con:show() ; t.unread = false else t.con:hide() end
+      if n == name then t.con:show() ; t.unread = false ; t.unreadN = 0 else t.con:hide() end
       N.tab_style(n)
     end
   end
@@ -486,7 +564,13 @@ function N.split_id(name) return "nanny:chat:" .. safe(name) end
 
 local function label_out(name)
   local t = N.tabs[name]
-  if t then pcall(function() N.tabBar:remove(t.label) ; t.label:hide() ; N.tabBar:organize() end) end
+  if not t then return end
+  if discord() then
+    pcall(function() t.label:hide() end)
+    N.side_layout()
+  else
+    pcall(function() N.tabBar:remove(t.label) ; t.label:hide() ; N.tabBar:organize() end)
+  end
 end
 
 -- is the pointer over the chat pane (to drop a tab back into it)?
@@ -528,13 +612,35 @@ function N.chat_join(name)
   if t then
     if t.pane then pcall(function() t.pane:hide() end) end
     pcall(function() t.con:changeContainer(N.chatBox) end)
-    pcall(function() N.tabBar:add(t.label) ; t.label:show() ; N.tabBar:organize() end)
+    label_in(name)
     local ok, bh = pcall(function() return N.chatBox:get_height() end)
     if ok and type(bh) == "number" then fit_channels(nil, bh) end
     N.select(name)
   end
   N.relayout()
   return true
+end
+
+-- the chat's look, kept in the profile directory; every tab printed again in it
+function N.chat_style(s)
+  local was = N.chatStyle
+  N.chatStyle = s
+  local fh = io.open(chatstyle_file(), "w")
+  if fh then fh:write(s, "\n") ; fh:close() end
+  if not N.chatBox then return end
+  local bg = s == "discord" and N.DISCORD_BG or { 0, 0, 0 }
+  for _, name in ipairs(N.tabOrder or {}) do
+    local t = N.tabs[name]
+    if t then
+      pcall(function() t.con:setColor(bg[1], bg[2], bg[3], 255) end)
+      if was ~= s and not N.split[name] then label_in(name) end
+      N.tab_style(name)
+    end
+  end
+  local ok, bh = pcall(function() return N.chatBox:get_height() end)
+  if ok and type(bh) == "number" then fit_channels(nil, bh) end
+  N.chat_wrap()
+  replay()
 end
 
 function N.tab_press(name, ev)
@@ -576,7 +682,90 @@ function N.tab_release(name, ev)
   N.select(name)
 end
 
-local function put(t, ch, talker, text, at)
+-- a chat line taken apart: its [tag], who (you, by your name), the verb, and what was said.
+-- "Bob tells you: hi", "You whisper to Bob: hi", "[Adv] Bob: hi", "[Adv] Bob smiles."
+N.SAY_VERBS = { says = true, whispers = true, shouts = true, tells = true, asks = true,
+  exclaims = true, yells = true, sings = true, announces = true, mutters = true, screams = true,
+  booms = true, hisses = true, growls = true, cries = true, chants = true, intones = true }
+function N.chat_parts(ch, talker, text)
+  local p = { tag = nil, name = "", verb = "", body = text, me = false, emote = false }
+  local tag, rest = text:match("^(%b[])%s*(.*)$")
+  if tag then p.tag, text = tag, rest end
+  local pre, body = text:match("^(.-):%s+(.*)$")
+  -- with nobody named, a colon splits only "<someone> <says>: ..."; "The pub of the hour is: ..."
+  -- is the line's own announcement
+  local who, said = (pre or ""):match("^(.-)%s+(%a+)$")
+  local spoke = talker == "" and said and N.SAY_VERBS[said:lower()]
+  if pre and #pre <= 48 and not pre:find("[%[%]]") and (talker ~= "" or spoke or pre:sub(1, 4) == "You ") then
+    p.body = body
+    if pre == "You" or pre:sub(1, 4) == "You " then
+      p.me, p.verb = true, pre:sub(5)
+    elseif talker ~= "" and pre:sub(1, #talker):lower() == talker:lower() then
+      p.name, p.verb = pre:sub(1, #talker), pre:sub(#talker + 1):gsub("^%s+", "")
+    elseif spoke then
+      p.name, p.verb = who, said
+    else
+      p.name = pre
+    end
+  elseif pre and talker == "" and not spoke then
+    p.body = text
+  else
+    p.body, p.emote = text, true
+    p.name = talker
+    if text:sub(1, 4) == "You " then p.me = true end
+  end
+  if p.me then p.name = (N.st and N.st.name) or "You" end
+  if p.name == "" then p.name = p.tag and p.tag:sub(2, -2) or ch end
+  return p
+end
+
+-- the discord look: a header with who, the verb and the time when the speaker or channel
+-- changes or a while has passed, then what was said under it
+local function put_discord(t, ch, talker, text, at, secs)
+  local w = t.con.name
+  local p = N.chat_parts(ch, talker, text)
+  local key = p.name .. "|" .. p.verb .. "|" .. (p.tag or ch)
+  secs = secs or os.time()
+  -- text carries its own background: the console's colour, set on every piece
+  local bg = N.DISCORD_BG
+  setBgColor(w, bg[1], bg[2], bg[3])
+  if key ~= t.lastKey or secs - (t.lastSecs or 0) > N.GROUP_GAP then
+    if t.lastKey then echo(w, "\n") end
+    local c = chan_colour(p.name)
+    setFgColor(w, c[1], c[2], c[3]) ; echo(w, "● ")
+    setBold(w, true) ; echo(w, p.name) ; setBold(w, false)
+    setFgColor(w, 128, 132, 142)
+    if p.me then echo(w, " (you)") end
+    if p.verb ~= "" then echo(w, " " .. p.verb) end
+    -- the channel, unless the header already is its name ("ND", not "ND [ND]")
+    local tagName = p.tag and p.tag:sub(2, -2)
+    if (t.name == "All" or p.tag) and tagName ~= p.name then
+      local cc = chan_colour(ch)
+      setFgColor(w, cc[1], cc[2], cc[3]) ; echo(w, "  " .. (p.tag or ("#" .. ch)))
+    end
+    setFgColor(w, 128, 132, 142) ; echo(w, "  " .. at .. "\n")
+  end
+  t.lastKey, t.lastSecs = key, secs
+  local my = N.st and N.st.name
+  local named = my and not p.me and (" " .. p.body:lower() .. " "):find("%f[%w]" .. my:lower() .. "%f[%W]")
+  if named then
+    setFgColor(w, 240, 178, 50) ; setBgColor(w, 64, 56, 38) ; echo(w, "▌ ")
+  else
+    echo(w, "  ")
+  end
+  if p.emote then
+    setItalics(w, true) ; setFgColor(w, 181, 186, 193) ; echo(w, p.body) ; setItalics(w, false)
+  else
+    setFgColor(w, 219, 222, 225) ; echo(w, p.body)
+  end
+  resetFormat(w)
+  setBgColor(w, bg[1], bg[2], bg[3])
+  echo(w, "\n")
+  resetFormat(w)
+end
+
+local function put(t, ch, talker, text, at, secs)
+  if discord() then return put_discord(t, ch, talker, text, at, secs) end
   local w = t.con.name
   setFgColor(w, 120, 120, 120) ; echo(w, at .. " ")
   -- the line names its channel itself, by a tag ([Treasure]) or a verb (You say:); add nothing
@@ -600,7 +789,8 @@ replay = function()
   for _, t in pairs(N.tabs or {}) do
     if t.hist then
       pcall(clearWindow, t.con.name)
-      for _, m in ipairs(t.hist) do put(t, m[1], m[2], m[3], m[4]) end
+      t.lastKey, t.lastSecs = nil, nil
+      for _, m in ipairs(t.hist) do put(t, m[1], m[2], m[3], m[4], m[5]) end
     end
   end
 end
@@ -614,16 +804,19 @@ function N.channel(v)
   -- in the game's xml mode the message carries its class tags too
   if type(NannyXml) == "table" and NannyXml.untag then text = NannyXml.untag(text) end
   text = text:gsub("^%s+", ""):gsub("%s+$", "")
-  local at = os.date("%H:%M")
+  local at, secs = os.date("%H:%M"), os.time()
   for _, name in ipairs({ "All", ch }) do
     local t = N.tab(name)
     -- a tab made before a reload holds lines never kept: it is never cleared to print again
     if t.hist then
-      t.hist[#t.hist + 1] = { ch, talker, text, at }
+      t.hist[#t.hist + 1] = { ch, talker, text, at, secs }
       if #t.hist > CHAT_KEEP then table.remove(t.hist, 1) end
     end
-    put(t, ch, talker, text, at)
-    if name ~= N.current then t.unread = true ; N.tab_style(name) end
+    put(t, ch, talker, text, at, secs)
+    if name ~= N.current then
+      t.unread, t.unreadN = true, (t.unreadN or 0) + 1
+      N.tab_style(name)
+    end
   end
 end
 
@@ -2660,6 +2853,14 @@ function N.register()
   for _, e in ipairs(N.EVENTS) do
     N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("gmcp." .. e, N.on_event)
   end
+  -- any other package the game sends, into the log only, to see what it holds
+  N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("gmcp", function(_, ev)
+    local name = tostring(ev or ""):gsub("^gmcp%.", "")
+    for _, e in ipairs(N.EVENTS) do
+      if name == e or name:sub(1, #e + 1) == e .. "." then return end
+    end
+    log(name, at(name))
+  end)
   N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysProtocolEnabled",
     function(_, proto) if proto == "GMCP" then N.hello() end end)
   -- a pane dropped on another edge needs sizes suited to its new place
@@ -2940,6 +3141,8 @@ HELP.sections = {
     { "nanny show <pane>", "bring a closed pane back",
       "Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar." },
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
+    { "nanny chat style classic|discord", "how the chat looks",
+      "'classic' is a tab bar on top and a line per message. 'discord' lists the channels down the left, each with a count of the messages you have not seen, and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. Classic from the start." },
     { "nanny chat split|join <tab>", "a chat tab in a pane of its own, or back",
       "'split' gives a chat tab a pane of its own, which you place like any other pane; 'join' puts it back among the tabs. The same by mouse: drag a tab out of the tab bar, or right-click it for 'Own pane'; drag the pane's strip onto the chat pane, or right-click the strip for 'Back into Chat'. Its messages still show under All. Remembered across restarts." },
     { "nanny reset", "every pane back to its default place and size",
@@ -3175,8 +3378,13 @@ function N.cmd(arg)
       else N.chat_split(name) ; say(name .. " has its own pane; drag its strip onto Chat to put it back.") end
     elseif how == "join" then
       if N.chat_join(name) then say(name .. " is back in the chat pane.") else say(name .. " is already in the chat pane.") end
+    elseif how == "style" and (word == "classic" or word == "discord") then
+      N.chat_style(word)
+      say("chat style: " .. word .. ".")
+    elseif rest == "style" then
+      say("chat style: " .. N.chatStyle .. ". 'nanny chat style classic|discord' changes it.")
     else
-      say("'nanny chat split <tab>' gives a tab its own pane, 'nanny chat join <tab>' puts it back.")
+      say("'nanny chat split <tab>' gives a tab its own pane, 'nanny chat join <tab>' puts it back; 'nanny chat style classic|discord' changes the look.")
     end
   elseif verb == "place" then
     local what, where = rest:match("^(%S+)%s+(%S+)$")
