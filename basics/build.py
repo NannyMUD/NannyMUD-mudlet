@@ -53,6 +53,7 @@ xmlcore = vendored('xmlcore.lua')
 body = open(os.path.join(here, 'nannybasics.lua'), encoding='utf-8').read()
 colours = open(os.path.join(here, 'xmlcolours.lua'), encoding='utf-8').read()
 changes = open(os.path.join(here, 'changes.lua'), encoding='utf-8').read()
+chatcmds = open(os.path.join(here, 'chatcmds.lua'), encoding='utf-8').read()
 # '_ =' keeps Lua 5.1 from reading '(function()' as a call of the line before. The parts that
 # do not need the body go first: an error in the body's start-up then cannot skip them.
 lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte with the mapper.\n' \
@@ -62,7 +63,9 @@ lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte wit
       '-- the game\'s colours in xml mode (see xmlcolours.lua)\n' \
       '_ = (function()\n' + colours + '\nend)()\n\n' \
       '-- what changed, release by release (see changes.lua)\n' \
-      '_ = (function()\n' + changes + '\nend)()\n\n' + body
+      '_ = (function()\n' + changes + '\nend)()\n\n' \
+      '-- the command each line talks with (see chatcmds.lua)\n' \
+      '_ = (function()\n' + chatcmds + '\nend)()\n\n' + body
 # modules that use the body's NannyBasics, after it; in development the body reads them itself
 for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua'):
     mod = open(os.path.join(here, name), encoding='utf-8').read()
