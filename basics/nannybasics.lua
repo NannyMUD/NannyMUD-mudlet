@@ -8,7 +8,7 @@
 
 NannyBasics = NannyBasics or {}
 local N = NannyBasics
-N.VERSION = "0.11.0"
+N.VERSION = "0.11.1"
 
 -- Development only: a source file on disk wins over the copy built into the package. Off
 -- unless the profile has nanny_src.txt naming it ('nanny src <path>' writes that file).
@@ -100,6 +100,8 @@ N.order = { "vitals", "guild", "channels", "status", "cooldowns", "party", "log"
 local function component(nm, opts)
   if N.comps[nm] then
     N.comps[nm].hint_h, N.comps[nm].fit = opts.hint_h, opts.fit
+    -- a component that can add what an older version lacked does so on the reload
+    if opts.refresh then pcall(opts.refresh, N.comps[nm].box) end
     return N.comps[nm]
   end
   local box = Geyser.Container:new({ name = "NB_" .. nm, x = 0, y = 0, width = 100, height = 100 })
@@ -377,22 +379,30 @@ N.SIDE_STYLE = {
 }
 N.DISCORD_BG = { 18, 19, 21 }
 
+-- run at the first load and again after an update, which keeps the pane's box: each widget is
+-- made only if this session does not have it yet (an older version may have lacked it)
 local function build_channels(box)
   N.chatBox = box
   -- the tab bar of the old look, from before a reload
   if N.tabBar then pcall(function() N.tabBar:hide() end) ; N.tabBar = nil end
-  N.sideBar = Geyser.Label:new({ name = "NannyChatSide", x = 0, y = 0, width = N.SIDE_W, height = "100%" }, box)
-  N.sideBar:setStyleSheet("background-color: #0b0c0d;")
-  N.dmHead = Geyser.Label:new({ name = "NannyChatDmHead", x = 6, y = 0, width = N.SIDE_W - 12, height = N.SIDE_ROW }, N.sideBar)
-  N.dmHead:setStyleSheet("background-color: #0b0c0d; color: #80848e; font-size: 8pt; font-weight: bold;")
-  N.dmHead:echo("DIRECT MESSAGES")
-  N.dmHead:hide()
-  N.chanHead = Geyser.Label:new({ name = "NannyChatChanHead", x = 6, y = 0, width = N.SIDE_W - 12, height = N.SIDE_ROW }, N.sideBar)
-  N.chanHead:setStyleSheet("background-color: #0b0c0d; color: #80848e; font-size: 8pt; font-weight: bold;")
+  if not N.sideBar then
+    N.sideBar = Geyser.Label:new({ name = "NannyChatSide", x = 0, y = 0, width = N.SIDE_W, height = "100%" }, box)
+    N.sideBar:setStyleSheet("background-color: #0b0c0d;")
+  end
+  if not N.dmHead then
+    N.dmHead = Geyser.Label:new({ name = "NannyChatDmHead", x = 6, y = 0, width = N.SIDE_W - 12, height = N.SIDE_ROW }, N.sideBar)
+    N.dmHead:setStyleSheet("background-color: #0b0c0d; color: #80848e; font-size: 8pt; font-weight: bold;")
+    N.dmHead:echo("DIRECT MESSAGES")
+    N.dmHead:hide()
+  end
+  if not N.chanHead then
+    N.chanHead = Geyser.Label:new({ name = "NannyChatChanHead", x = 6, y = 0, width = N.SIDE_W - 12, height = N.SIDE_ROW }, N.sideBar)
+    N.chanHead:setStyleSheet("background-color: #0b0c0d; color: #80848e; font-size: 8pt; font-weight: bold;")
+    N.chanHead:hide()
+  end
   N.chanHead:setClickCallback(function() N.chat_fold(not N.chatFold) end)
-  N.chanHead:hide()
   N.tabs, N.tabOrder = N.tabs or {}, N.tabOrder or {}
-  N.input_build(box)
+  if not N.inputLine then N.input_build(box) end
 end
 
 -- a conversation with one player is a tab of its own, named "@Bob"
@@ -4014,7 +4024,7 @@ end
 
 N._lh = nil   -- recompute the text-row height on each load (code or font may have changed)
 component("vitals", { build = build_vitals, hint_h = 2 * N.BAR })
-component("channels", { build = build_channels, fit = fit_channels })
+component("channels", { build = build_channels, fit = fit_channels, refresh = build_channels })
 component("status", { build = build_status, hint_h = status_card_h(), fit = fit_status })
 component("cooldowns", { build = build_cooldowns, hint_h = N.cd_card_h(), fit = fit_cooldowns })
 component("party", { build = build_party })

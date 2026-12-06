@@ -282,5 +282,17 @@ eq(count(out[bob.con.name], "Hero (you)"), 2, "after a pause the same speaker st
 has(out[bob.con.name], "told to Bob and nobody else", "printed again, the conversation still says what its line does")
 eq(rawget(N, "tabBar"), nil, "no tab bar: the channel list is the only look")
 
+-- an update into a session an older version started: the pane's box is kept, and what that
+-- version lacked is made on the reload
+local oldBar = widget({ name = "NannyChatTabs" })
+N.tabBar, N.sideBar, N.dmHead, N.chanHead, N.inputLine = oldBar, nil, nil, nil, nil
+dofile(HERE .. "nannybasics.lua")
+eq(N.sideBar ~= nil and N.dmHead ~= nil and N.chanHead ~= nil and N.inputLine ~= nil, true,
+  "after an update from an older version: the channel list, its headings and the box are made")
+eq(oldBar.shown, false, "...the old tab bar is hidden")
+eq(N.tabs["@Bob"] ~= nil, true, "...the tabs are kept")
+N.channel({ channel = "tell", talker = "Dana", text = "Dana tells you: still there?" })
+eq(N.tabs["@Dana"] ~= nil and N.tabs["@Dana"].label.shown, true, "...and a new tell gets its row in the list")
+
 print(string.format("%d checks, %d failed", checks, fails))
 os.exit(fails == 0 and 0 or 1)
