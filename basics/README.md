@@ -164,7 +164,7 @@ nanny rot del burn                            delete one
 nanny rot off | key | auto                    stopped, one power per press, or on its own
 nanny rot go                                  send the next power, in key mode
 nanny rot bind F5                             the same on a key ('nanny rot bind off' removes it)
-nanny rot open wither                         start each fight with this ('nanny rot open off' stops)
+nanny rot open wither, bane, enrage           start each fight with these ('nanny rot open off' stops)
 nanny rot trace                               print every send, landing and refusal, or stop
 ```
 
@@ -180,8 +180,10 @@ tried again a few times. The game says the same thing in a room without magic, s
 power in the list is refused that way, the strip says "blocked", the line is shown again, and
 only one try goes out every ten seconds until a power works or your foe changes.
 
-An opener belongs to the rotation that is picked when you set it. It goes out when you get a
-new foe, unless your stack already holds it, and does not move your place in the list. A new foe
+Openers belong to the rotation that is picked when you set them. They go out in their order when
+you get a new foe, before the list, and do not move your place in it. A Strigoi power among them
+is skipped if your stack already holds it; anything else (enrage) always goes out, and the next
+follows at the next update. A new foe
 is one with another name: the next of several guards with the same name does not count unless
 the fight stopped in between.
 

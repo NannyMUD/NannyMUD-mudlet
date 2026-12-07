@@ -3121,29 +3121,46 @@ local function rot_trace(s)
   if R.trace then cecho("\n<grey>[rot " .. string.format("%.1f", getEpoch() % 1000) .. "] " .. s .. "<reset>\n") end
 end
 
+-- the openers of the rotation picked, in order
+local function open_list()
+  local out = {}
+  for c in tostring(R.saved.openers[R.saved.current or ""] or ""):gmatch("[^,]+") do
+    c = c:gsub("^%s+", ""):gsub("%s+$", "")
+    if c ~= "" then out[#out + 1] = c end
+  end
+  return out
+end
+local function is_power(cmd) return N.STRIGOI_ICONS[first_word(cmd)] ~= nil end
+local function in_stack(cmd)
+  local word = first_word(cmd)
+  for _, x in ipairs(copy_list(N.gd.stack)) do
+    if first_word(x) == word then return true end
+  end
+  return false
+end
+
 local function rot_go()
   local list = rot_list()
   if N.guildName ~= "Strigoi" or R.saved.mode == "off" or not R.foe or R.pending or #list == 0 then return end
   if R.holdUntil and getEpoch() < R.holdUntil then return end
   R.holdUntil = nil
   R.i = (R.i - 1) % #list + 1
-  -- a new foe: the opener first, unless the stack already holds it
-  local cmd, opener = R.opening and R.saved.openers[R.saved.current], false
-  R.opening = false
-  if cmd then
-    local word = first_word(cmd)
-    opener = true
-    for _, x in ipairs(copy_list(N.gd.stack)) do
-      if first_word(x) == word then cmd, opener = nil, false ; break end
-    end
+  -- a new foe: the openers first in their order, a Strigoi power only if the stack lacks it
+  local cmd, opener, ops = nil, false, open_list()
+  while R.openAt and R.openAt <= #ops do
+    local c = ops[R.openAt]
+    if not (is_power(c) and in_stack(c)) then cmd, opener = c, true ; break end
+    R.openAt = R.openAt + 1
   end
   if not cmd then
+    R.openAt = nil
     -- never the same power twice running, even when it is the only one the game will take
     if #list > 1 and list[R.i] == R.last then rot_step() end
     cmd = list[R.i]
   end
+  -- not a power: the stack never shows it, so the next message ends its wait
   R.pending = { cmd = cmd, word = first_word(cmd), stack = copy_list(N.gd.stack), beats = 0, t = getEpoch(),
-                opener = opener }
+                opener = opener, free = opener and not is_power(cmd) }
   send(cmd, false)
   rot_trace("sent: " .. cmd)
   N.rot_draw()
@@ -3154,7 +3171,7 @@ local function rot_auto() if R.saved.mode == "auto" then rot_go() end end
 local function rot_done()
   local p = R.pending
   R.last, R.pending = p.cmd, nil
-  if p.opener then R.soon = 0 else rot_step() end
+  if p.opener then R.soon, R.openAt = 0, R.openAt and R.openAt + 1 else rot_step() end
 end
 
 local function rot_no_reply()
@@ -3177,6 +3194,11 @@ end
 function N.rot_guild(v)
   local p = R.pending
   if not p then return rot_auto() end
+  if p.free then
+    rot_done()
+    rot_auto()
+    return N.rot_draw()
+  end
   if type(v.stack) == "table" then
     local fresh = stack_new(p.stack, v.stack)
     p.stack = copy_list(v.stack)
@@ -3223,13 +3245,13 @@ function N.rot_refusal(text)
   end
   local opener = R.pending.opener
   R.pending = nil
-  -- an opener is extra: too soon gets the usual retries, anything else just drops it
+  -- an opener is extra: too soon gets the usual retries, anything else drops it for the next
   if opener then
     if text:find("^Something") and R.soon + 1 < ROT_SOON then
-      R.soon, R.opening = R.soon + 1, true
+      R.soon = R.soon + 1
       return N.rot_draw()
     end
-    R.soon = 0
+    R.soon, R.openAt = 0, R.openAt and R.openAt + 1
     rot_go()
     return N.rot_draw()
   end
@@ -3270,7 +3292,7 @@ function N.rot_foe(v)
   rot_trace("foe: " .. tostring(name))
   -- a power that killed the foe never reaches the stack in time
   if not name and R.pending then rot_done() end
-  R.opening = name ~= nil
+  R.openAt = name and 1 or nil
   rot_clear()
   rot_auto()
   N.rot_draw()
@@ -3360,11 +3382,12 @@ function N.rot_cmd(arg)
     N.rot_press()
   elseif verb == "open" then
     if not S.current then say("pick a rotation first.") return end
-    if rest == "" then say("usage: nanny rot open <command>, or nanny rot open off") return end
+    if rest == "" then say("usage: nanny rot open <command>, <command>, ...  or nanny rot open off") return end
     S.openers[S.current] = rest ~= "off" and rest or nil
     rot_save()
-    say(S.openers[S.current] and ("rotation " .. S.current .. " opens each fight with " .. rest ..
-        ", unless your stack already holds it.") or ("rotation " .. S.current .. ": no opener."))
+    say(S.openers[S.current] and ("rotation " .. S.current .. " opens each fight with " ..
+        table.concat(open_list(), ", ") .. ", in that order: a Strigoi power only if your stack lacks it, " ..
+        "anything else always.") or ("rotation " .. S.current .. ": no opener."))
   elseif verb == "trace" then
     R.trace = not R.trace
     say("rotation trace " .. (R.trace and "on." or "off."))
@@ -3383,8 +3406,9 @@ function N.rot_cmd(arg)
           (S.openers[k] and ("  (opens with " .. S.openers[k] .. ")") or ""))
     end
     say("'nanny rot set <name> <command>, <command>, ...' saves a rotation, 'nanny rot use <name>' " ..
-        "picks one, 'nanny rot del <name>' deletes one, 'nanny rot open <command>' starts each fight " ..
-        "with that command unless your stack holds it ('nanny rot open off' stops that)." ..
+        "picks one, 'nanny rot del <name>' deletes one, 'nanny rot open <command>, <command>, ...' starts " ..
+        "each fight with those in order, a Strigoi power only if your stack lacks it ('nanny rot open off' " ..
+        "stops that)." ..
         "\n  'nanny rot off|key|auto': auto sends powers on its own during a fight; key sends one " ..
         "for each 'nanny rot go'.\n  'nanny rot bind F5' puts that on a key. On the guild pane's " ..
         "strip, left click steps the mode and right click the rotation.")
