@@ -67,7 +67,7 @@ lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte wit
       '-- the command each line talks with (see chatcmds.lua)\n' \
       '_ = (function()\n' + chatcmds + '\nend)()\n\n' + body
 # modules that use the body's NannyBasics, after it; in development the body reads them itself
-for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua', 'profile.lua', 'vikings.lua', 'khorne.lua', 'dark.lua', 'gmcpon.lua', 'timers.lua', 'ones.lua', 'killfx.lua', 'foehp.lua'):
+for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua', 'profile.lua', 'vikings.lua', 'khorne.lua', 'dark.lua', 'gmcpon.lua', 'timers.lua', 'ones.lua', 'killfx.lua', 'foehp.lua', 'foresee.lua'):
     mod = open(os.path.join(here, name), encoding='utf-8').read()
     lua += '\n\n-- see %s\n_ = (function()\n%s\nend)()\n' % (name, mod)
 
@@ -120,5 +120,10 @@ pkg = os.path.join(here, 'NannyBasics.mpackage')
 with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
+    # the banner clock's pictures; Mudlet unpacks them under <profile>/NannyBasics/
+    art = os.path.join(here, 'art', 'clock')
+    for name in sorted(os.listdir(art)):
+        if name.endswith(('.png', '.txt')):
+            z.write(os.path.join(art, name), 'art/clock/' + name)
 print('build: %s (version %s; %d bytes of Lua: %d border + %d body)'
       % (pkg, m.group(1), len(lua), len(border), len(body)))

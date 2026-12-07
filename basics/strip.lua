@@ -67,6 +67,7 @@ function S.restyle()
   S.xpOver = nil
   thin_style(S.xp, "#6a4fb0", "#241a3a")
   thin_style(S.gxp, "#2f8f6a", "#10301f")
+  N.body_trim(S.bodyG)
   for i, g in ipairs(S.bodyG) do
     local b = N.BODY[i]
     g.front:setStyleSheet("background-color: " .. b[3] .. "; border-radius: 2px;")
@@ -77,7 +78,7 @@ end
 
 -- made on first use inside the vitals pane, and kept across reloads like the pane itself
 function S.build()
-  if S.box then return true end
+  if S.box then N.body_trim(S.bodyG or {}) return true end
   local c = N.comps and N.comps.vitals
   if not (c and c.box and Geyser and Geyser.Gauge) then return false end
   local function L(nm) return Geyser.Label:new({ name = "NannyStrip" .. nm, x = 0, y = 0, width = 10, height = 10 }, S.box) end
@@ -109,6 +110,12 @@ function S.guild_progress()
   if name == "Strigoi" then
     local pts, nx, base = tonumber(g.points), tonumber(g.next), tonumber(g.base) or 0
     if pts and nx then return pts - base, pts + nx - base, "GP " .. commas(pts) .. " / " .. commas(pts + nx) end
+    -- the game no longer sends 'next': the level costs 'foresee' printed
+    if type(N.foresee) == "table" then
+      local done, whole, tip = N.foresee.progress(g.level, pts)
+      if done then return done, whole, tip end
+    end
+    if pts then return 0, 1, "GP " .. commas(pts) end
   elseif name == "Khorne" and N.kh_progress then
     return N.kh_progress(g)
   elseif name == "Druid" and g.gexp ~= nil then
@@ -186,7 +193,6 @@ function S.harvest_text(g)
     #gains > 0 and table.concat(gains, " ") or "", when, cells)
 end
 S.HARV_W = 70
-S.BODY_SHORT = { weight = "Wt" }   -- the strip's gauges are narrow; the whole word is on hover
 
 -- the middle column shows for a guild with a pane, or for the superguild alone
 function S.has_mid()
@@ -320,7 +326,7 @@ local function exit_button(l, e, text)
   l:setStyleSheet(exit_css(e))
   l:echo(e and esc(text) or "")
   local dir = e and e.dir
-  l:setClickCallback(function() if e then N.banner.go(e) end end)
+  l:setClickCallback(function(ev) if e then N.banner.press(e, ev) end end)
   pcall(function() l:setToolTip(e and e.tip or "") end)
   pcall(function() l:setCursor(e and "PointingHand" or "Arrow") end)
 end
@@ -357,7 +363,7 @@ function S.draw_rose()
       l:setStyleSheet(B.ROSE[dir] and CAPTION_CSS or SPECIAL_CSS)
       l:echo(esc(caption_text(e.label)))
       place(l, x0 + S.GAP, y0 + rowOf[i] * (ch + 2), capW, ch) ; l:show()
-      l:setClickCallback(function() N.banner.go(e) end)
+      l:setClickCallback(function(ev) N.banner.press(e, ev) end)
       pcall(function() l:setToolTip(e.tip) end)
       pcall(function() l:setCursor("PointingHand") end)
     else
@@ -473,6 +479,7 @@ function S.fit(w, h)
   local ty = y + 2 * (gh + gap)
   vis(S.xp, thin >= 1) ; vis(S.gxp, thin >= 2)
   place(S.xp, x, ty, cw, S.THIN)
+  S.xpAt = { x, ty, cw, S.THIN }
   place(S.gxp, x, ty + S.THIN + gap, cw, S.THIN)
   vis(S.mid, guild)
   if guild then place(S.mid, lw, 0, mw, h) end
@@ -797,12 +804,8 @@ function S.draw()
   S.draw_foe()
   for i, b in ipairs(N.BODY) do
     local cur = tonumber(vt[b[1]])
-    local g, short = S.bodyG[i], S.BODY_SHORT[b[1]] or b[2]
+    local g, short = S.bodyG[i], b[2]
     if not cur then g:setValue(0, 1, short)
-    elseif b[1] == "weight" then
-      local mx = math.max(tonumber(vt.maxweight) or cur, 1)
-      g:setValue(math.max(cur, 0), mx, short)
-      tip(g, b[2] .. " " .. cur .. "/" .. mx)
     else
       g:setValue(math.max(0, math.min(cur, 100)), 100, short .. " " .. cur)   -- the % on hover: the boxes are small
       tip(g, b[2] .. " " .. cur .. "%")

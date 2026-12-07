@@ -173,12 +173,13 @@ eq(K.on, true, "kill on")
 -- the animation: classic, on the foe gauge, to its end
 K.play = real_play
 N.comps = { vitals = { box = widget({ name = "Pane" }) } }
+N.comps.vitals.box.px, N.comps.vitals.box.pw, N.comps.vitals.box.ph = 870, 300, 40
 N.foe = widget({ name = "Foe" })
-N.foe.px, N.foe.py, N.foe.pw, N.foe.ph = 10, 4, 300, 20
 N.strip = { style = "classic" }
 K.play("the gloop", 1234)
 eq(made.NannyKill_flash and made.NannyKill_flash.shown, true, "flash shown")
-eq(made.NannyKill_flash.x, 10, "flash on the gauge")
+eq(made.NannyKill_flash.x, 0, "classic: the flash over the top of the pane, wherever the pane is")
+eq(made.NannyKill_flash.w, 300, "...as wide as it")
 local ok, err = true, nil
 for i = 1, 70 do
   clock = clock + 0.03
@@ -200,34 +201,41 @@ local restored = 0
 local S = { style = "strip", box = widget({}), foe = gauge({}), xp = gauge({}) }
 S.restyle = function() restored = restored + 1 end
 S.draw = function() end
-S.foe.px, S.foe.py, S.foe.pw, S.foe.ph = 400, 30, 300, 20
-S.xp.px, S.xp.py, S.xp.pw, S.xp.ph = 10, 60, 200, 6
+-- the screen positions are stale on purpose: the strip's own layout decides
+S.foe.px, S.foe.py, S.foe.pw, S.foe.ph = 2000, 130, 500, 20
+-- the XP bar 2 px from the edge: its glow would start at -2, which Mudlet puts at the right end
+S.foeAt, S.xpAt = { 400, 30, 300, 20 }, { 2, 60, 200, 6 }
 N.strip = S
 N.xpProg = { cur = 50, need = 100 }
 K.play("the gloop", 1234)
+eq(made.NannyKill1_flash.x, 400, "strip: the flash where the layout put the foe gauge")
 local aim = true
-for _, s in ipairs(K.anim.stars) do if s.x1 ~= 110 then aim = false end end
+for _, s in ipairs(K.anim.stars) do if s.x1 ~= 102 then aim = false end end
 eq(aim, true, "every star aims at the end of the fill")
-local sawStar, sawGlow, xpGone = false, false, nil
+local sawStar, sawGlow, xpGone, negative = false, false, nil, nil
 ok, err = true, nil
 for i = 1, 120 do
   clock = clock + 0.03
   local o, e = pcall(K.frame)
   if not o then ok, err = false, e ; break end
-  if made.NannyKill_st1 and made.NannyKill_st1.shown then
+  if made.NannyKill1_st1 and made.NannyKill1_st1.shown then
     sawStar = true
-    if not made.NannyKill_xp.shown then xpGone = true end
+    if not made.NannyKill1_xp.shown then xpGone = true end
   end
-  if made.NannyKill_glow and made.NannyKill_glow.shown then sawGlow = true end
+  if made.NannyKill1_glow and made.NannyKill1_glow.shown then sawGlow = true end
+  for nm, l in pairs(made) do
+    if nm:find("^NannyKill1_") and l.shown and ((l.x or 0) < 0 or (l.y or 0) < 0) then negative = nm end
+  end
   if not K.anim then break end
 end
+eq(negative, nil, "no part of the burst at a negative place")
 eq(ok, true, "strip frames run: " .. tostring(err))
 eq(sawStar, true, "stars fly")
 eq(xpGone, true, "the text is gone once the stars fly")
 eq(sawGlow, true, "the XP bar glows")
 eq(K.anim, nil, "strip burst over")
 eq(restored >= 1, true, "the XP bar put back")
-eq(made.NannyKill_glow.shown, false, "glow hidden at the end")
+eq(made.NannyKill1_glow.shown, false, "glow hidden at the end")
 
 print(string.format("killfx: %d checks, %d failed", checks, fail))
 os.exit(fail == 0 and 0 or 1)

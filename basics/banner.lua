@@ -268,7 +268,7 @@ function B.fit(w, h)
     l:echo(esc(e.label))
     l:move(x, math.floor((h - 24) / 2)) ; l:resize(bw, 24) ; l:show()
     local dir = e.dir
-    l:setClickCallback(function() B.go(e) end)
+    l:setClickCallback(function(ev) B.press(e, ev) end)
     pcall(function() l:setToolTip(e.tip) end)
     pcall(function() l:setCursor("PointingHand") end)
     x = x - 4
@@ -299,18 +299,56 @@ B.PART = {
   day = { "☀️", "rgba(255,215,110,0.18)", "#fff2c8" },
   noon = { "☀️", "rgba(255,225,120,0.24)", "#fff6d0" },
   afternoon = { "🌤️", "rgba(255,200,110,0.18)", "#fff0cc" },
-  evening = { "🌇", "rgba(200,85,55,0.28)", "#ffd8c4" },
+  evening = { "🌇", "rgba(96,52,120,0.48)", "#f2dcff" },
 }
--- the moon in its phase, from the game's words ("half moon, waxing")
-function B.moon_glyph(words)
+-- the moon's phase from the game's words ("half moon, waxing"): 0 new, 4 full, 1-3 waxing, 5-7 waning
+function B.moon_index(words)
   local w = tostring(words or ""):lower()
-  if w:find("new") then return "🌑" end
-  if w:find("full") then return "🌕" end
+  if w:find("new") then return 0 end
+  if w:find("full") then return 4 end
   local waning = w:find("wan") ~= nil
-  if w:find("crescent") then return waning and "🌘" or "🌒" end
-  if w:find("half") or w:find("quarter") then return waning and "🌗" or "🌓" end
-  if w:find("gibbous") then return waning and "🌖" or "🌔" end
-  return "🌙"
+  if w:find("crescent") then return waning and 7 or 1 end
+  if w:find("half") or w:find("quarter") then return waning and 6 or 2 end
+  if w:find("gibbous") then return waning and 5 or 3 end
+  return nil
+end
+B.MOONS = { [0] = "🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘" }
+function B.moon_glyph(words) return B.MOONS[B.moon_index(words) or -1] or "🌙" end
+
+-- the clock's pictures, art/clock/<set>_<key>_<px>.png: beside the source in development, else in the package
+-- a new set gets a new prefix: Qt keeps a picture it has shown by its path until Mudlet restarts
+B.ICON_SET = "wi"
+B.ICON_PX = { full = 42, thin = 20 }
+function B.art_dir()
+  if B.ARTDIR then return B.ARTDIR end
+  local dirs = {}
+  local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
+  if src then dirs[#dirs + 1] = src .. "/art/clock" end
+  dirs[#dirs + 1] = home() .. "/NannyBasics/art/clock"
+  for _, d in ipairs(dirs) do
+    local fh = io.open(d .. "/" .. B.ICON_SET .. "_sun_42.png", "rb")
+    if fh then fh:close() ; B.ARTDIR = d:gsub("\\", "/") ; return B.ARTDIR end
+  end
+end
+
+local function is_night(n) return tonumber(n.night) == 1 or n.part == "night" end
+-- which picture: dawn, sun, dusk or the moon in its phase; nil if the phase is not known
+function B.clock_key(n)
+  if is_night(n) then
+    local i = B.moon_index(n.moon)
+    return i and ("moon" .. i) or nil
+  end
+  if n.part == "morning" then return "dawn" end
+  if n.part == "evening" then return "dusk" end
+  return "sun"
+end
+
+-- the picture as an <img>, and its size; nil when there is none
+function B.clock_icon(n, thin)
+  local d, key = B.art_dir(), B.clock_key(n)
+  if not (d and key) then return nil end
+  local px = thin and B.ICON_PX.thin or B.ICON_PX.full
+  return string.format("<img src='%s/" .. B.ICON_SET .. "_%s_%d.png' width='%d' height='%d' align='middle'>", d, key, px, px, px), px
 end
 
 local CLOCK_W, CLOCK_THIN_W = 150, 104
@@ -318,7 +356,8 @@ function B.clock_html(t, thin)
   local n = type(t) == "table" and type(t.nanny) == "table" and t.nanny
   if not n then return nil end
   local p = B.PART[n.part] or B.PART.day
-  local glyph = (tonumber(n.night) == 1 or n.part == "night") and B.moon_glyph(n.moon) or p[1]
+  local icon = B.clock_icon(n, thin)
+  local glyph = icon or (is_night(n) and B.moon_glyph(n.moon) or p[1])
   local hm = tostring(n.clock or ""):match("^(%d+:%d+)") or "?"
   if thin then
     return string.format("<span style='font-size: 12pt;'>%s</span>&nbsp;<span style='font-family: Georgia, serif;"
@@ -359,8 +398,10 @@ function B.fit_clock(x, h, thin)
   -- wide enough for its words: "afternoon" is longer than "day"
   local part = tostring(n.part or "")
   local sub = part .. " · " .. tostring(n.weekdayname or "")
-  local cw = thin and (CLOCK_THIN_W + 7 * #sub)
-    or (CLOCK_W + math.max(0, 7 * #sub - 90))
+  -- a picture is wider than the emoji it replaces
+  local _, px = B.clock_icon(n, thin)
+  local cw = thin and (CLOCK_THIN_W + 7 * #sub + (px and 4 or 0))
+    or (CLOCK_W + math.max(0, 7 * #sub - 90) + (px and 16 or 0))
   local ch = thin and (h - 6) or math.min(h - 12, 50)
   B.clock:setStyleSheet(string.format("QLabel{ background-color: %s; border: 1px solid rgba(255,255,255,0.14);"
     .. " border-radius: 6px; padding: 0 8px; }", p[2]))
@@ -374,8 +415,65 @@ end
 
 function B.time_info(v)
   if type(v) ~= "table" or type(v.nanny) ~= "table" then return end
+  if B.faking then B.realTime = v return end
   B.time = v
   if B.on and B.w then pcall(B.fit, B.w, B.h) end
+end
+
+-- a made-up time, to see the clock's pictures; nil goes back to the game's
+B.FAKE_MOON = { "new moon", "crescent moon, waxing", "half moon, waxing", "gibbous moon, waxing", "full moon",
+  "gibbous moon, waning", "half moon, waning", "crescent moon, waning" }
+function B.fake(part, moon)
+  local base = B.faking and B.realTime or B.time or {}
+  local n = {}
+  for k, v in pairs(type(base.nanny) == "table" and base.nanny or {}) do n[k] = v end
+  n.part, n.night = part, part == "night" and 1 or 0
+  n.moon = moon or n.moon
+  n.clock, n.weekdayname = n.clock or "12:00:00", n.weekdayname or "Testday"
+  return { nanny = n, real = base.real }
+end
+function B.fake_time(v)
+  if v then
+    if not B.faking then B.faking, B.realTime = true, B.time end
+    B.time = v
+  elseif B.faking then
+    B.faking, B.time, B.realTime = nil, B.realTime, nil
+  end
+  if B.on and B.w then pcall(B.fit, B.w, B.h) end
+end
+
+-- the day's parts, then the night under each phase of the moon, STEP seconds apart
+B.FAKE_STEP = 1.5
+function B.clock_test()
+  local steps = {}
+  for _, p in ipairs({ "morning", "day", "noon", "afternoon", "evening" }) do steps[#steps + 1] = { p } end
+  for _, m in ipairs(B.FAKE_MOON) do steps[#steps + 1] = { "night", m } end
+  B.fakeGen = (B.fakeGen or 0) + 1
+  local gen = B.fakeGen
+  for i, s in ipairs(steps) do
+    tempTimer((i - 1) * B.FAKE_STEP, function()
+      if B.fakeGen ~= gen then return end
+      say("clock: " .. s[1] .. (s[2] and (", " .. s[2]) or ""))
+      B.fake_time(B.fake(s[1], s[2]))
+    end)
+  end
+  tempTimer(#steps * B.FAKE_STEP, function()
+    if B.fakeGen == gen then B.fake_time(nil) ; say("clock: back to the game's time.") end
+  end)
+end
+
+-- nanny banner clock [test|off|<part> [moon words]]
+function B.clock_cmd(rest)
+  B.fakeGen = (B.fakeGen or 0) + 1
+  if rest == "" or rest == "test" then return B.clock_test() end
+  if rest == "off" then B.fake_time(nil) ; return say("the clock shows the game's time.") end
+  local part, moon = rest:match("^(%a+)%s*,?%s*(.*)$")
+  if not (part and B.PART[part]) then
+    return say("'nanny banner clock' runs through the day and the moon; 'clock night half moon, waning' holds one;"
+      .. " 'clock off' goes back. Parts: morning, day, noon, afternoon, evening, night.")
+  end
+  B.fake_time(B.fake(part, moon ~= "" and moon or nil))
+  say("the clock shows " .. part .. (moon ~= "" and (", " .. moon) or "") .. " until 'nanny banner clock off'.")
 end
 
 -- ---- the room ----
@@ -467,7 +565,7 @@ local function sorted_exits(ex, here)
         local an = home and a and a ~= home and type(getRoomAreaName) == "function" and getRoomAreaName(a)
         if type(an) == "string" and an ~= "" then tip = tip .. " (" .. an .. ")" end
         out[#out + 1] = { dir = cmd, cmds = cmds, label = label, hidden = true, new = false, away = false,
-                          tip = tip .. " (not listed: from your map)" }
+                          from = here, to = id, tip = tip .. " (not listed: from your map; right-click to delete)" }
       end
     end
   end
@@ -483,6 +581,23 @@ B.sorted_exits, B.EXIT_CSS = sorted_exits, EXIT_CSS
 -- take an exit: its command, or each of the commands the map has for it
 function B.go(e)
   for _, c in ipairs(e.cmds or { e.dir }) do send(c) end
+end
+
+-- a click on an exit: the left takes it; the right, on one from the map, offers to delete it there
+function B.press(e, ev)
+  if not (type(ev) == "table" and ev.button == "RightButton") then return B.go(e) end
+  if not (e.hidden and e.from and e.to and type(elro) == "table" and type(elro.delete_edge) == "function") then return end
+  if not (type(MudletBorders) == "table" and MudletBorders.popup) then return end
+  MudletBorders.popup({
+    { "Delete '" .. B.cut(e.label, 24) .. "' from the map", function()
+      elro.delete_edge(e.from, e.to)
+      local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
+      if info then
+        B.room_info(info)
+        if type(N.strip) == "table" and N.strip.room then pcall(N.strip.room, info) end
+      end
+    end },
+  })
 end
 
 function B.room_info(v)
@@ -548,9 +663,11 @@ function B.slot()
   })
 end
 
--- nanny banner [on|off]
+-- nanny banner [on|off|clock ...]
 function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local clock = rest:match("^clock%s*(.*)$")
+  if clock then return B.clock_cmd(clock) end
   if rest == "on" or rest == "off" then
     B.on = rest == "on"
     local fh = io.open(file(), "w")

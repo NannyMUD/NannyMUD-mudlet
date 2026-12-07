@@ -78,8 +78,7 @@ eq(S.box.shown, true, "...the strip shows")
 eq(N.comps.vitals.hint_h, S.height(), "...and the pane asks for the strip's height")
 
 N.on_event(nil, "gmcp.Char.Vitals")
-gmcp.Char = { Vitals = { hp = 168, maxhp = 202, sp = 64, maxsp = 202, tox = 3, full = 40, soak = 0,
-  weight = 10, maxweight = 50 },
+gmcp.Char = { Vitals = { hp = 168, maxhp = 202, sp = 64, maxsp = 202, tox = 3, full = 40, soak = 0 },
   Status = { name = "Hero", level = 12, guild = "Strigoi", race = "elf", exp = 5000, np = 150,
     neednp = 50, basenp = 100, gold = 1 },
   Foe = { name = "orc guard", shape = "good", health = 62.45 } }
@@ -106,6 +105,18 @@ S.draw_foe()
 eq(S.foe.v, 62.45, "...on its gauge")
 has(S.bodyG[1].label, "Tox 3", "the body gauges")
 has(S.bodyG[1].tip, "Tox 3%", "...the whole on hover")
+eq(#S.bodyG, 3, "three body gauges: tox, full, soak")
+-- an older copy's fourth gauge (weight) after an update: hidden, the rest spread again
+local old = { widget({}), widget({}), widget({}), widget({}) }
+N.body_trim(old)
+eq(#old, 3, "an older copy's extra gauge is dropped")
+eq(old[2].x, "33.333333333333%", "...the rest spread over the row")
+-- a reload over a score card an older copy built with four gauges
+N.stBody = N.stBody or widget({})
+N.stBodyG = { gauge({}), gauge({}), gauge({}), gauge({}) }
+local okReload, errReload = pcall(dofile, HERE .. "nannybasics.lua")
+eq(okReload, true, "a reload over an older score card: " .. tostring(errReload))
+eq(#N.stBodyG, 3, "...its weight gauge dropped")
 eq(S.body.y < S.hp.y and S.body.x > S.name.x, true, "...beside the name, not with the foe")
 eq(S.foe.h, S.hp.h, "the foe gauge is as tall as HP")
 eq(S.sess and S.sess.shown, true, "...the session under it")
@@ -295,6 +306,29 @@ eq(caps["open door, enter"] ~= nil, true, "one taken by several commands lists t
 caps["open door, enter"].click()
 eq(sent[#sent - 1] .. "/" .. sent[#sent], "open door/enter", "...and a click sends each")
 eq(caps.south, nil, "an exit the room lists is not doubled")
+-- a right-click on one offers to delete it from the map
+local menu, deleted
+MudletBorders.popup, elro.delete_edge = function(items) menu = items end, function(a, b)
+  deleted = a .. ">" .. b
+  getSpecialExitsSwap = function() return { ["open door;;enter"] = 13, south = 6 } end
+end
+local savedGmcp = gmcp
+gmcp = { Room = { Info = { num = 5, exits = { south = 6 } } } }
+local nsent = #sent
+caps["climb mountain"].click({ button = "RightButton" })
+eq(#sent, nsent, "a right-click on a map exit sends nothing")
+has(menu and menu[1][1], "Delete 'climb mountain' from the map", "...and offers to delete it")
+menu[1][2]()
+eq(deleted, "5>12", "...which deletes the edge from this room to its room")
+local left = {}
+for i = 1, 3 do local c = S.roseCells["cap" .. i] ; if c.shown then left[c.text] = true end end
+eq(left["climb mountain"], nil, "...and it leaves the rose at once")
+eq(left["open door, enter"], true, "...the others stay")
+gmcp = savedGmcp
+menu = nil
+S.roseCells.south.click({ button = "RightButton" })
+eq(menu, nil, "...but not on an exit the room lists")
+MudletBorders.popup, elro.delete_edge = nil, nil
 getSpecialExitsSwap = nil
 elro, roomExists, getRoomArea, getRoomAreaName, getRoomName = nil, nil, nil, nil, nil
 -- the banner thins to one line while the strip has the rose
@@ -322,6 +356,35 @@ eq(made.NBB_chip1.x + made.NBB_chip1.w <= made.NBB_clock.x, true, "...right of t
 eq(made.NBB_clock.x + made.NBB_clock.w, 1200 - 8, "...at the right edge")
 eq(B.moon_glyph("full moon"), "🌕", "full moon")
 eq(B.moon_glyph("crescent moon, waxing"), "🌒", "waxing crescent")
+eq(B.moon_glyph("a strange moon"), "🌙", "a phase not known: the plain moon")
+eq(B.clock_key({ part = "night", moon = "gibbous moon, waning" }), "moon5", "the picture: waning gibbous")
+eq(B.clock_key({ night = 1, part = "evening", moon = "new moon" }), "moon0", "...night by the flag too")
+eq(B.clock_key({ part = "night", moon = "odd" }), nil, "...no picture for a phase not known")
+eq(B.clock_key({ part = "morning" }), "dawn", "...dawn")
+eq(B.clock_key({ part = "evening" }), "dusk", "...dusk")
+eq(B.clock_key({ part = "noon" }), "sun", "...the sun")
+-- with the pictures where the source is
+local savedSrc = N.SRC
+N.SRC, B.ARTDIR = "./basics/nannybasics.lua", nil
+local withPic = B.clock_html(T0, true)
+has(withPic, "<img src='./basics/art/clock/wi_moon6_20.png' width='20'", "a picture where there is one: the thin size")
+eq(withPic:find("🌗", 1, true), nil, "...instead of the emoji")
+has(B.clock_html(T0, false), "moon6_42.png", "...the full size on the tall banner")
+B.fit(1200, B.THIN_H)
+eq(made.NBB_clock.text:find("moon6_20", 1, true) ~= nil, true, "...on the card")
+-- the made-up clock
+B.cmd("clock day")
+has(made.NBB_clock.text, "sun_20.png", "'clock day': the sun")
+eq(B.time.nanny.clock, "21:03:07", "...over the game's own time")
+B.time_info({ nanny = { part = "night", moon = "full moon", clock = "22:00:00" } })
+has(made.NBB_clock.text, "sun_20.png", "...the game's updates wait")
+B.cmd("clock night half moon, waxing")
+has(made.NBB_clock.text, "moon2_20.png", "'clock night half moon, waxing'")
+B.cmd("clock off")
+has(made.NBB_clock.text, "moon4_20.png", "'clock off': the game's latest time")
+eq(B.faking, nil, "...and no longer made up")
+B.time_info(T0)
+N.SRC, B.ARTDIR = savedSrc, nil
 local full = B.clock_html({ nanny = { part = "evening", clock = "18:40:00", weekdayname = "Q'sday", day = 9 } }, false)
 has(full, "🌇", "evening: its glyph")
 has(full, "evening &#183; Q'sday<", "...the part and the weekday under the time")

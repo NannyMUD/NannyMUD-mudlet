@@ -1384,10 +1384,21 @@ end
 
 -- the body gauges under the XP bar: key in Char.Vitals, label, colours
 N.BODY = { { "tox", "Tox", "#4f8f2f", "#18280f" }, { "full", "Full", "#a0702c", "#30210d" },
-           { "soak", "Soak", "#2c8a9a", "#0d2a30" }, { "weight", "Weight", "#7a7a7a", "#262626" } }
+           { "soak", "Soak", "#2c8a9a", "#0d2a30" } }
 N.vt = N.vt or {}
 
+-- gauges an older copy built for a longer N.BODY: the extra ones hidden, the rest spread again
+function N.body_trim(gs)
+  local n = #N.BODY
+  if #gs <= n then return end
+  for i = #gs, n + 1, -1 do pcall(function() gs[i]:hide() end) ; gs[i] = nil end
+  for i, g in ipairs(gs) do
+    pcall(function() g:move(((i - 1) * 100 / n) .. "%", 0) ; g:resize((100 / n - 1) .. "%", "100%") end)
+  end
+end
+
 local function style_body()
+  N.body_trim(N.stBodyG or {})
   for i, g in ipairs(N.stBodyG or {}) do
     local b = N.BODY[i]
     g.front:setStyleSheet("background-color: " .. b[3] .. "; border-radius: 3px;")
@@ -1398,7 +1409,8 @@ end
 
 -- Made on first use, not in build_status: a reload keeps the old card and does not rebuild it.
 local function body_row()
-  if N.stBody or not (N.comps.status and N.comps.status.box) then return N.stBody end
+  if N.stBody then N.body_trim(N.stBodyG or {}) return N.stBody end
+  if not (N.comps.status and N.comps.status.box) then return nil end
   N.stBody = Geyser.Container:new({ name = "NannyStBody", x = 0, y = 0, width = "100%", height = 10 },
     N.comps.status.box)
   N.stBodyG = {}
@@ -1414,7 +1426,7 @@ local function body_row()
   return N.stBody
 end
 
--- Tox, Full and Soak are percentages; Weight is carried against maxweight.
+-- Tox, Full and Soak, each a percentage
 function N.body_show(v)
   if type(v) ~= "table" then return end
   local tox = N.vt.tox
@@ -1423,14 +1435,7 @@ function N.body_show(v)
   if not body_row() then return end
   for i, b in ipairs(N.BODY) do
     local cur = tonumber(N.vt[b[1]])
-    if cur then
-      if b[1] == "weight" then
-        local mx = math.max(tonumber(N.vt.maxweight) or cur, 1)
-        N.stBodyG[i]:setValue(math.max(cur, 0), mx, b[2] .. " " .. cur .. "/" .. mx)
-      else
-        N.stBodyG[i]:setValue(math.max(0, math.min(cur, 100)), 100, b[2] .. " " .. cur .. "%")
-      end
-    end
+    if cur then N.stBodyG[i]:setValue(math.max(0, math.min(cur, 100)), 100, b[2] .. " " .. cur .. "%") end
   end
 end
 
@@ -4033,8 +4038,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
-    { "nanny banner [on|off]", "the room banner at the top",
-      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. On from the start." },
+    { "nanny banner [on|off|clock [off]]", "the room banner at the top",
+      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them, and a right-click offers to delete it from the map, when the map learned it wrong. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. At the right end, the game's clock with a picture of the sun at dawn, by day and at dusk, and of the moon in its phase at night. 'nanny banner clock' runs the clock through the day and the moon's phases to show the pictures; 'nanny banner clock night half moon, waning' holds one, 'nanny banner clock off' goes back to the game's time. On from the start." },
     { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
       "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the penalty, the wasp, a card per stat with the guild's change to it and the harvest's share in blue, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a gauge as tall as HP; under it for the Strigoi a row with the rotation (click it as on the guild pane) and guild points per combat beat, for anyone else the session so far: experience gained, per hour, and the time since it was first seen. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. The strip from the start." },
     { "nanny complete [on|off|forget [all]]", "Tab words for the room you are in",
@@ -4523,7 +4528,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

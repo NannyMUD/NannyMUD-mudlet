@@ -4,6 +4,13 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "With the mapper, right-click a purple exit (one your map learned that the room does not list) on the banner or the rose to delete it from the map, as 'mapdeledge' does.", "nanny help banner" },
+    { "The banner's clock shows a small picture in place of the emoji: the sun rising in the morning, the sun by day, the sun setting in the evening, and at night the moon in its true phase. 'nanny banner clock' runs it through the day and the moon's phases to show them.", "nanny help banner" },
+    { "The kill burst no longer shows a gold bar far to the right of the strip as its stars land: the XP bar's glow, which starts just left of the bar, was taken as placed from the right edge.", "nanny help fx" },
+    { "The weight gauge is gone from the strip and the score card: the game no longer sends what you carry.", nil },
+    { "Strigoi: the strip's thin guild bar fills toward the next guild level again. The game no longer sends what the next level costs, so the client works it out the way 'foresee' shows it, and takes the costs 'foresee' prints whenever you type it.", nil },
+  } },
   { version = "0.11.6", date = "2026-12-07", items = {
     { "A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. The experience shown is the kill's own, not the hits' before it; 'nanny fx trace on' prints how it was counted. 'nanny fx kill off' turns it off, 'nanny fx test' shows it.", "nanny help fx" },
     { "The strip shows again how much of the foe's health each round took ('-3.4%' by its name), now worked out from the experience the round gave, once a rate is learned for that foe.", "nanny help foe" },

@@ -161,8 +161,10 @@ local function label(key, box)
   K.w = K.w or {}
   local l = K.w[key]
   if not l then
-    l = Geyser.Label:new({ name = "NannyKill_" .. key, x = 0, y = 0, width = 1, height = 1 }, box)
-    pcall(enableClickthrough, "NannyKill_" .. key)
+    -- a name of their own per parent: Mudlet keeps a label by its name
+    local nm = "NannyKill" .. (K.gen or "") .. "_" .. key
+    l = Geyser.Label:new({ name = nm, x = 0, y = 0, width = 1, height = 1 }, box)
+    pcall(enableClickthrough, nm)
     K.w[key] = l
   end
   return l
@@ -171,8 +173,14 @@ end
 local function show(l, on) pcall(function() if on then l:show() else l:hide() end end) end
 local function hide_all() for _, l in pairs(K.w or {}) do show(l, false) end end
 
-local function place(l, x, y, w, h)
+-- placed and shown, cut at the parent's top and left: Mudlet takes a negative position as one
+-- from the right or bottom edge. Hidden when nothing is left.
+local function put(l, x, y, w, h)
+  if x < 0 then w, x = w + x, 0 end
+  if y < 0 then h, y = h + y, 0 end
+  if w < 1 or h < 1 then show(l, false) return end
   pcall(function() l:move(math.floor(x + 0.5), math.floor(y + 0.5)) ; l:resize(math.floor(w + 0.5), math.floor(h + 0.5)) end)
+  show(l, true)
 end
 
 local function strip_on()
@@ -180,15 +188,24 @@ local function strip_on()
   return type(S) == "table" and S.style == "strip" and S.box and S.foe and S
 end
 
--- the gauge it plays on, the pane it plays in, and in the strip the XP bar the stars fly to
+-- a place the strip laid out, in its own pixels
+local function at(t) return t and { x = t[1], y = t[2], w = t[3], h = t[4] } or nil end
+
+-- the gauge it plays on, the pane it plays in, and in the strip the XP bar the stars fly to.
+-- From the layout's own figures: the screen positions Mudlet reports can be stale.
 local function stage()
+  local S = strip_on()
+  if S then
+    local foe = at(S.foeAt)
+    if not (foe and foe.w > 0) then return nil end
+    return { box = S.box, foe = foe, xp = at(S.xpAt) }
+  end
   local c = N.comps and N.comps.vitals
   local box = c and c.box
-  if not box then return nil end
-  local S = strip_on()
-  local foe = rect(S and S.foe or N.foe, box)
-  if not foe then return nil end
-  return { box = box, foe = foe, xp = S and rect(S.xp, box) or nil }
+  local r = box and rect(box, box)
+  if not r then return nil end
+  -- the classic foe gauge: the pane's width, the top 48%
+  return { box = box, foe = { x = 0, y = 0, w = r.w, h = math.floor(r.h * 0.48) } }
 end
 
 -- the XP text's place, and its stars' paths: each leaves from a point along the text after the
@@ -229,7 +246,11 @@ function K.play(name, gain)
   if not st then return end
   if K.timer then pcall(killTimer, K.timer) ; K.timer = nil end
   if K.anim and K.anim.glow then K.glow_xp(nil) end
-  if K.wBox ~= st.box then K.w, K.wBox = nil, st.box end
+  if K.wBox ~= st.box then
+    hide_all()
+    K.gen = K.wBox and (K.gen or 0) + 1 or K.gen
+    K.w, K.wBox = nil, st.box
+  end
   local box = st.box
   local a = { t0 = now(), st = st, name = name, gain = gain, shards = {}, len = 1.6 }
   for _, k in ipairs({ "glow", "flash", "text", "xp" }) do label(k, box) end
@@ -265,9 +286,8 @@ function K.glow_xp(f, a)
     pcall(function() S.xp.front:setStyleSheet("background-color: " .. rgba(c, 1) .. "; border-radius: 2px;") end)
     local xp = a and a.st.xp
     if w and xp then
-      place(w, xp.x - 4, xp.y - 4, xp.w + 8, xp.h + 8)
       w:setStyleSheet("background-color: " .. rgba({ 255, 215, 90 }, 0.5 * f) .. "; border-radius: 5px;")
-      show(w, true)
+      put(w, xp.x - 4, xp.y - 4, xp.w + 8, xp.h + 8)
     end
   else
     if w then show(w, false) end
@@ -286,11 +306,10 @@ local function draw_xp(a, t)
   if xt <= 0 or al <= 0 then show(w, false) return end
   local pt = xt < 0.12 and 7 + 10 * ease_out(xt / 0.12) or 17 - 5 * ease_out((xt - 0.12) / 0.15)
   local y = a.sy - (a.stars and 0 or 24 * ease_out((t - 0.8) / 0.8))
-  place(w, a.sx, math.max(y, 0), a.lw, a.lh)
   w:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignRight | AlignVCenter';")
   w:echo(string.format("<span style='color:%s; font-size:%dpt; font-weight:bold;'>%s</span>",
     rgba({ 150, 240, 120 }, al), math.floor(pt + 0.5), a.txt))
-  show(w, true)
+  put(w, a.sx, math.max(y, 0), a.lw, a.lh)
 end
 
 local function draw_stars(a, t)
@@ -306,13 +325,12 @@ local function draw_stars(a, t)
       -- a soft halo behind the star, pulsing
       local tw = 0.8 + 0.2 * math.sin(t * 40 + i)
       local box = 2.4 * s.size + 6
-      place(s.l, x - box / 2, y - box / 2, box, box)
       s.l:setStyleSheet(string.format("background-color: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, "
         .. "stop:0 %s, stop:0.35 %s, stop:1 rgba(255,200,60,0)); qproperty-alignment: 'AlignCenter';",
         rgba({ 255, 240, 170 }, 0.75 * tw), rgba({ 255, 200, 60 }, 0.3 * tw)))
       s.l:echo(string.format("<span style='color:%s; font-size:%.1fpt;'>&#9733;</span>",
         rgba(mix({ 255, 255, 240 }, { 255, 225, 120 }, p), tw), s.size * (1 - 0.25 * p)))
-      show(s.l, true)
+      put(s.l, x - box / 2, y - box / 2, box, box)
     else
       show(s.l, false)
       lit = math.max(lit, 1 - (t - s.arrive) / 0.45)
@@ -338,18 +356,16 @@ function K.frame()
   -- the flash: white to gold, fading
   local ff = t / 0.45
   if ff < 1 then
-    place(w.flash, foe.x, foe.y, foe.w, foe.h)
     w.flash:setStyleSheet("background-color: " .. rgba(mix(K.WHITE, K.GOLD, ff), 0.9 * (1 - ff)) .. "; border-radius: 3px;")
-    show(w.flash, true)
+    put(w.flash, foe.x, foe.y, foe.w, foe.h)
   else
     show(w.flash, false)
   end
   -- the shards: thrown up and out, falling, fading
   for _, s in ipairs(a.shards) do
     if t < s.life then
-      place(s.l, s.x + s.vx * t, s.y + s.vy * t + 190 * t * t, s.size, s.size)
       s.l:setStyleSheet("background-color: " .. rgba(s.col, 1 - t / s.life) .. "; border-radius: 1px;")
-      show(s.l, true)
+      put(s.l, s.x + s.vx * t, s.y + s.vy * t + 190 * t * t, s.size, s.size)
     else
       show(s.l, false)
     end
@@ -359,12 +375,11 @@ function K.frame()
   if fade > 0 then
     local pt = t < 0.15 and 8 + 10 * ease_out(t / 0.15) or 18 - 4 * ease_out((t - 0.15) / 0.2)
     local th = math.max(foe.h + 14, 26)
-    place(w.text, foe.x, math.max(foe.y + (foe.h - th) / 2, 0), foe.w, th)
     w.text:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignCenter';")
     w.text:echo(string.format("<span style='color:%s; font-size:%dpt; font-weight:bold;'>SLAIN</span>"
       .. "<span style='color:%s; font-size:9pt;'>&nbsp;&nbsp;%s</span>",
       rgba(K.GOLD, fade), math.floor(pt + 0.5), rgba({ 240, 230, 210 }, fade * clamp01(t / 0.3)), esc(a.name or "")))
-    show(w.text, true)
+    put(w.text, foe.x, math.max(foe.y + (foe.h - th) / 2, 0), foe.w, th)
   else
     show(w.text, false)
   end
@@ -390,6 +405,17 @@ function K.cmd(rest)
     if t ~= "on" and t ~= "off" then t = K.trace and "off" or "on" end
     K.trace = t == "on"
     say("the kill trace is " .. t .. (K.trace and ": each XP gain, the foe leaving, and what the burst counts as the kill." or "."))
+  elseif rest == "where" then
+    local st = stage()
+    if not st then say("no stage: the vitals pane or its foe gauge is not laid out.") return end
+    local function abs(w)
+      local ok, s = pcall(function() return string.format("%d,%d %dx%d", w:get_x(), w:get_y(), w:get_width(), w:get_height()) end)
+      return ok and s or "?"
+    end
+    local S, f = N.strip, st.foe
+    say(string.format("style %s, gen %s. foe gauge by the layout: %d,%d %dx%d in its parent. On screen: parent %s, foe gauge %s, flash %s.",
+      tostring(type(S) == "table" and S.style), tostring(K.gen), f.x, f.y, f.w, f.h, abs(st.box),
+      abs(type(S) == "table" and S.style == "strip" and S.foe or N.foe), K.w and K.w.flash and abs(K.w.flash) or "not made"))
   elseif rest:match("^test%s*%d*$") then
     if not stage() then say("the vitals pane is not shown, so there is nowhere to play it.") return end
     K.play("the practice dummy", tonumber(rest:match("%d+")) or 1234)
