@@ -518,39 +518,35 @@ has(S.chipRow.text, "spirit link 0s?", "the Simyarin's spirit link: a chip")
 N.foe_show({})
 eq(N.tm.spiritlink, nil, "...gone with the foe")
 
--- the Simyarin's circle: named by its colour, a length per colour, not bound to a foe
+-- the Simyarin's circle: named by its colour, only up or not, not bound to a foe
 N.timer_start("circle", nil, "Black")
 S.draw_foe()
-has(S.chipRow.text, "black circle 0s?", "a circle: a chip named by its colour")
+has(S.chipRow.text, "&nbsp;black circle&nbsp;", "a circle: a chip named by its colour, no time")
+eq(#N.timer_bars() == 0 or N.timer_bars()[1].key ~= "circle", true, "...and no bar")
 clock = clock + 60
 N.timer_end("circle")
-eq(N.timer_len("circle_black"), 60, "...its end teaches the black circle's length")
+eq(N.timer_len("circle_black"), nil, "...its end teaches nothing")
+eq(N.tm.circle, nil, "...and the chip is gone")
 N.timer_start("circle", nil, "red")
-S.draw_foe()
-has(S.chipRow.text, "red circle 0s?", "another colour: a length of its own, not yet learned")
-clock = clock + 10
-N.timer_end("circle", true)
-eq(N.timer_len("circle_red"), nil, "...broken by a blow: nothing learned")
-N.timer_start("circle", nil, "black")
-clock = clock + 15
-S.draw_foe()
-has(S.chipRow.text, "black circle 45s", "the next black one counts down")
 N.foe_show({ name = "rat", shape = "good", health = 50 })
 N.foe_show({})
-eq(N.tm.circle ~= nil, true, "...and stays when a foe dies")
-N.timer_end("circle", true)
+eq(N.tm.circle ~= nil, true, "it stays when a foe dies")
+N.timer_end("circle")
+
+-- an upkeep's end with SP run low teaches nothing (the spirit link)
 gmcp.Char = gmcp.Char or {}
 local vitBefore = gmcp.Char.Vitals
+N.tmLen.spiritlink = nil
 gmcp.Char.Vitals = { sp = 4, maxsp = 200 }
-N.timer_start("circle", nil, "black")
+N.timer_start("spiritlink")
 clock = clock + 20
-N.timer_end("circle")
-eq(N.timer_len("circle_black"), 60, "broken with SP run out: the upkeep failed, nothing learned")
+N.timer_end("spiritlink")
+eq(N.timer_len("spiritlink"), nil, "spirit link broken with SP run out: nothing learned")
 gmcp.Char.Vitals = { sp = 150, maxsp = 200 }
-N.timer_start("circle", nil, "black")
+N.timer_start("spiritlink")
 clock = clock + 70
-N.timer_end("circle")
-eq(N.timer_len("circle_black"), 70, "...with SP to spare: learned")
+N.timer_end("spiritlink")
+eq(N.timer_len("spiritlink"), 70, "...with SP to spare: learned")
 gmcp.Char.Vitals = vitBefore
 
 -- the enrage ends with its foe: dead, or another in its place; haste carries on

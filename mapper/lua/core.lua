@@ -4949,6 +4949,20 @@ function elro.nmp_room(f)
   elro.onRoom(id, from, f.dir, f.name, f.area, f.exits, f.terr, f.mha, f.mh, f.decl)
 end
 
+-- The area of a Room.Info: as sent, else the map's for a known room, else that of the
+-- room it was entered from; nil when none of them knows.
+function elro.gmcp_area(t)
+  if type(t) ~= "table" then return nil end
+  if t.area and t.area ~= "" then return t.area end
+  local function stored(id)
+    id = tonumber(id)
+    if not id or id <= 0 or type(roomExists) ~= "function" or not roomExists(id) then return nil end
+    local a = getRoomUserData(id, "sarea")
+    if a and a ~= "" then return a end
+  end
+  return stored(t.num) or stored(t.from)
+end
+
 -- The same move over GMCP: Room.Info with from, cmd and a terrain list. Exits are taken
 -- by name only, sorted, since a JSON object has no order.
 function elro.gmcp_room()
@@ -4966,7 +4980,7 @@ function elro.gmcp_room()
     end
   end
   table.sort(ex)
-  elro.nmp_room({ id = t.num, from = t.from or 0, dir = t.cmd, name = t.name, area = t.area,
+  elro.nmp_room({ id = t.num, from = t.from or 0, dir = t.cmd, name = t.name, area = elro.gmcp_area(t),
                   exits = table.concat(ex, ","), decl = decl,
                   terr = type(t.terrain) == "table" and table.concat(t.terrain, ",") or "" })
 end

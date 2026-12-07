@@ -136,13 +136,20 @@ function S.stat_cards(g)
   local temp = type(g.temp) == "table" and g.temp or {}
   local out = {}
   for _, k in ipairs(S.STATS) do
-    local d, t = tonumber(g[k]) or 0, tonumber(temp[k]) or 0
-    local fg, bg = "#8a8496", "#1c1a22"
-    if d > 0 then fg, bg = "#a8e0a0", "#1e3a1e" elseif d < 0 then fg, bg = "#f0a8a0", "#4a1c1c" end
-    local num = d == 0 and "0" or string.format("%+d", d)
-    local h = t ~= 0 and string.format(" <span style='color:#6fb8e0;'>(%+d)</span>", t) or ""
-    out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px;'><b>%s</b> %s%s</td>",
-      bg, fg, k:upper(), num, h)
+    local word, wcol
+    if N.stat_word then word, wcol = N.stat_word(g[k]) end
+    if word then
+      out[#out + 1] = string.format("<td bgcolor='#1c1a22' style='color:%s; padding: 0 3px;'><b>%s</b> %s</td>",
+        wcol, k:upper(), esc(word))
+    else
+      local d, t = tonumber(g[k]) or 0, tonumber(temp[k]) or 0
+      local fg, bg = "#8a8496", "#1c1a22"
+      if d > 0 then fg, bg = "#a8e0a0", "#1e3a1e" elseif d < 0 then fg, bg = "#f0a8a0", "#4a1c1c" end
+      local num = d == 0 and "0" or string.format("%+d", d)
+      local h = t ~= 0 and string.format(" <span style='color:#6fb8e0;'>(%+d)</span>", t) or ""
+      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px;'><b>%s</b> %s%s</td>",
+        bg, fg, k:upper(), num, h)
+    end
   end
   -- a cell each, so a card never breaks across lines
   return "<table cellspacing='2' cellpadding='0' style='font-size:8pt;'><tr>" .. table.concat(out) .. "</tr></table>"
@@ -191,9 +198,12 @@ function S.guild_html()
     -- only the superguild known
   elseif name == "Strigoi" then
     lines[1] = string.format("<b>Strigoi</b> %s&#183; L%s &#183; %s</span>", grey, esc(g.level or "?"), esc(g.form or "?"))
-    local bits = { penalty_html(tonumber(g.penalty) or 0) }
+    local bits = {}
+    if tonumber(g.penalty) then bits[1] = penalty_html(tonumber(g.penalty)) end
     local w = type(g.wasp) == "table" and g.wasp
-    if w and tonumber(w.out) == 1 then bits[#bits + 1] = "wasp " .. esc(w.hp or "?") .. "/" .. esc(w.maxhp or "?") end
+    if w and tonumber(w.out) == 1 then
+      bits[#bits + 1] = "wasp " .. esc(w.hp or "?") .. (w.maxhp and ("/" .. esc(w.maxhp)) or "%")
+    end
     local pana = N.pana_html and N.pana_html()
     if pana then bits[#bits + 1] = pana end
     lines[2] = table.concat(bits, " &#183; ")
@@ -397,10 +407,9 @@ end
 
 -- guild points per combat beat since the soulmark, as 'soultick' counts them
 function S.gp_per_beat()
-  local sk = type((N.gd or {}).soultick) == "table" and N.gd.soultick or {}
-  local gp, chb = tonumber(sk.guild_points) or 0, tonumber(sk.combat_hb) or 0
-  if chb <= 0 then return nil end
-  return math.floor(gp / chb)
+  local _, _, perc = N.soultick((N.gd or {}).soultick)
+  if not perc or perc <= 0 then return nil end
+  return math.floor(perc)
 end
 
 function S.draw_combat()

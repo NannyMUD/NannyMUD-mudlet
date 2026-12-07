@@ -45,13 +45,13 @@ if N.SRC and N.SRC ~= "" then
   if dir then pcall(dofile, dir .. "/border.lua") end
 end
 
-N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Guild 1" }
+N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Party 1", "Guild 1" }
 -- Room.Info is the mapper's, listed so the log shows it. Char.Status rides the "Char"
--- subscription; Group.Info and the guild packages need their own top-level lines above. Every
+-- subscription; the party and the guild packages need their own top-level lines above. Every
 -- guild package is logged; only those in N.GUILD_PANES get the guild pane, which is built for them.
 N.EVENTS = { "Char.Vitals", "Char.Foe", "Comm.Channel.Text",
              "External.Discord.Info", "External.Discord.Status", "Room.Info",
-             "Char.Status", "Group.Info", "Guild.Strigoi", "Guild.Alchemy", "Guild.Druid",
+             "Char.Status", "Group.Info", "Party.Info", "Guild.Strigoi", "Guild.Alchemy", "Guild.Druid",
              "Guild.Vampire", "Guild.Druid.Owl", "Guild.Simyarin", "Guild.Cthulhu", "Guild.Vikings", "Guild.Khorne", "Guild.Dark", "Guild.Ones" }
 -- guilds shown on the vitals strip only, with no pane: the last message of each
 N.STRIP_GUILDS = { Simyarin = true, Cthulhu = true, Ones = true }
@@ -1637,6 +1637,8 @@ local function build_party(box) N.partyBox = box end
 function N.party(v)
   if type(v) ~= "table" or not N.partyBox then return end
   local ms = type(v.members) == "table" and v.members or {}
+  -- out of a party the game sends an empty map, which Mudlet merges over the last members
+  v.members, v.name = nil, nil
   local nameH, gH, prow = party_dims()
   for i, m in ipairs(ms) do
     local r = party_row(i)
@@ -1651,12 +1653,14 @@ function N.party(v)
     elseif tonumber(m.following) == 1 and tonumber(m.leader) ~= 1 then nm = nm .. "  (follows)" end
     if tonumber(m.here) ~= 1 then nm = nm .. "  (away)" end
     r.name:echo(nm)
-    local function setg(gg, pct, cur, lbl)
-      local p = tonumber(pct) ; p = p and math.max(0, math.min(100, p)) or 0
+    local function setg(gg, pct, cur, max, lbl)
+      local p = tonumber(pct)
+      if not p and tonumber(cur) and tonumber(max) and tonumber(max) > 0 then p = 100 * cur / max end
+      p = p and math.max(0, math.min(100, p)) or 0
       gg:setValue(p, 100, lbl .. " " .. tostring(cur or "?"))
     end
-    setg(r.hp, m.hppct, m.hp, "HP")
-    setg(r.sp, m.sppct, m.sp, "SP")
+    setg(r.hp, m.hppct, m.hp, m.maxhp, "HP")
+    setg(r.sp, m.sppct, m.sp, m.maxsp, "SP")
   end
   for i = #ms + 1, #N.partyRows do
     local r = N.partyRows[i]
@@ -2743,6 +2747,24 @@ local function stack_icons(st, size)
 end
 N.stack_icons = stack_icons
 
+-- soultick as total, per beat and per combat beat; older games sent the beat counts instead
+function N.soultick(sk)
+  if type(sk) ~= "table" then return 0, nil, nil end
+  if sk.total ~= nil then
+    return tonumber(sk.total) or 0, tonumber(sk.per_heartbeat), tonumber(sk.per_combat_heartbeat)
+  end
+  local gp, hb, chb = tonumber(sk.guild_points) or 0, tonumber(sk.hb) or 0, tonumber(sk.combat_hb) or 0
+  return gp, hb > 0 and gp / hb or nil, chb > 0 and gp / chb or nil
+end
+
+-- a stat word ("crippled") coloured by its direction; nil for a number
+N.STAT_DOWN = { crippled = true, weakened = true, reduced = true, impaired = true }
+function N.stat_word(w)
+  if type(w) ~= "string" or tonumber(w) then return nil end
+  local col = (w == "normal" and "#8a8496") or (N.STAT_DOWN[w] and "#f0a8a0") or "#a8e0a0"
+  return w, col
+end
+
 N.gd = N.gd or {}
 function N.guild(name, v)
   if type(v) ~= "table" then return end
@@ -2776,13 +2798,16 @@ function N.guild(name, v)
     N.gGp:setValue(math.max(pts - base, 0), math.max(pts + nx - base, 1),
       "GP  " .. commas(pts) .. " / " .. commas(pts + nx))
   elseif pts then N.gGp:setValue(1, 1, "GP " .. commas(pts)) end
-  local p = tonumber(g.penalty) or 0
-  penalty_colour(p)
-  N.gPen:setValue(math.max(0, math.min(p, 100)), 100, "Penalty  " .. p .. "%")
+  local p = tonumber(g.penalty)
+  penalty_colour(p or 0)
+  N.gPen:setValue(math.max(0, math.min(p or 0, 100)), 100, p and ("Penalty  " .. p .. "%") or "Penalty: not sent")
   local w = type(g.wasp) == "table" and g.wasp
-  if w and tonumber(w.out) == 1 then
-    N.gWasp:setValue(tonumber(w.hp) or 0, math.max(1, tonumber(w.maxhp) or 1),
-      "Wasp L" .. tostring(w.level or "?") .. "  " .. tostring(w.hp or "?") .. "/" .. tostring(w.maxhp or "?"))
+  if w and tonumber(w.out) == 1 and tonumber(w.maxhp) then
+    N.gWasp:setValue(tonumber(w.hp) or 0, math.max(1, tonumber(w.maxhp)),
+      "Wasp L" .. tostring(w.level or "?") .. "  " .. tostring(w.hp or "?") .. "/" .. tostring(w.maxhp))
+  elseif w and tonumber(w.out) == 1 then
+    -- the game now sends the wasp's health in percent
+    N.gWasp:setValue(tonumber(w.hp) or 0, 100, "Wasp  " .. tostring(w.hp or "?") .. "%")
   else
     N.gWasp:setValue(0, 1, "Wasp: not out")
   end
@@ -2795,18 +2820,23 @@ function N.guild(name, v)
     return string.format(" <span style='color:%s;'>(%s%d)</span>", col, d > 0 and "+" or "", d)
   end
   local function stat(k)
+    local word, col = N.stat_word(g[k])
+    if word then
+      return (tonumber(N.st[k]) and (tostring(N.st[k]) .. " ") or "") ..
+        string.format("<span style='color:%s;'>%s</span>", col, esc(word))
+    end
     local d, t, base = tonumber(g[k]) or 0, tonumber(temp[k]) or 0, tonumber(N.st[k])
     return (base and tostring(base + d) or "?") ..
       paren(d - t, d - t > 0 and "#70c070" or "#d06060") .. paren(t, "#6fb8e0")
   end
   local st, sk = type(g.stack) == "table" and g.stack or {}, type(g.soultick) == "table" and g.soultick or {}
   -- growth since the soulmark as the game's 'soultick' shows it: total, then per (combat) beat
-  local gp, hb, chb = tonumber(sk.guild_points) or 0, tonumber(sk.hb) or 0, tonumber(sk.combat_hb) or 0
+  local gp, per, perc = N.soultick(sk)
   local tick = commas(gp) .. " gp"
-  if hb > 0 then tick = tick .. " &#183; " .. commas(math.floor(gp / hb)) .. " per beat" end
-  if chb > 0 then tick = tick .. " &#183; " .. commas(math.floor(gp / chb)) .. " per combat beat" end
-  -- since 'soultick reset', at a heartbeat of about 2 s: 1800 beats an hour
-  local gph = hb > 0 and per_hour(gp / hb * 1800) or "..."
+  if per and per > 0 then tick = tick .. " &#183; " .. commas(math.floor(per)) .. " per beat" end
+  if perc and perc > 0 then tick = tick .. " &#183; " .. commas(math.floor(perc)) .. " per combat beat" end
+  -- at a heartbeat of about 2 s: 1800 beats an hour
+  local gph = (per and per > 0) and per_hour(per * 1800) or "..."
   local H = "color:#e0b64a; font-weight:bold;"
   N.gTxt:echo(string.format(
     "<table width='100%%' cellspacing='0' cellpadding='1' style='font-size:10pt;'>" ..
@@ -3499,7 +3529,7 @@ function N.on_event(_, ev)
   elseif name == "Char.Foe" then N.foe_show(v) ; N.rot_foe(v)
   elseif name == "Comm.Channel.Text" then N.channel(v)
   elseif name == "Char.Status" then N.status(v) ; N.status_consume(v)
-  elseif name == "Group.Info" then N.party(v)
+  elseif name == "Group.Info" or name == "Party.Info" then N.party(v)
   elseif name == "Guild.Druid.Owl" then N.owl(v)
   elseif N.STRIP_GUILDS[name:match("^Guild%.(.+)$") or ""] then
     N.stripG[name:match("^Guild%.(.+)$")] = type(v) == "table" and v or nil ; restyle()
@@ -4260,7 +4290,7 @@ if type(cs) == "table" then
   end
 end
 N.status(next(N.st) and N.st or cs)
-N.party(at("Group.Info"))
+N.party(at("Party.Info") or at("Group.Info"))
 for k, v in pairs(type(at("Guild")) == "table" and at("Guild") or {}) do
   if N.GUILD_PANES[k] then N.guild("Guild." .. k, v) end
 end

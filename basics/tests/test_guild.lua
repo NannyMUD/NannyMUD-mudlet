@@ -297,6 +297,18 @@ check(rec.txt:find(">GP/hr</td><td style='color:#b8a6e6;'>43k/hr</td>", 1, true)
 gmcp.Guild.Strigoi = { soultick = { guild_points = 300, hb = 1800, combat_hb = 0 } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
 check(rec.txt:find(">300/hr</td>", 1, true), "under a thousand: no k")
+-- the game's present shape: total and the rates, stats as words, wasp health in percent
+gmcp.Guild.Strigoi = { soultick = { total = 1978, per_heartbeat = 8, per_combat_heartbeat = 329 },
+  str = "crippled", int = "exceptional", dex = "normal", con = "enhanced", wasp = { out = 1, hp = 100 } }
+N.gd = {}
+N.on_event(nil, "gmcp.Guild.Strigoi")
+check(rec.txt:find("1,978 gp &#183; 8 per beat &#183; 329 per combat beat", 1, true), "soultick from total and rates")
+check(rec.txt:find(">14k/hr</td>", 1, true), "GP/hr from the rate per beat")
+check(rec.txt:find("<span style='color:#f0a8a0;'>crippled</span>", 1, true), "a stat word, red when down")
+check(rec.txt:find("<span style='color:#a8e0a0;'>enhanced</span>", 1, true), "a stat word, green when up")
+check(rec.wasp[1] == 100 and rec.wasp[2] == 100 and rec.wasp[3] == "Wasp  100%", "wasp health in percent")
+check(rec.pen[3] == "Penalty: not sent", "no penalty sent: said so, not 0%")
+gmcp.Guild.Strigoi = { soultick = { guild_points = 300, hb = 1800, combat_hb = 0 } }
 
 -- the score card: paragon level from (exp + needexp - baseexp), the live payload of plvl 20
 N.stTitle, N.stXp, N.stTxt = recorder("stTitle"), recorder("stXp"), recorder("stTxt")
@@ -597,5 +609,17 @@ N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = any, any, any, any, any
 dofile(HERE .. "nannybasics.lua")
 check(gmcp.Char.Status.needexp == nil and N.st.needexp == nil and N.st.exp == 21781524, "reload: stale need fields dropped, the rest kept")
 check(N.lv.testchar.para == 21, "...and nothing learned from them")
+
+-- the party as Party.Info: gauges from hp and maxhp, an empty map clears the members
+N.partyBox = any
+N.partyRows = { { name = recorder("pName"), hp = recorder("pHp"), sp = recorder("pSp") } }
+gmcp.Party = { Info = { name = "UNNAMED", members = { { name = "Bob", level = 12, hp = 50, maxhp = 200,
+  sp = 30, maxsp = 60, leader = 1, following = 0, never = 0, here = 1 } } } }
+N.on_event(nil, "gmcp.Party.Info")
+check(rec.pName == "Bob  (leader)", "Party.Info: a member's row")
+check(rec.pHp[1] == 25 and rec.pHp[3] == "HP 50", "HP gauge from hp and maxhp")
+check(rec.pSp[1] == 50, "SP gauge from sp and maxsp")
+check(gmcp.Party.Info.members == nil, "members cleared after reading, so an empty map shows no party")
+check(table.concat(N.WANT, ","):find("Party 1", 1, true), "Party asked for")
 
 print(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

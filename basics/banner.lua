@@ -404,7 +404,11 @@ function B.room_info(v)
     if B.CHIP[t] and B.FLAG[t] then terr[#terr + 1] = { icon = B.CHIP[t], tip = t, short = B.CHIP_WORD[t] } end
   end
   for _, c in ipairs(B.map_chips(tonumber(v.num))) do terr[#terr + 1] = c end
-  B.room = { area = v.area, name = v.name, num = tonumber(v.num), chips = terr,
+  local area = v.area
+  if (area == nil or area == "") and type(elro) == "table" and type(elro.gmcp_area) == "function" then
+    area = elro.gmcp_area(v)
+  end
+  B.room = { area = area, name = v.name, num = tonumber(v.num), chips = terr,
              exits_sorted = sorted_exits(v.exits, tonumber(v.num)) }
   -- the strip is the room's environment colour, faded in from the last one
   local c = B.ENV[v.environment or ""] or B.DEFAULT

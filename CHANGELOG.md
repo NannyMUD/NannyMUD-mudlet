@@ -8,15 +8,19 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 
 ### Mapper
 
+- The game no longer sends a room's area. A room the map knows keeps its own, and a new one takes the area of the room you came from; before, every room walked went to 'world'. A room reached by teleport or login that the map does not know still does, and so does the first room past an area's border, which takes the area you left.
 - In a room whose exits the game sends as a bare list, the mapper takes them as the directions they are; before, it read them as '1', '2', and so never added the way back between two rooms.
 - The mapper loads after a fresh install or a restart over a map with a named exit not yet walked; before, it stopped with an error about 'special_list'.
 
 ### NannyBasics
 
+- The game no longer sends a room's area: the banner takes it from the mapper's map instead. (`nanny help banner`)
+- The party pane asks for the game's new party package, 'Party', and fills its gauges from hit and spell points; leaving a party empties it. Before, it stayed empty since the game stopped sending the old one.
+- Strigoi: the soultick and GP/hr read the game's new figures, your stats show as the words the game now sends ('crippled', 'enhanced'), and the wasp's health as a percent. The game no longer sends your stack, cooldowns, harvest or penalty, so those stay empty, and the rotation can no longer see what is on your stack.
 - Alt+Enter on the main input line sends what you typed there to the chat tab you have selected, through its command ('tell bob', 'party say'), so you need not click into the chat box; the box's hint says so. (`nanny help chat tell`)
 - After 'nanny update' from 0.10 the chat goes on showing messages; before, it stopped at the update until Mudlet was restarted. (`nanny help chat`)
 - Strigoi: a rotation can open with several commands in order ('nanny rot open wither, bane, enrage'): a Strigoi power among them is skipped if your stack already holds it or it is on cooldown, anything else always goes out, and the list follows. Near a fight's end the rotation keeps such an opening power for the next foe: under 80% it goes out only if, at the fight's pace so far, the foe should live through half its length; and a curse still on the foe is not sent again. (`nanny help rot`)
-- Haste shows as a blue chip counting down while it lasts, in a row of such chips at the foot of the vitals strip's foe column, from 'moving faster' to 'slowing down'; the first one teaches its length. The Strigoi's wither and blood bane show there too, and the Simyarin's spirit link, gone with the foe, and their circle, by its colour ('black circle'), each colour learning its own length. Along the foot of the foe gauge one thin bar holds them all, the enrage's too, each in its colour and as long as its seconds left, the one ending soonest in front. (`nanny help vitals`)
+- Haste shows as a blue chip counting down while it lasts, in a row of such chips at the foot of the vitals strip's foe column, from 'moving faster' to 'slowing down'; the first one teaches its length. The Strigoi's wither and blood bane show there too, and the Simyarin's spirit link, gone with the foe, and their circle, by its colour ('black circle'), shown while it is up; an action can break a circle at any time, so it has no countdown. Along the foot of the foe gauge one thin bar holds them all, the enrage's too, each in its colour and as long as its seconds left, the one ending soonest in front. (`nanny help vitals`)
 - The Ones: a line in the vitals strip's middle column, under your guild's, with your faction and whether you are in a link, and with whom. While an enrage you jeered lasts, a red chip under the foe counts it down and a red bar drains along the foot of the foe gauge; the first one teaches its length.
 - 'nanny gmcp' turns on every GMCP package the game offers you, in one go: it reads 'toggle' and sends a toggle for each one that is off, Discord's left as they are. (`nanny help gmcp`)
 - Dark: a guild pane with your level and guild points, the five skills (one below 100 in amber) and how far your chant has come.
