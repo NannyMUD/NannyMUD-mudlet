@@ -214,7 +214,7 @@ eq(nd.con.input, false, "its own pane: the console's own line of an older versio
 N.split_fit(nd, 500, 200)
 eq(nd.inBox ~= nil and nd.inBox.line.shown, true, "...a box of its own instead")
 eq(nd.con.h, 200 - N.INPUT_H, "...under the messages, not over them")
-eq(nd.inBox.hint.text, "Message #nd", "...saying where it sends")
+has(nd.inBox.hint.text, "Message #nd ", "...saying where it sends")
 nd.inBox.line.action("from the pane")
 eq(sent[#sent], "ND from the pane", "...which sends the same")
 N.chat_join("club_nd")
@@ -463,6 +463,39 @@ N.cmd("profile")
 has(said, "channel ", "'nanny profile' lists what was timed")
 has(said, "total ms", "...with its times")
 N.cmd("profile off")
+
+-- Alt+Enter on the main line: to the chat tab selected
+N.select("@Bob")
+has(N.input_hint(N.tabs["@Bob"]), "Alt+Enter on the main line", "the box's hint tells of Alt+Enter")
+cmdline = "see you at the bridge"
+local nSent = #sent
+N.chat_from_main()
+eq(sent[#sent], "tell bob see you at the bridge", "Alt+Enter: the main line's text told to Bob")
+eq(cmdline, "", "...and the main line cleared")
+N.chat_from_main()
+eq(#sent, nSent + 1, "nothing typed: nothing sent")
+N.select("All")
+said = ""
+cmdline = "hello"
+N.chat_from_main()
+eq(#sent, nSent + 1, "All selected: nothing sent")
+has(said, "select a channel", "...and a word on why")
+cmdline = ""
+
+-- 'nanny update' from 0.10: its tabs, nameless, with rows in the old bar, are made again
+local old = { hist = {}, label = widget({ name = "NChatTab_oldline" }), con = widget({ name = "NChatCon_oldline" }) }
+N.tabs.oldline = old
+N.tabOrder[#N.tabOrder + 1] = "oldline"
+N.select("oldline")
+dofile(HERE .. "nannybasics.lua")
+eq(N.tabs.oldline, nil, "after an update from 0.10: its tab let go")
+eq(old.label.shown or old.con.shown, false, "...its row and console hidden")
+local inOrder = false
+for _, k in ipairs(N.tabOrder) do if k == "oldline" then inOrder = true end end
+eq(inOrder, false, "...and out of the order")
+eq(N.current, "All", "...All selected in its place")
+N.channel({ channel = "oldline", talker = "Bob", text = "[OL] Bob: after the update" })
+eq(N.tabs.oldline and N.tabs.oldline.name, "oldline", "its next message makes it anew")
 
 print(string.format("%d checks, %d failed", checks, fails))
 os.exit(fails == 0 and 0 or 1)

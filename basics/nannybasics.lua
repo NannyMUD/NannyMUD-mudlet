@@ -418,6 +418,18 @@ local function build_channels(box)
   end
   N.chanHead:setClickCallback(function() N.chat_fold(not N.chatFold) end)
   N.tabs, N.tabOrder = N.tabs or {}, N.tabOrder or {}
+  -- a tab from before the channel list has no name and its row is in the old bar: let it go,
+  -- to be made again by its next message, as a restart would
+  local kept = {}
+  for k, t in pairs(N.tabs) do
+    if not t.name then
+      pcall(function() t.label:hide() end) ; pcall(function() t.con:hide() end)
+      N.tabs[k] = nil
+      if N.current == k then N.current = nil end
+    end
+  end
+  for _, k in ipairs(N.tabOrder) do if N.tabs[k] then kept[#kept + 1] = k end end
+  N.tabOrder = kept
   if not N.inputLine then N.input_build(box) end
 end
 
@@ -644,7 +656,22 @@ local function input_tab()
 end
 
 function N.input_hint(t)
-  return "Message " .. (t.who and ("@" .. t.who) or ("#" .. t.name:gsub("^club_", "")))
+  return "Message " .. (t.who and ("@" .. t.who) or ("#" .. t.name:gsub("^club_", ""))) ..
+    "   <span style='color:#4e5058;'>&#183; or Alt+Enter on the main line</span>"
+end
+
+-- Alt+Enter: what is typed on the main line goes to the chat tab selected, by its command;
+-- with the main line empty, what is in the chat box (the key fires there too)
+function N.chat_from_main()
+  local t = input_tab()
+  if not t then
+    say("select a channel or conversation in the chat to send there with Alt+Enter.")
+    return
+  end
+  local ok, s = pcall(getCmdLine)
+  if ok and s and s:find("%S") then return N.chat_send(t, s, "main") end
+  ok, s = pcall(getCmdLine, N.INPUT_NAME)
+  if ok and s and s:find("%S") then N.chat_send(t, s, N.INPUT_NAME) end
 end
 
 function N.input_build(box)
@@ -774,7 +801,7 @@ function N.chat_send(t, text, line)
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if text == "" or not t.cmd then return end
   send(t.cmd .. " " .. text, false)
-  pcall(clearCmdLine, line or t.con.name)
+  if line == "main" then pcall(clearCmdLine) else pcall(clearCmdLine, line or t.con.name) end
   t.draft = nil
   -- the game sends nothing back for a tell through a line: what you told shows from here
   if t.who and t.via then
@@ -3131,10 +3158,41 @@ local function open_list()
   return out
 end
 local function is_power(cmd) return N.STRIGOI_ICONS[first_word(cmd)] ~= nil end
+-- on cooldown as the guild's "active" list shows it, matched by first word ("shadow_leeches")
+local function on_cooldown(cmd)
+  local word = first_word(cmd)
+  for k in pairs(N.cd and N.cd.on or {}) do
+    if tostring(k):lower():match("^[^_%s]+") == word then return true end
+  end
+  return false
+end
 local function in_stack(cmd)
   local word = first_word(cmd)
   for _, x in ipairs(copy_list(N.gd.stack)) do
     if first_word(x) == word then return true end
+  end
+  return false
+end
+
+-- A curse the openers start fights with is kept for the next foe when this one will not live
+-- through much of it: below ROT_KEEP_HP, by the pace of the fight so far. Any power whose timer
+-- still runs on this foe waits too.
+local ROT_KEEP_HP, ROT_KEEP_SHARE = 80, 0.5
+local function rot_held(cmd)
+  if not is_power(cmd) then return false end
+  local word = first_word(cmd)
+  if N.tm and N.tm[word] then return true, "still on the foe" end
+  local opening = false
+  for _, c in ipairs(open_list()) do if first_word(c) == word then opening = true end end
+  local f = R.fight
+  if not opening or not (f and f.hp) or f.hp >= ROT_KEEP_HP then return false end
+  local dt, lost = getEpoch() - f.t0, f.hp0 - f.hp
+  if dt <= 0 or lost <= 0 then return false end
+  local len = N.timer_len and N.timer_len(word)
+  if not len then return true, "kept for the next foe" end
+  local left = f.hp * dt / lost
+  if left < ROT_KEEP_SHARE * len then
+    return true, string.format("kept: ~%ds left of the foe, %ds curse", math.floor(left), len)
   end
   return false
 end
@@ -3149,13 +3207,24 @@ local function rot_go()
   local cmd, opener, ops = nil, false, open_list()
   while R.openAt and R.openAt <= #ops do
     local c = ops[R.openAt]
-    if not (is_power(c) and in_stack(c)) then cmd, opener = c, true ; break end
+    if not (is_power(c) and (in_stack(c) or on_cooldown(c))) then cmd, opener = c, true ; break end
+    rot_trace("skip opener " .. c .. (is_power(c) and in_stack(c) and ": in the stack" or ": on cooldown"))
     R.openAt = R.openAt + 1
   end
   if not cmd then
     R.openAt = nil
     -- never the same power twice running, even when it is the only one the game will take
     if #list > 1 and list[R.i] == R.last then rot_step() end
+    -- past the powers held back; if every one is, the first goes anyway
+    local start = R.i
+    for _ = 1, #list do
+      local held, why = rot_held(list[R.i])
+      if not held then break end
+      rot_trace("skip " .. list[R.i] .. ": " .. why)
+      rot_step()
+      if #list > 1 and list[R.i] == R.last then rot_step() end
+    end
+    if rot_held(list[R.i]) then R.i = start end
     cmd = list[R.i]
   end
   -- not a power: the stack never shows it, so the next message ends its wait
@@ -3287,6 +3356,11 @@ end
 -- Char.Foe: no foe stops everything; a new one lifts what the last one blocked.
 function N.rot_foe(v)
   local name = type(v) == "table" and v.name ~= "" and v.name or nil
+  local hp = name and N.foe_health(v)
+  -- the fight's pace: health at its start and now; a healthier one of the same name starts afresh
+  if name and name == R.foe and R.fight and hp and hp <= R.fight.hp + 5 then R.fight.hp = hp
+  elseif name then R.fight = { t0 = getEpoch(), hp0 = hp or 100, hp = hp or 100 }
+  else R.fight = nil end
   if name == R.foe then return end
   R.foe = name
   rot_trace("foe: " .. tostring(name))
@@ -3756,7 +3830,7 @@ HELP.sections = {
     { "nanny chat", "how the chat pane works",
       "The chat pane lists the channels down the left, each with a count of the messages you have not seen (none for what is in sight: everything under All, your own lines), and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. See 'nanny chat tell', 'nanny chat cmd', 'nanny chat font' and 'nanny chat split'." },
     { "nanny chat tell <name>", "a conversation with one player",
-      "Each player you tell or who tells you gets a tab of their own, '@Bob', instead of one tab for every tell, listed under DIRECT MESSAGES. Selected, the tab has a box under its messages ('Message @Bob'): what you type there is told to that player and nobody else, and what you were typing stays with its tab when you switch, so a reply cannot go to the wrong one. A tell you send brings its conversation to the front; one to you opens it with a count but leaves you where you are. A tell through a club's line ('[AS] Bob tells you: ..') goes to the conversation too. Once you have told the client the line's command ('nanny chat cmd <line tab> AS'), the conversation answers the same way ('ASto bob ..') until a plain tell comes; until then it answers with a plain tell. The game sends nothing back for a tell through a line, so what you typed shows from the client. Click CHANNELS to fold the channels away: All and the conversations stay, and a channel shows again while it has messages you have not seen. 'nanny chat tell <name>' opens one before anyone has spoken; right-click a conversation, or 'nanny chat close <name>', to close it until the next tell. Every other tab but All has the box too, see 'nanny chat cmd'; a tab in a pane of its own has an input line of its own." },
+      "Each player you tell or who tells you gets a tab of their own, '@Bob', instead of one tab for every tell, listed under DIRECT MESSAGES. Selected, the tab has a box under its messages ('Message @Bob'): what you type there is told to that player and nobody else, and what you were typing stays with its tab when you switch, so a reply cannot go to the wrong one. Alt+Enter on the main input line sends what you typed there to the selected tab the same way, without leaving the main line. A tell you send brings its conversation to the front; one to you opens it with a count but leaves you where you are. A tell through a club's line ('[AS] Bob tells you: ..') goes to the conversation too. Once you have told the client the line's command ('nanny chat cmd <line tab> AS'), the conversation answers the same way ('ASto bob ..') until a plain tell comes; until then it answers with a plain tell. The game sends nothing back for a tell through a line, so what you typed shows from the client. Click CHANNELS to fold the channels away: All and the conversations stay, and a channel shows again while it has messages you have not seen. 'nanny chat tell <name>' opens one before anyone has spoken; right-click a conversation, or 'nanny chat close <name>', to close it until the next tell. Every other tab but All has the box too, see 'nanny chat cmd'; a tab in a pane of its own has an input line of its own." },
     { "nanny chat cmd <tab> <command>|off", "what a tab's input line sends",
       "What you type in a chat tab's own input line goes out with the tab's command in front: 'say' in the say tab, 'shout' in the shout tab, for the clubs' lines their own commands ('Ex' for the explorers, 'TC' for treasure), and for a line it does not know the word in its tag, so the [AS] tab sends 'AS <text>'. It also learns from use: talk on a line once from the main input ('combat hi') and when your words come back on the line, that command is kept, also for answering tells that came through the line. Where it is still wrong, 'nanny chat cmd <tab> <command>' sets it; 'off' takes the line away. Bare 'nanny chat cmd <tab>' says what it sends now, and bare 'nanny chat cmd' lists every command learned or set, to pass on for the package's list. Remembered across restarts." },
     { "nanny chat font <name>|default", "the chat's font",
@@ -4239,6 +4313,11 @@ N.tomeSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...)
 if N.chatSentId then killAnonymousEventHandler(N.chatSentId) end
 N.chatSentId = registerAnonymousEventHandler("sysDataSendRequest", function(_, cmd) N.chat_sent(cmd) end)
 rot_bind()
+-- Ctrl+Enter and Shift+Enter are Mudlet's own in a command line; Alt+Enter reaches a binding
+if N.chatKey then pcall(killKey, N.chatKey) ; N.chatKey = nil end
+if type(tempKey) == "function" and type(mudlet) == "table" and mudlet.key and mudlet.keymodifier then
+  N.chatKey = tempKey(mudlet.keymodifier.Alt, mudlet.key.Return, function() N.chat_from_main() end)
+end
 N.rot_foe(at("Char.Foe"))
 if N.alias then killAlias(N.alias) end
 N.alias = tempAlias("^nanny(?:\\s+(.+))?$", function() N.cmd(matches[2]) end)

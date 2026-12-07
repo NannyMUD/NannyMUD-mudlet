@@ -511,6 +511,47 @@ eq(S.tmBars.wither.shown and S.tmBars.bane.shown, true, "...learned: a segment e
 has(S.tmBars.bane.css, "#b060d8", "...bane's in purple")
 N.foe_show({})
 eq(N.tm.wither == nil and N.tm.bane == nil, true, "...both gone with the foe")
+N.foe_show({ name = "guard", shape = "good", health = 80 })
+N.timer_start("spiritlink")
+S.draw_foe()
+has(S.chipRow.text, "spirit link 0s?", "the Simyarin's spirit link: a chip")
+N.foe_show({})
+eq(N.tm.spiritlink, nil, "...gone with the foe")
+
+-- the Simyarin's circle: named by its colour, a length per colour, not bound to a foe
+N.timer_start("circle", nil, "Black")
+S.draw_foe()
+has(S.chipRow.text, "black circle 0s?", "a circle: a chip named by its colour")
+clock = clock + 60
+N.timer_end("circle")
+eq(N.timer_len("circle_black"), 60, "...its end teaches the black circle's length")
+N.timer_start("circle", nil, "red")
+S.draw_foe()
+has(S.chipRow.text, "red circle 0s?", "another colour: a length of its own, not yet learned")
+clock = clock + 10
+N.timer_end("circle", true)
+eq(N.timer_len("circle_red"), nil, "...broken by a blow: nothing learned")
+N.timer_start("circle", nil, "black")
+clock = clock + 15
+S.draw_foe()
+has(S.chipRow.text, "black circle 45s", "the next black one counts down")
+N.foe_show({ name = "rat", shape = "good", health = 50 })
+N.foe_show({})
+eq(N.tm.circle ~= nil, true, "...and stays when a foe dies")
+N.timer_end("circle", true)
+gmcp.Char = gmcp.Char or {}
+local vitBefore = gmcp.Char.Vitals
+gmcp.Char.Vitals = { sp = 4, maxsp = 200 }
+N.timer_start("circle", nil, "black")
+clock = clock + 20
+N.timer_end("circle")
+eq(N.timer_len("circle_black"), 60, "broken with SP run out: the upkeep failed, nothing learned")
+gmcp.Char.Vitals = { sp = 150, maxsp = 200 }
+N.timer_start("circle", nil, "black")
+clock = clock + 70
+N.timer_end("circle")
+eq(N.timer_len("circle_black"), 70, "...with SP to spare: learned")
+gmcp.Char.Vitals = vitBefore
 
 -- the enrage ends with its foe: dead, or another in its place; haste carries on
 N.foe_show({ name = "rat", shape = "good", health = 50 })

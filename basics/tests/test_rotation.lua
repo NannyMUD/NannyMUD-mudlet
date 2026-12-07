@@ -305,6 +305,67 @@ guild()
 foe("the hart")
 check(last() == "enrage", "both in the stack: enrage regardless")
 foe(nil)
+N.cmd("rot open shadow leeches of soul, enrage")
+stack = { "x", "y", "z" }
+guild()
+N.cd.on["shadow_leeches"] = { t = clock, clean = true }
+foe("the lynx")
+check(last() == "enrage", "an opener on cooldown: skipped, not tried")
+N.cd.on["shadow_leeches"] = nil
+foe(nil)
+foe("the hare")
+check(last() == "shadow leeches of soul", "off cooldown: it opens again")
+foe(nil)
+
+-- the curses the openers start with are kept for the next foe near a fight's end
+local function foehp(name, hp)
+  gmcp.Char.Foe = { name = name, health = hp } ; N.on_event(nil, "gmcp.Char.Foe")
+end
+local lens = { wither = 20 }
+N.timer_len = function(k) return lens[k] end
+N.tm = {}
+N.cmd("rot set keep wither, umbra, embrace")
+N.cmd("rot open bane")
+stack = { "x", "y", "z" }
+guild()
+foehp("the stag", 100)
+push("bane")
+check(last() == "wither", "a fresh foe: wither from the list")
+push("wither")
+push(last())
+push(last())
+clock = clock + 10
+foehp("the stag", 40)
+R.i = 1 ; R.last = "embrace"
+R.pending = nil ; guild()
+check(last() == "wither", "40%, but wither is no opener: not kept")
+N.cmd("rot open wither")
+check(R.saved.openers.keep == "wither", "an opener now")
+R.i = 1 ; R.last = "embrace" ; R.pending = nil
+guild()
+check(last() == "umbra", "40% after 10 s (~7 s left of it, 20 s curse): wither kept")
+R.i = 1 ; R.last = "embrace" ; R.pending = nil
+clock = clock + 100
+foehp("the stag", 39)
+guild()
+check(last() == "wither", "a long fight (40% gone in 110 s): wither goes out even at 39%")
+push("wither")
+N.tm.wither = { t0 = clock }
+R.i = 1 ; R.last = "embrace" ; R.pending = nil
+guild()
+check(last() == "umbra", "its timer still running on this foe: not again")
+N.tm = {}
+lens.wither = nil
+R.i = 1 ; R.last = "embrace" ; R.pending = nil
+clock = clock + 1
+foehp("the stag", 20)
+guild()
+check(last() == "umbra", "length not learned: below 80% kept")
+foe(nil)
+foehp("the doe", 100)
+check(R.fight and R.fight.hp0 == 100, "a new foe: the pace starts again")
+foe(nil)
+N.cmd("rot del keep")
 N.cmd("rot del op")
 
 -- key mode

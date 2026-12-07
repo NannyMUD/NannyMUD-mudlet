@@ -21,6 +21,15 @@ N.TIMERS = {
   { key = "bane", label = "bane", bg = "#5a2a6a", fg = "#f0d8ff", bar = "#b060d8", foe = true,
     start = [[^You focus on .+, your connection to their blood|you cast blood bane\.]],
     stop = [[^The effects of blood bane have worn off]] },
+  -- the Simyarin's: a long name may wrap the end line before "has been broken"
+  { key = "spiritlink", label = "spirit link", bg = "#1a5a5a", fg = "#d0f4f0", bar = "#38c0b0", foe = true, upkeep = true,
+    start = [[^You make some magical gestures and put a Spirit Link on ]],
+    stop = [[^Your Spirit Link to (?:.+ has been broken|[^.]+$)]] },
+  -- one circle at a time, on yourself; `variant`: its colour from the start line. Broken by a
+  -- blow too strong for it, it ends early (`cut`)
+  { key = "circle", label = "circle", bg = "#3a3a4e", fg = "#e4e4f4", bar = "#9a9ac8", variant = true, max = 1800, upkeep = true,
+    start = [[^You make some magical gestures and you draw an? (\w+) circle\.]],
+    stop = [[^Your circle breaks\.]], cut = [[^Your circle breaks from]] },
 }
 N.tm = N.tm or {}
 
@@ -67,22 +76,42 @@ local function stop(key)
   N.tm[key] = nil
 end
 
-function N.timer_start(key, who)
+-- `variant`: the kind the start line named ("black" for a black circle), in the label, with a
+-- length of its own
+function N.timer_start(key, who, variant)
   stop(key)
-  N.tm[key] = { t0 = now(), who = who, foe = N.foeV and N.foeV.name or nil }
+  variant = variant and variant ~= "" and variant:lower() or nil
+  local max, upkeep
+  for _, def in ipairs(N.TIMERS) do if def.key == key then max, upkeep = def.max, def.upkeep end end
+  N.tm[key] = { t0 = now(), who = who, foe = N.foeV and N.foeV.name or nil, variant = variant,
+                lk = variant and (key .. "_" .. variant:gsub("%s+", "_")) or key, max = max, upkeep = upkeep }
   if type(tempTimer) == "function" then N.tm[key].timer = tempTimer(0.5, function() N.timer_tick() end, true) end
   redraw()
 end
 
--- one that ran its course teaches its length
-function N.timer_end(key)
+-- the length a running timer goes by: its variant's
+local function run_len(key)
+  local t = N.tm[key]
+  return N.timer_len(t and t.lk or key)
+end
+
+-- SP under a tenth: an effect paid for each tick has likely ended for want of it
+local function sp_low()
+  local v = type(gmcp) == "table" and type(gmcp.Char) == "table" and gmcp.Char.Vitals
+  local sp, max = type(v) == "table" and tonumber(v.sp), type(v) == "table" and tonumber(v.maxsp)
+  return sp and max and max > 0 and sp < max / 10 or false
+end
+
+-- one that ran its course teaches its length; `cut` ends it early, teaching nothing, as does
+-- an upkeep's end with SP run low
+function N.timer_end(key, cut)
   local t = N.tm[key]
   if not t then return end
   stop(key)
   local d = now() - t.t0
-  if d >= 2 then
-    N.timer_len(key)
-    N.tmLen[key] = math.floor(d + 0.5)
+  if d >= 2 and not cut and not (t.upkeep and sp_low()) then
+    N.timer_len(t.lk or key)
+    N.tmLen[t.lk or key] = math.floor(d + 0.5)
     save_len()
   end
   redraw()
@@ -92,8 +121,8 @@ end
 -- have ended, unlearned
 function N.timer_tick()
   for key, t in pairs(N.tm) do
-    local len = N.timer_len(key)
-    if now() - t.t0 > (len and len + 10 or 300) then stop(key) end
+    local len = run_len(key)
+    if now() - t.t0 > (len and len + 10 or t.max or 300) then stop(key) end
   end
   redraw()
 end
@@ -119,10 +148,11 @@ function N.timer_chips()
   for _, def in ipairs(N.TIMERS) do
     local t = N.tm[def.key]
     if t then
-      local len, d = N.timer_len(def.key), math.max(0, now() - t.t0)
+      local len, d = run_len(def.key), math.max(0, now() - t.t0)
       local s = len and (math.ceil(math.max(0, len - d)) .. "s") or (math.floor(d) .. "s?")
+      local label = t.variant and (t.variant .. " " .. def.label) or def.label
       out[#out + 1] = "<span style='background-color:" .. def.bg .. "; color:" .. def.fg .. "; font-weight:bold;'>&nbsp;"
-        .. esc(def.label) .. " " .. s .. "&nbsp;</span>"
+        .. esc(label) .. " " .. s .. "&nbsp;</span>"
     end
   end
   return #out > 0 and table.concat(out, " ") or nil
@@ -133,7 +163,7 @@ end
 function N.timer_bars()
   local out, scale = {}, 0
   for _, def in ipairs(N.TIMERS) do
-    local t, len = N.tm[def.key], N.timer_len(def.key)
+    local t, len = N.tm[def.key], run_len(def.key)
     if def.bar and t and len then
       scale = math.max(scale, len)
       out[#out + 1] = { key = def.key, col = def.bar, left = math.max(0, len - (now() - t.t0)) }
@@ -149,7 +179,12 @@ N.tmTrig = {}
 if type(tempRegexTrigger) == "function" then
   for _, def in ipairs(N.TIMERS) do
     local key = def.key
-    if def.start then N.tmTrig[#N.tmTrig + 1] = tempRegexTrigger(def.start, function() N.timer_start(key) end) end
+    if def.start then
+      N.tmTrig[#N.tmTrig + 1] = tempRegexTrigger(def.start, function()
+        N.timer_start(key, nil, def.variant and matches and matches[2] or nil)
+      end)
+    end
     if def.stop then N.tmTrig[#N.tmTrig + 1] = tempRegexTrigger(def.stop, function() N.timer_end(key) end) end
+    if def.cut then N.tmTrig[#N.tmTrig + 1] = tempRegexTrigger(def.cut, function() N.timer_end(key, true) end) end
   end
 end
