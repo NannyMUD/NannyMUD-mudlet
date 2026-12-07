@@ -66,46 +66,106 @@ local function ev(name, v)
   N.on_event(nil, "gmcp." .. name)
 end
 
+local xp = 5000
+local function gain(n) xp = xp + n ; ev("Char.Status", { name = "Testa", level = 10, exp = xp }) end
+local traced = {}
+function cecho(s) traced[#traced + 1] = s end
+
 -- the first status only sets where XP stands
-ev("Char.Status", { name = "Testa", level = 10, exp = 5000 })
+ev("Char.Status", { name = "Testa", level = 10, exp = xp })
 eq(played, nil, "first status plays nothing")
 
--- foe gone, then XP up
-ev("Char.Foe", { name = "the gloop", shape = "weak" })
-clock = clock + 1 ; ev("Char.Foe", {})
-clock = clock + 1 ; ev("Char.Status", { name = "Testa", level = 10, exp = 5400 })
+-- hits give XP; the foe leaves, then the kill's chunk: only that chunk is the kill's
+K.cmd("trace on")
+ev("Char.Foe", { name = "the gloop", shape = "good" })
+clock = clock + 2 ; gain(30)
+clock = clock + 2 ; gain(40)
+eq(played, nil, "XP for hits is no kill")
+clock = clock + 2 ; ev("Char.Foe", {})
+clock = clock + 0.2 ; gain(400)
+eq(played, nil, "the burst waits for the XP to settle")
+K.finish()
 eq(played and played.name, "the gloop", "foe then XP: a kill")
-eq(played and played.gain, 400, "foe then XP: the gain")
+eq(played and played.gain, 400, "...the kill's chunk, not the hits'")
+local last = traced[#traced] or ""
+eq(last:find("whole fight +470", 1, true) ~= nil, true, "the trace gives the whole fight")
 
--- XP up, then foe gone
+-- XP with the foe's leaving, and a chunk after: summed
 played = nil
 ev("Char.Foe", { name = "Grumble", shape = "poor" })
-ev("Char.Status", { name = "Testa", level = 10, exp = 5500 })
-eq(played, nil, "XP alone is no kill")
-clock = clock + 0.5 ; ev("Char.Foe", {})
-eq(played and played.name, "Grumble", "XP then foe: a kill")
+clock = clock + 2 ; gain(50)
+clock = clock + 2 ; gain(60)
+ev("Char.Foe", {})
+clock = clock + 0.1 ; gain(500)
+K.finish()
+eq(played and played.gain, 560, "XP with the leaving and the chunk after")
 
--- fleeing: foe gone, no XP
+-- a minion's hit half a second before the foe leaves is not the kill's
+played = nil
+ev("Char.Foe", { name = "Grumble", shape = "poor" })
+clock = clock + 2 ; gain(8)
+clock = clock + 0.5 ; ev("Char.Foe", {})
+clock = clock + 0.3 ; gain(767)
+K.finish()
+eq(played and played.gain, 767, "a hit just before is the fight's, not the kill's")
+
+-- XP up, then foe gone, nothing after
+played = nil
+ev("Char.Foe", { name = "Grumble", shape = "poor" })
+clock = clock + 2 ; gain(700)
+ev("Char.Foe", {})
+K.finish()
+eq(played and played.gain, 700, "XP then foe: a kill")
+
+-- a hit's XP long before the foe leaves is not the kill's
+played = nil
+ev("Char.Foe", { name = "Grumble", shape = "poor" })
+clock = clock + 2 ; gain(20)
+clock = clock + 2 ; ev("Char.Foe", {})
+K.finish()
+eq(played, nil, "an old hit's XP: no kill yet")
+K.cmd("trace off")
+
+-- fleeing: foe gone, no XP; XP long after is not that foe's
 played = nil
 ev("Char.Foe", { name = "the gloop", shape = "good" })
 clock = clock + 1 ; ev("Char.Foe", {})
-eq(played, nil, "fled: nothing")
--- XP long after is not that foe's
-clock = clock + 10 ; ev("Char.Status", { name = "Testa", level = 10, exp = 5600 })
+clock = clock + 10 ; gain(100)
+K.finish()
 eq(played, nil, "XP long after a flight: nothing")
 
 -- one foe killed, the next steps in
 ev("Char.Foe", { name = "the gloop", shape = "fair" })
 clock = clock + 1 ; ev("Char.Foe", { name = "the other gloop", shape = "good" })
-ev("Char.Status", { name = "Testa", level = 10, exp = 5700 })
+gain(100)
+K.finish()
 eq(played and played.name, "the gloop", "replaced foe: the first one died")
+
+-- the fight's XP for the foe row: live, then 'last fight' until the next one gives XP
+K.finish() ; K.cur, K.fight, K.pend, K.lastFight = nil, nil, nil, nil
+ev("Char.Foe", { name = "the gloop", shape = "good" })
+eq(K.fight_html(true), "", "a new fight: nothing yet")
+clock = clock + 2 ; gain(1200)
+eq(K.fight_html(true), "+1,200 XP", "the fight so far")
+eq(K.fight_html():find("+1,200 XP", 1, true) ~= nil, true, "...as rich text too")
+clock = clock + 2 ; ev("Char.Foe", {})
+clock = clock + 0.2 ; gain(800)
+eq(K.fight_html(true), "+2,000 XP", "the kill's chunk counts to the fight")
+K.finish()
+eq(K.fight_html(true), "last fight +2,000 XP", "over: the last fight's")
+ev("Char.Foe", { name = "the other gloop", shape = "good" })
+eq(K.fight_html(true), "", "the next fight starts from nothing")
+clock = clock + 1 ; ev("Char.Foe", {})
+clock = clock + 5 ; K.foe({})
+eq(K.fight_html(true), "last fight +2,000 XP", "a fight with no XP leaves the last one")
 
 -- off: nothing plays
 played = nil
 K.cmd("kill off")
 eq(K.on, false, "kill off")
 clock = clock + 1 ; ev("Char.Foe", {})
-ev("Char.Status", { name = "Testa", level = 10, exp = 5800 })
+gain(100)
+K.finish()
 eq(played, nil, "off: no burst")
 K.cmd("kill on")
 eq(K.on, true, "kill on")

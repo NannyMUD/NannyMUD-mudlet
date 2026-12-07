@@ -515,7 +515,7 @@ function S.draw_chips()
   elseif S.chipRow then
     vis(S.chipRow, false)
   end
-  return (not roomy) and chips and two_sided("", chips, 9) or ""
+  return (not roomy) and chips or nil
 end
 
 function S.session_row()
@@ -691,25 +691,43 @@ function S.draw_foe()
     local hpct, exact = N.foe_health(f)
     if S.foeWho ~= f.name then S.foeWho, S.fx.foe = f.name, nil end
     local fx = S.fx.foe
+    -- the share of its health the XP since the last draw took, once a rate is learned
+    local d = type(N.foehp) == "table" and N.foehp.take_dmg and N.foehp.take_dmg()
+    local change = (exact and fx and fx.pct and (hpct - fx.pct)) or (not exact and d and -d) or 0
     if not fx or fx.pct ~= hpct then
-      -- a shape is only a guess: its jumps get a ghost but no number
-      S.hit("foe", hpct / 100, exact and fx and fx.pct and (hpct - fx.pct) or 0)
+      -- a shape alone is only a guess: its jumps get a ghost but no number
+      S.hit("foe", hpct / 100, change)
       if S.fx.foe then S.fx.foe.pct = hpct end
+    elseif change ~= 0 then
+      -- held at its band's floor: the level stays, the damage still shows
+      local t = now()
+      fx.sum = ((fx.at and t - fx.at < S.SUM_GAP) and fx.sum or 0) + change
+      fx.at = t
+      S.fx_start()
     end
     S.foeName:echo(two_sided(esc(f.name) .. ((f.shape and f.shape ~= "") and (" <span style='color:#9a93b0; font-weight:normal;'>&#183; " .. esc(f.shape) .. "</span>") or ""), S.num_html("foe", "%+.1f%%") ..
       (exact and string.format("%.1f%%", hpct) or ""), 10))
-    S.foe:setValue(hpct, 100, S.chips_text())
+    S.foe:setValue(hpct, 100, S.bar_right())
   else
     S.foeWho, S.fx.foe = nil, nil
     S.foeName:echo("<span style='color:#6a6478; font-size:10pt;'>no foe</span>")
-    S.foe:setValue(0, 100, S.chips_text())
+    S.foe:setValue(0, 100, S.bar_right())
     S.draw_ghosts()
   end
   S.draw_enrage()
 end
 
 -- the chips: drawn in their row, and what the foe gauge shows when that row has no room
-function S.chips_text() return S.draw_chips() end
+function S.chips_text() local c = S.draw_chips() ; return c and two_sided("", c, 9) or "" end
+
+-- the foe gauge's right end, which empties as the foe is hurt: the fight's XP, and the chips
+-- when they have no row of their own
+function S.bar_right()
+  local fxp = type(N.killfx) == "table" and N.killfx.fight_html and N.killfx.fight_html() or ""
+  local c = S.draw_chips()
+  local right = fxp .. ((c and fxp ~= "") and "&nbsp;&nbsp;" or "") .. (c or "")
+  return right ~= "" and two_sided("", right, 9) or ""
+end
 
 -- one thin bar at the foe gauge's foot, a segment per running timer in its colour, each as long
 -- as its seconds left; the one with the least left in front

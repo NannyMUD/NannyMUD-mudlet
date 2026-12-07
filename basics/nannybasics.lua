@@ -355,6 +355,8 @@ function N.foe_health(v)
   if type(v) ~= "table" then return nil end
   local h = tonumber(v.health)
   if h then return math.max(0, math.min(h, 100)), true end
+  local e = N.foehp and N.foehp.pct(v)
+  if e then return e, false end
   return N.SHAPE[tostring(v.shape or ""):lower()] or 50, false
 end
 
@@ -363,10 +365,11 @@ function N.foe_show(v)
   local name, shape = type(v) == "table" and v.name, type(v) == "table" and v.shape
   N.foeV = (name and name ~= "") and v or nil
   if N.timer_foe then N.timer_foe(N.foeV and N.foeV.name) end
-  if not N.foeV then N.foe:setValue(0, 100, "no foe") ; restyle() ; return end
+  local fxp = type(N.killfx) == "table" and N.killfx.fight_html and N.killfx.fight_html(true) or ""
+  if not N.foeV then N.foe:setValue(0, 100, "no foe" .. (fxp ~= "" and (" &#183; " .. fxp) or "")) ; restyle() ; return end
   local h, exact = N.foe_health(v)
   N.foe:setValue(h, 100, tostring(name) .. ": " .. tostring(shape or "?") ..
-                 (exact and string.format(" (%.0f%%)", h) or ""))
+                 (exact and string.format(" (%.0f%%)", h) or "") .. (fxp ~= "" and (" &#183; " .. fxp) or ""))
   restyle()
 end
 
@@ -3673,9 +3676,14 @@ function N.on_event(_, ev)
   local v = at(name)
   log(name, v)
   if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v) ; N.rot_vitals(v) ; N.cd_vitals(v)
-  elseif name == "Char.Foe" then N.foe_show(v) ; N.rot_foe(v) ; if N.killfx then N.killfx.foe(v) end
+  elseif name == "Char.Foe" then
+    if N.foehp then N.foehp.foe(v) end
+    N.foe_show(v) ; N.rot_foe(v) ; if N.killfx then N.killfx.foe(v) end
   elseif name == "Comm.Channel.Text" then N.channel(v)
-  elseif name == "Char.Status" then N.status(v) ; N.status_consume(v) ; if N.killfx then N.killfx.status(v) end
+  elseif name == "Char.Status" then
+    N.status(v) ; N.status_consume(v)
+    if N.foehp then N.foehp.status(v) end
+    if N.killfx then N.killfx.status(v) end
   elseif name == "Group.Info" or name == "Party.Info" then N.party(v)
   elseif name == "Guild.Druid.Owl" then N.owl(v)
   elseif N.STRIP_GUILDS[name:match("^Guild%.(.+)$") or ""] then
@@ -4057,8 +4065,10 @@ HELP.sections = {
       "Bare, the spell you have stored and what the Cooldowns card has learned about each spell's cooldown. 'probe <spell>' learns a cooldown for you: after each release the spell is chanted every few seconds until a chant works, never while a spell is stored, and the game's refusals are hidden; it stops by itself once the cooldown is known, 'probe off' stops it at once. 'hide <spell>' hides a bar and keeps what was learned, 'show <spell>' brings it back. 'relearn' (or 'relearn <spell>') after something shortened your cooldowns: the bar says maybe from the release, and a few early tries find the new length. 'forget <spell>' wipes what was learned about a spell." },
     { "nanny cd [hide|show|forget] [name]", "hide a Strigoi bar on the Cooldowns card",
       "'hide <name>' takes a Strigoi power or buff off the Cooldowns card, named as its bar shows it ('nanny cd hide prescience'); its timing is still learned. 'show <name>' brings it back. 'forget <name>' drops the length learned for it, so the next one teaches it afresh ('nanny cd forget harvest'). Bare, the bars hidden. Tome spells and the turkish delight have their own: 'nanny tome hide', 'nanny delight hide'." },
-    { "nanny fx [kill on|off|test [xp]]", "a burst on the foe's gauge when you kill",
-      "When your foe leaves the fight and your experience rises within a few seconds, either first, it was a kill: the foe's gauge flashes white to gold, shards fly off it, SLAIN swells over it with the foe's name, and the experience gained pops up by it; in the strip style it bursts into stars that fly to your XP bar, which glows as they land; the more experience, the bigger the stars. A fight that ends any other way, such as fleeing, gets nothing. 'kill off' and 'kill on' turn it off and on; 'test' plays it once, 'test 50000' as for that much experience. Bare, whether it is on. On from the start." },
+    { "nanny foe [forget [name|all]]", "the foe's health between its shapes",
+      "The game sends only the foe's shape, which is its health to a tenth: undamaged from 90%, superior from 80%, down to deplorable under 10%. Each hit's experience is a fixed share of the foe's health, one rate while the foe has more than half its experience and another after, so the experience since the shape last changed, at the rate learned from the shapes before, places it within the shape's band, and the gauge moves with each hit. In the strip, the share of its health each round took shows by the foe's name ('-3.4%'), the round's hits, spells and helpers summed, once a rate is known. It never leaves the shape's band, so it is at most a tenth wrong, and each new shape sets it right. The rates are kept by the foe's name, so the next fight with the same foe is smooth from the first hit. Bare, the foe's figure and rates; 'forget' drops the foe's (or one named), 'forget all' every one. If the game sends the foe's health, that is shown instead." },
+    { "nanny fx [kill on|off|trace on|off|test [xp]]", "a burst on the foe's gauge when you kill",
+      "When your foe leaves the fight and your experience rises at that moment, it was a kill. Each hit gives experience too, so the kill's is only what came as the foe left and in the second and a half after: the foe's gauge flashes white to gold, shards fly off it, SLAIN swells over it with the foe's name, and the experience gained pops up by it; in the strip style it bursts into stars that fly to your XP bar, which glows as they land; the more experience, the bigger the stars. A fight that ends any other way, such as fleeing, gets nothing. At the right end of the foe's gauge, in the strip, the experience the fight has given so far counts up, the kill's included; once it is over it stays, grey, as the last fight's until the next one gives some. 'kill off' and 'kill on' turn it off and on. 'trace on' prints each experience gain, the foe leaving, and what was counted as the kill beside the whole fight's, until 'trace off' or the next start. 'test' plays it once, 'test 50000' as for that much experience. Bare, whether it is on. On from the start." },
     { "nanny delight [hide|show|forget]", "the turkish delight's cooldown and heal",
       "The Cooldowns card shows a bar for the turkish delight once you have eaten it: its cooldown, learned from when the game refuses a bite and when one works, and how much a bite would heal now. Each bite's heal is read off your HP and SP, which it raises alike; when both end up full it is only a floor. A bite heals more the longer you waited, so the guess comes from the bites you have had. Nothing is ever eaten for you. Bare, what has been learned and the last bites. 'hide' and 'show' the bar, 'forget' wipes it all." },
     { "nanny icons [dark|emoji]", "the cooldown icons",
@@ -4513,7 +4523,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

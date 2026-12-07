@@ -5,7 +5,10 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
-    { "A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. 'nanny fx kill off' turns it off, 'nanny fx test' shows it.", "nanny help fx" },
+    { "A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. The experience shown is the kill's own, not the hits' before it; 'nanny fx trace on' prints how it was counted. 'nanny fx kill off' turns it off, 'nanny fx test' shows it.", "nanny help fx" },
+    { "The strip shows again how much of the foe's health each round took ('-3.4%' by its name), now worked out from the experience the round gave, once a rate is learned for that foe.", "nanny help foe" },
+    { "The foe's gauge moves with each hit again: the shape gives it to a tenth, and the experience each hit brings places it within that, at a rate learned per foe from its changes of shape.", "nanny help foe" },
+    { "The foe's gauge counts, at its right end, the experience the fight has given so far, every hit's and the kill's, and keeps the last fight's, grey, until the next.", "nanny help fx" },
     { "Tab completes an exit of several commands whole, joined by your command separator ('move rocks;squeeze through gap'), where before it offered each command alone.", "nanny help complete" },
   } },
   { version = "0.11.5", date = "2026-12-07", items = {

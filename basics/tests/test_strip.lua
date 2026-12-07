@@ -98,6 +98,11 @@ has(S.foeName.text, "orc guard", "the foe by name")
 has(S.foeName.text, "&#183; good", "...its shape beside it")
 eq(S.foe.label, "", "...not on the gauge")
 has(S.foeName.text, "62.5%", "...with its exact health")
+N.killfx = { fight_html = function() return "+70 XP" end }
+S.draw_foe()
+has(S.foe.label, "<td align='right'><b>+70 XP", "the fight's XP at the gauge's right end")
+N.killfx = nil
+S.draw_foe()
 eq(S.foe.v, 62.45, "...on its gauge")
 has(S.bodyG[1].label, "Tox 3", "the body gauges")
 has(S.bodyG[1].tip, "Tox 3%", "...the whole on hover")

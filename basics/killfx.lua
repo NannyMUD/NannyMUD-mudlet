@@ -7,7 +7,9 @@ local N = NannyBasics
 N.killfx = N.killfx or {}
 local K = N.killfx
 
-K.WINDOW = 3                          -- s between the foe leaving and the XP rising, either order
+-- s: XP this soon before the foe leaves is the killing blow's; XP up to WINDOW after it is the
+-- kill's; the burst waits SETTLE after the first, so XP split over messages is summed
+K.BEFORE, K.WINDOW, K.SETTLE = 0.1, 1.5, 0.4
 K.FPS = 30
 K.SHARDS, K.STARS = 14, 12
 K.STAR_PT, K.STAR_XP = { 3.5, 6.5 }, { 10, 1e6 }   -- star size, pt, from the smallest gain to the largest
@@ -34,18 +36,84 @@ local function name_of(v)
   return (n and n ~= "") and n or nil
 end
 
-local function match()
-  local l, g = K.lost, K.gain
-  if not (l and g) or math.abs(l.t - g.t) > K.WINDOW then return end
-  K.lost, K.gain = nil, nil
-  if K.on then K.play(l.name, g.n) end
+local function trace(s) if K.trace then cecho("\n<dim_grey>[fx] " .. s .. "\n<reset>") end end
+local function plus(n) return "+" .. commas(n) end
+
+-- the foe row's figures drawn again
+function K.redraw()
+  local S = N.strip
+  if type(S) == "table" and S.style == "strip" and S.draw_foe then pcall(S.draw_foe)
+  elseif N.foe_show then pcall(N.foe_show, N.foeV) end
+end
+
+-- a fight over, its XP kept for the foe row until the next
+local function ended(p)
+  if p and p.fight > 0 then K.lastFight = { name = p.name, n = p.fight } end
+  K.redraw()
+end
+
+-- the XP of the fight on now (or the one just over), as rich text; plain for a gauge's label
+function K.fight_html(plain)
+  local f = K.fight or K.pend
+  local n = K.fight and K.fight.n or (K.pend and K.pend.fight)
+  if n and n > 0 then
+    return plain and (plus(n) .. " XP") or ("<span style='color:#e0b64a;'>" .. plus(n) .. " XP</span>")
+  end
+  local l = not f and K.lastFight
+  if not l then return "" end
+  return plain and ("last fight " .. plus(l.n) .. " XP")
+    or ("<span style='color:#7a7488; font-weight:normal;'>last fight " .. plus(l.n) .. " XP</span>")
+end
+
+-- the pending kill is done: its XP is what the burst shows
+function K.finish()
+  if K.settleT then pcall(killTimer, K.settleT) ; K.settleT = nil end
+  local p = K.pend
+  K.pend = nil
+  ended(p)
+  if not p or p.n <= 0 then return end
+  trace(string.format("kill: %s, shown %s (%s); the whole fight %s", p.name, plus(p.n),
+    table.concat(p.parts, ", "), plus(p.fight)))
+  if K.on then K.play(p.name, p.n) end
+end
+
+local function add_kill(n, why)
+  local p = K.pend
+  p.n = p.n + n
+  p.parts[#p.parts + 1] = plus(n) .. " " .. why
+  if not K.settleT and type(tempTimer) == "function" then K.settleT = tempTimer(K.SETTLE, K.finish) end
+end
+
+-- a foe that left with no XP for WINDOW: the fight ended some other way
+local function stale()
+  local p = K.pend
+  if p and p.n == 0 and now() - p.t > K.WINDOW then
+    trace(p.name .. " left with no XP within " .. K.WINDOW .. " s: no kill")
+    K.pend = nil
+    ended(p)
+  end
 end
 
 -- Char.Foe: a foe gone, or replaced by another, may have died
 function K.foe(v)
   local name = name_of(v)
-  if K.cur and name ~= K.cur then K.lost = { name = K.cur, t = now() } ; match() end
+  stale()
+  if name == K.cur then return end
+  if K.cur then
+    if K.pend then K.finish() end
+    local f = K.fight
+    K.pend = { name = K.cur, t = now(), n = 0, parts = {}, fight = f and f.n or 0 }
+    trace(K.cur .. " left the fight, which gave " .. plus(K.pend.fight) .. " XP so far")
+    local g = K.lastGain
+    if g and now() - g.t <= K.BEFORE then add_kill(g.n, "just before it left") end
+    K.lastGain = nil
+    -- no XP by the end of the window: the row's figure goes grey without waiting for an event
+    if type(tempTimer) == "function" then tempTimer(K.WINDOW + 0.1, function() stale() end) end
+  end
   K.cur = name
+  K.fight = name and { name = name, n = 0 } or nil
+  if name then trace("fighting " .. name .. (K.exp and (" at " .. commas(K.exp) .. " XP") or "")) end
+  K.redraw()
 end
 
 -- Char.Status: experience gained; the first message only sets where it stands
@@ -54,7 +122,24 @@ function K.status(v)
   if not e then return end
   local before = K.exp
   K.exp = e
-  if before and e > before then K.gain = { n = e - before, t = now() } ; match() end
+  if not before or e <= before then return end
+  local n = e - before
+  stale()
+  if K.pend then
+    trace(plus(n) .. " XP after " .. K.pend.name .. " left")
+    K.pend.fight = K.pend.fight + n
+    add_kill(n, "after it left")
+    K.redraw()
+    return
+  end
+  K.lastGain = { n = n, t = now() }
+  if K.fight then
+    K.fight.n = K.fight.n + n
+    trace(plus(n) .. " XP fighting " .. K.fight.name .. ", " .. plus(K.fight.n) .. " so far")
+    K.redraw()
+  else
+    trace(plus(n) .. " XP with no foe")
+  end
 end
 
 -- ---- the burst ----
@@ -293,17 +378,23 @@ function K.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local v = rest:match("^kill%s*(%a*)$")
   if rest == "" or v == "" then
-    say("the kill burst is " .. (K.on and "on" or "off") .. ". 'nanny fx kill on|off', 'nanny fx test' to see it.")
+    say("the kill burst is " .. (K.on and "on" or "off") .. ", its trace " .. (K.trace and "on" or "off")
+      .. ". 'nanny fx kill on|off', 'nanny fx trace on|off', 'nanny fx test' to see it.")
   elseif v == "on" or v == "off" then
     K.on = v == "on"
     local fh = io.open(file(), "w")
     if fh then fh:write("kill " .. v .. "\n") ; fh:close() end
     say("the kill burst is " .. v .. ".")
+  elseif rest:match("^trace%s*%a*$") then
+    local t = rest:match("^trace%s*(%a*)$")
+    if t ~= "on" and t ~= "off" then t = K.trace and "off" or "on" end
+    K.trace = t == "on"
+    say("the kill trace is " .. t .. (K.trace and ": each XP gain, the foe leaving, and what the burst counts as the kill." or "."))
   elseif rest:match("^test%s*%d*$") then
     if not stage() then say("the vitals pane is not shown, so there is nowhere to play it.") return end
     K.play("the practice dummy", tonumber(rest:match("%d+")) or 1234)
   else
-    say("'nanny fx kill on', 'nanny fx kill off' or 'nanny fx test'.")
+    say("'nanny fx kill on|off', 'nanny fx trace on|off' or 'nanny fx test [xp]'.")
   end
 end
 

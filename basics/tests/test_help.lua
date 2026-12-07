@@ -18,7 +18,7 @@ check(r.kind == "detail" and #r.rows == 1 and r.rows[1][1]:match("^nanny rot") ~
 check(H.lookup("nanny rot").kind == "detail", "...with 'nanny' in front too")
 check(H.lookup("nanny").kind == "detail", "bare 'nanny' is a command of its own")
 check(H.lookup("game").kind == "page" and H.lookup("mouse").kind == "page", "the pages by name")
-r = H.lookup("foe")
+r = H.lookup("gauge")
 local hit = {}
 for _, row in ipairs(r.rows or {}) do hit[row[1]:match("^nanny%s+(%a+)")] = true end
 check(r.kind == "found" and hit.rot and r.pages[1] == "game", "any other word searches the rows and pages")
