@@ -109,6 +109,20 @@ eq(S.sess.y > S.foe.y and S.sess.x == S.foe.x, true, "...placed under the foe")
 eq(S.gxp.shown, false, "no guild yet: no guild bar")
 eq(S.mid.shown, false, "...and no guild column")
 
+gmcp.Guild = { Simyarin = { confidence = "total", school = "enchanters", spells = {} } }
+N.on_event(nil, "gmcp.Guild.Simyarin")
+has(S.sess.text, "confidence</span> <span style='color:#b8a6e6;'>total", "Simyarin: confidence on the session row")
+has(S.sess.text, "this session", "...beside the session")
+eq(S.sess.shown, true, "...which stays under the foe")
+eq(N.guildName, nil, "...and no guild pane is made for it")
+N.stripG.Simyarin = nil
+gmcp.Guild = { Cthulhu = { mythos_level = 20, sanity = "almost completely sane", spells = { "Shrivelling" } } }
+N.on_event(nil, "gmcp.Guild.Cthulhu")
+has(S.sess.text, "mythos</span> <span style='color:#b8a6e6;'>20</span> <span style='color:#6a6478;'>&#183;</span> "
+  .. "<span style='color:#b8a6e6;'>almost completely sane", "Cthulhu: mythos level and sanity on the session row")
+eq(N.guildName, nil, "...no guild pane either")
+N.stripG.Cthulhu = nil
+
 gmcp.Guild = { Strigoi = { level = 56, form = "human", penalty = 40, points = 1500, next = 500, base = 1000,
   stack = {}, stack_size = 6, wasp = { out = 1, hp = 90, maxhp = 120, level = 8 } } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
@@ -226,6 +240,11 @@ eq(S.roseCells.west.text, "", "a direction without an exit is blank")
 eq(S.roseCells.x1.text, "Up", "up stands beside the rose")
 eq(S.roseCells.x2.shown, false, "...with nothing below it")
 eq(S.roseCells.cap1.shown, false, "no exit into another area: no caption")
+-- some rooms send their exits as a bare list of directions
+S.room({ num = 5, exits = { "east", "out" } })
+eq(S.roseCells.east.text, "E", "exits as a list: east on the rose")
+eq(S.roseCells.cap1.text, "out", "...out beside it")
+eq(S.roseCells.cap2.shown or S.roseCells.x1.shown, false, "...and no '1' or '2'")
 S.room({ num = 5, exits = { north = 6, up = 7, ["enter tent"] = 8 } })
 eq(S.roseCells.cap1.text, "enter tent", "a special exit gets a caption")
 has(S.roseCells.cap1.css, "#a070e0", "...in purple")
@@ -381,6 +400,147 @@ eq(N.comps.vitals.hint_h, 2 * N.BAR, "...at their own height")
 S.cmd("fancy")
 eq(S.style, "classic", "an unknown style changes nothing")
 os.remove(getMudletHomeDir() .. "/nanny_vitals.txt")
+
+-- The Ones, beside the guild: a line under its own
+dofile(HERE .. "timers.lua")
+dofile(HERE .. "ones.lua")
+N.st.name = "Hero"
+N.gd, N.guildName = { level = 56, form = "human", penalty = 0 }, "Druid"
+N.stripG.Ones = { name = "Tengu", link = { members = { "Bob", "Hero" } } }
+local oh = S.guild_html()
+has(oh, "<b>Druid</b>", "The Ones: the guild stays first")
+has(oh, "</div><div><b>The Ones</b>", "...the superguild on a line of its own")
+has(oh, "linked with</span> Bob", "...with the link")
+N.gd, N.guildName = { level = 56, form = "human", penalty = 0, temp = {} }, "Strigoi"
+local sh = S.guild_html()
+eq(select(2, sh:gsub("<div>", "")), 3, "a Strigoi: no line of its own, so the harvest still fits")
+has(sh, "&#183;</span> <b>Ones:</b> <span style='color:#70c070;'>Bob</span></div>", "...the short form at the end of the first line")
+N.stripG.Ones = nil
+
+-- enrage: on the foe's line and a bar along the foe gauge, its length learned
+local clock = 1000
+local oldEpoch = getEpoch
+getEpoch = function() return clock end
+os.remove(getMudletHomeDir() .. "/nanny_timers.txt")
+N.tmLen, N.tm = nil, {}
+N.gd, N.guildName = {}, nil
+S.combatShown = false
+N.foeV = { name = "elite guard", shape = "good", health = 80 }
+N.enrage_jeer("Bob", "You jeer at Bob.")
+eq(N.tm.enrage, nil, "a plain jeer emote starts nothing")
+clock = 1005
+N.enrage_rage()
+eq(N.tm.enrage, nil, "...nor a rage long after it")
+N.enrage_jeer("the elite guard", "You jeer at the elite guard, and a red")
+N.enrage_rage()
+eq(N.tm.enrage and N.tm.enrage.who, "the elite guard", "the rage on the next line starts it")
+clock = 1012
+S.draw_foe()
+has(S.chipRow.text, "enraged 7s?", "in the chip row under the foe: the time so far while its length is unknown")
+eq(S.tmBars and S.tmBars.enrage and S.tmBars.enrage.shown or false, false, "...no bar yet")
+clock = 1035
+N.timer_end("enrage")
+eq(N.timer_len("enrage"), 30, "the end teaches its length")
+eq(S.chipRow.shown, false, "...and the chip row empties")
+N.enrage_jeer("the elite guard", "You jeer at the elite guard, and a red rage takes hold. A curse of")
+clock = 1045
+S.draw_foe()
+has(S.chipRow.text, "enraged 20s", "the next one counts down from what was learned")
+eq(S.tmBars.enrage.shown, true, "...with a bar along the foe gauge")
+eq(S.tmBars.enrage.w, math.floor(S.foeAt[3] * 20 / 30), "...as long as what is left")
+eq(S.tmBars.enrage.x == S.foeAt[1] and S.tmBars.enrage.y == S.foeAt[2] + S.foeAt[4] - 4, true, "...at the gauge's foot")
+N.tmLen = nil
+eq(N.timer_chips():find("enraged 20s", 1, true) ~= nil, true, "...the length kept in the profile")
+clock = 1080
+N.timer_tick()
+eq(N.tm.enrage, nil, "no end line long past its length (the foe died): let go")
+eq(N.timer_len("enrage"), 30, "...without learning from it")
+S.draw_foe()
+eq(S.tmBars.enrage.shown, false, "...and the bar is gone")
+N.foeV = nil
+
+-- haste: a chip of its own, beside no foe too, and no bar
+clock = 2000
+N.timer_start("haste")
+S.draw_foe()
+has(S.chipRow.text, "background-color:#1f5f8a;", "haste: a blue chip, with no foe")
+has(S.chipRow.text, "haste 0s?", "...counting up while its length is unknown")
+clock = 2060
+N.timer_end("haste")
+eq(N.timer_len("haste"), 60, "...the end teaches its length")
+eq(N.timer_len("enrage"), 30, "...beside the enrage's")
+N.timer_start("haste")
+N.timer_start("enrage", "Bob")
+N.foeV = { name = "rat", shape = "good", health = 50 }
+clock = 2070
+S.draw_foe()
+has(S.chipRow.text, "enraged 20s&nbsp;</span> <span style='background-color:#1f5f8a; color:#e0f0ff; font-weight:bold;'>&nbsp;haste 50s",
+  "both: the enrage first, then haste")
+eq(S.tmBars.haste.shown and S.tmBars.haste.w, math.floor(S.foeAt[3] * 50 / 60), "...haste's blue segment, its seconds left on the longest length's scale")
+eq(S.tmBars.enrage.w, math.floor(S.foeAt[3] * 20 / 60), "...the enrage's red on the same scale")
+eq(S.tmBars.haste.y, S.tmBars.enrage.y, "...in one bar")
+has(S.tmBars.haste.css, "#3a9ae0", "...in blue")
+local order = {}
+for _, b in ipairs(N.timer_bars()) do order[#order + 1] = b.key end
+eq(table.concat(order, ","), "haste,enrage", "...the least left drawn last, in front")
+N.timer_end("enrage")
+S.draw_foe()
+eq(S.tmBars.enrage.shown, false, "the enrage over: its segment gone")
+eq(S.tmBars.haste.shown and S.tmBars.haste.y, S.foeAt[2] + S.foeAt[4] - 4, "...haste's stays at the foot")
+N.timer_start("enrage", "Bob")
+eq(S.chipRow.y > S.foeAt[2] + S.foeAt[4] and S.chipRow.x == S.foeAt[1], true, "...the chips at the foot of the foe column")
+eq(S.foe.label, "", "...not on the gauge")
+local keepAt = S.chipAt
+S.chipAt = { keepAt[1], keepAt[2], keepAt[3], 6 }
+S.draw_foe()
+has(S.foe.label, "enraged ", "no room under the row: the chips on the foe gauge instead")
+eq(S.chipRow.shown, false, "...and the row hidden")
+S.chipAt = keepAt
+N.timer_end("enrage") ; N.timer_end("haste")
+
+-- the Strigoi's curses: chips, segments once learned, gone with the foe
+N.foe_show({ name = "guard", shape = "good", health = 80 })
+N.timer_start("wither") ; N.timer_start("bane")
+S.draw_foe()
+has(S.chipRow.text, "wither 0s?", "wither: a chip")
+has(S.chipRow.text, "bane 0s?", "bane: a chip")
+eq(S.tmBars.wither, nil, "...and no segment while unlearned")
+N.tmLen.wither, N.tmLen.bane = 20, 12
+S.draw_foe()
+eq(S.tmBars.wither.shown and S.tmBars.bane.shown, true, "...learned: a segment each")
+has(S.tmBars.bane.css, "#b060d8", "...bane's in purple")
+N.foe_show({})
+eq(N.tm.wither == nil and N.tm.bane == nil, true, "...both gone with the foe")
+
+-- the enrage ends with its foe: dead, or another in its place; haste carries on
+N.foe_show({ name = "rat", shape = "good", health = 50 })
+N.timer_start("enrage", "the rat") ; N.timer_start("haste")
+N.foe_show({ name = "rat", shape = "poor", health = 20 })
+eq(N.tm.enrage ~= nil, true, "the same foe hurt: the enrage goes on")
+local lenBefore = N.timer_len("enrage")
+clock = clock + 5
+N.foe_show({})
+eq(N.tm.enrage, nil, "the foe dead: the enrage is gone")
+eq(N.tm.haste ~= nil, true, "...haste is not")
+eq(N.timer_len("enrage"), lenBefore, "...and nothing learned from it")
+N.foe_show({ name = "rat", shape = "good", health = 50 })
+N.timer_start("enrage", "the rat")
+N.foe_show({ name = "orc", shape = "good", health = 90 })
+eq(N.tm.enrage, nil, "another foe in focus: the enrage is gone")
+N.foe_show({})
+N.timer_start("enrage", "the orc")
+N.foe_show({ name = "orc", shape = "good", health = 90 })
+eq(N.tm.enrage and N.tm.enrage.foe, "orc", "jeered before the fight showed: the first foe is its own")
+N.timer_end("enrage") ; N.timer_end("haste")
+N.foeV = nil
+os.remove(getMudletHomeDir() .. "/nanny_timers.txt")
+getEpoch = oldEpoch
+
+-- Alchemy: the concoctions held in the middle column
+N.gd, N.guildName = { concoction_slots = { max = 42, held = 3 }, concoctions = { nigredo = 1, albedo = 2, rubedo = 0 } }, "Alchemy"
+local ah = S.guild_html()
+has(ah, "concoctions 3/42</span> albedo &#215;2 &#183; nigredo &#215;1", "Alchemy: concoctions held, by name")
+eq(ah:find("rubedo", 1, true), nil, "...none of a kind: left out")
 
 print(string.format("test_strip: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

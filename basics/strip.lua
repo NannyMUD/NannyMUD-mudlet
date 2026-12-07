@@ -109,6 +109,8 @@ function S.guild_progress()
   if name == "Strigoi" then
     local pts, nx, base = tonumber(g.points), tonumber(g.next), tonumber(g.base) or 0
     if pts and nx then return pts - base, pts + nx - base, "GP " .. commas(pts) .. " / " .. commas(pts + nx) end
+  elseif name == "Khorne" and N.kh_progress then
+    return N.kh_progress(g)
   elseif name == "Druid" and g.gexp ~= nil then
     local p = tonumber((tostring(g.gexp):gsub("%%$", "")))
     if p then return p, 100, "gexp " .. p .. "%" end
@@ -173,13 +175,21 @@ end
 S.HARV_W = 70
 S.BODY_SHORT = { weight = "Wt" }   -- the strip's gauges are narrow; the whole word is on hover
 
+-- the middle column shows for a guild with a pane, or for the superguild alone
+function S.has_mid()
+  return N.guildName ~= nil or (N.stripG ~= nil and N.stripG.Ones ~= nil)
+end
+
 -- the middle column: a few lines of what the guild is doing now
 function S.guild_html()
   local g, name = N.gd or {}, N.guildName
-  if not name then return "" end
+  local ones = N.stripG and N.stripG.Ones
+  if not name and not ones then return "" end
   local grey = "<span style='color:#9a93b0;'>"
   local lines = {}
-  if name == "Strigoi" then
+  if not name then
+    -- only the superguild known
+  elseif name == "Strigoi" then
     lines[1] = string.format("<b>Strigoi</b> %s&#183; L%s &#183; %s</span>", grey, esc(g.level or "?"), esc(g.form or "?"))
     local bits = { penalty_html(tonumber(g.penalty) or 0) }
     local w = type(g.wasp) == "table" and g.wasp
@@ -197,11 +207,32 @@ function S.guild_html()
       if type(p) == "table" then pets[#pets + 1] = esc(p.name or "?") .. " " .. esc(p.hp or "?") .. "%" end
     end
     lines[2] = #pets > 0 and table.concat(pets, " &#183; ") or (grey .. "no pets out</span>")
+  elseif name == "Vikings" and N.vik_strip_lines then
+    lines = N.vik_strip_lines(g)
+  elseif name == "Khorne" and N.kh_strip_lines then
+    lines = N.kh_strip_lines(g)
   elseif name == "Alchemy" then
     lines[1] = "<b>Alchemy</b>"
     lines[2] = string.format("minions out %d &#183; packed %d", count_minions("out"), count_minions("packed"))
+    -- the concoctions held, by name and count
+    local pots = {}
+    for nm, n in pairs(type(g.concoctions) == "table" and g.concoctions or {}) do
+      if (tonumber(n) or 0) > 0 then pots[#pots + 1] = esc(nm) .. " &#215;" .. esc(n) end
+    end
+    table.sort(pots)
+    local cs = type(g.concoction_slots) == "table" and g.concoction_slots or {}
+    lines[3] = grey .. "concoctions " .. esc(cs.held or #pots) .. "/" .. esc(cs.max or "?") .. "</span>"
+      .. (#pots > 0 and (" " .. table.concat(pots, " &#183; ")) or "")
   else
     lines[1] = "<b>" .. esc(name) .. "</b>" .. (g.level and (" " .. grey .. "&#183; L" .. esc(g.level) .. "</span>") or "")
+  end
+  -- the superguild beside the guild: its own line under a short guild, else the end of the
+  -- first, so a line the guild adds later (the harvest) still fits
+  if ones and N.ones_line then
+    local l = N.ones_line(ones)
+    if #lines >= 3 then
+      lines[1] = lines[1] .. " " .. grey .. "&#183;</span> " .. (N.ones_short and N.ones_short(ones) or l)
+    else lines[#lines + 1] = l end
   end
   -- a block per line: a <br> after the cards' table would leave an empty line
   return "<div style='font-size:9pt;'><div>" .. table.concat(lines, "</div><div>") .. "</div></div>"
@@ -384,7 +415,7 @@ function S.fit(w, h)
   S.wh = { w, h }
   if not S.box or S.style ~= "strip" then return end
   local gap = S.GAP
-  local guild = N.guildName ~= nil
+  local guild = S.has_mid()
   local rosew = S.rose and S.rose_w() or 0
   local cols = w - rosew
   local lw = math.floor(cols * (guild and 0.37 or 0.5))
@@ -436,6 +467,7 @@ function S.fit(w, h)
   local combat = N.guildName == "Strigoi"
   S.combatShown = combat
   place(S.foe, x, y, cw, gh)
+  S.foeAt = { x, y, cw, gh }
   -- under it the Strigoi's combat row, or for every other guild the session so far
   local row = combat and S.combat_row() or S.session_row()
   place(row, x, y + gh + gap, cw, gh) ; row:show()
@@ -443,6 +475,31 @@ function S.fit(w, h)
   if combat then other = S.sess else other = S.rot end
   if other then vis(other, false) end
   if not combat then S.draw_session() end
+  -- the buffs and debuffs running, in the room left under that row
+  local cy = y + 2 * (gh + gap)
+  S.chipAt = { x, cy, cw, h - cy - 1 }
+  S.draw_chips()
+end
+
+-- the running timers' chips in their own row at the foot of the foe column; where that row has
+-- no room, at the right end of the foe gauge instead
+S.CHIP_MIN_H = 11
+function S.draw_chips()
+  local chips = N.timer_chips and N.timer_chips()
+  local at = S.chipAt
+  local roomy = at and at[4] >= S.CHIP_MIN_H
+  if roomy and S.box then
+    if not S.chipRow then
+      S.chipRow = Geyser.Label:new({ name = "NannyStripChips", x = 0, y = 0, width = 10, height = 10 }, S.box)
+      S.chipRow:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignLeft | AlignVCenter';")
+    end
+    place(S.chipRow, at[1], at[2], at[3], at[4])
+    S.chipRow:echo(chips and ("<span style='font-size:7pt;'>" .. chips .. "</span>") or "")
+    vis(S.chipRow, chips ~= nil)
+  elseif S.chipRow then
+    vis(S.chipRow, false)
+  end
+  return (not roomy) and chips and two_sided("", chips, 9) or ""
 end
 
 function S.session_row()
@@ -458,12 +515,29 @@ end
 function S.draw_session()
   if not S.sess or S.combatShown or not N.xp_session then return end
   local gained, secs, rate = N.xp_session()
-  if not gained then S.sess:echo("") return end
+  local right = S.guild_right()
+  if not gained then S.sess:echo(right and two_sided("", right, 9) or "") return end
   local m = math.floor(secs / 60)
   local t = m >= 60 and string.format("%dh %02dm", math.floor(m / 60), m % 60) or (m .. "m")
-  S.sess:echo(string.format("<span style='font-size:9pt;'><span style='color:#6a6478;'>this session</span>"
+  local left = string.format("<span style='font-weight:normal;'><span style='color:#6a6478;'>this session</span>"
     .. "&nbsp;&nbsp;<b style='color:#d8d0ea;'>%s%s</b> XP &#183; %s &#183; %s</span>",
-    gained >= 0 and "+" or "", commas(gained), rate or "...", t))
+    gained >= 0 and "+" or "", commas(gained), rate or "...", t)
+  S.sess:echo(right and two_sided(left, right, 9) or ("<span style='font-size:9pt;'>" .. left .. "</span>"))
+end
+
+-- a guild's one figure for the fight, at the right end of the session row
+function S.guild_right()
+  if N.guildName == "Khorne" and N.kh_bite_html then return N.kh_bite_html(N.gd or {}) end
+  local sg = N.stripG or {}
+  local function word(k, v) return "<span style='color:#6a6478; font-weight:normal;'>" .. k .. "</span> "
+    .. "<span style='color:#b8a6e6;'>" .. esc(v) .. "</span>" end
+  local s, c = sg.Simyarin or {}, sg.Cthulhu or {}
+  if s.confidence then return word("confidence", s.confidence) end
+  local bits = {}
+  if c.mythos_level then bits[#bits + 1] = word("mythos", c.mythos_level) end
+  if c.sanity then bits[#bits + 1] = "<span style='color:#b8a6e6;'>" .. esc(c.sanity) .. "</span>" end
+  if #bits > 0 then return table.concat(bits, " <span style='color:#6a6478;'>&#183;</span> ") end
+  return nil
 end
 
 -- ---- hits: a ghost of what was just lost, and the change as a number ----
@@ -608,13 +682,41 @@ function S.draw_foe()
     end
     S.foeName:echo(two_sided(esc(f.name) .. ((f.shape and f.shape ~= "") and (" <span style='color:#9a93b0; font-weight:normal;'>&#183; " .. esc(f.shape) .. "</span>") or ""), S.num_html("foe", "%+.1f%%") ..
       (exact and string.format("%.1f%%", hpct) or ""), 10))
-    S.foe:setValue(hpct, 100, "")
+    S.foe:setValue(hpct, 100, S.chips_text())
   else
     S.foeWho, S.fx.foe = nil, nil
     S.foeName:echo("<span style='color:#6a6478; font-size:10pt;'>no foe</span>")
-    S.foe:setValue(0, 100, "")
+    S.foe:setValue(0, 100, S.chips_text())
     S.draw_ghosts()
   end
+  S.draw_enrage()
+end
+
+-- the chips: drawn in their row, and what the foe gauge shows when that row has no room
+function S.chips_text() return S.draw_chips() end
+
+-- one thin bar at the foe gauge's foot, a segment per running timer in its colour, each as long
+-- as its seconds left; the one with the least left in front
+S.BAR_H = 4
+function S.draw_enrage()
+  if S.enrBar then vis(S.enrBar, false) end      -- the single bar of an older copy
+  S.tmBars = S.tmBars or {}
+  local live = {}
+  local bars = (N.timer_bars and S.foeAt and S.box) and N.timer_bars() or {}
+  local x, y, w, h = S.foeAt and S.foeAt[1], S.foeAt and S.foeAt[2], S.foeAt and S.foeAt[3], S.foeAt and S.foeAt[4]
+  for _, b in ipairs(bars) do
+    local l = S.tmBars[b.key]
+    if not l then
+      l = Geyser.Label:new({ name = "NannyStripTimer_" .. b.key, x = 0, y = 0, width = 10, height = S.BAR_H }, S.box)
+      l:setStyleSheet("background-color: " .. b.col .. "; border-radius: 1px;")
+      S.tmBars[b.key] = l
+    end
+    place(l, x, y + h - S.BAR_H, math.max(1, math.floor(w * b.frac)), S.BAR_H)
+    l:show()
+    pcall(function() l:raise() end)
+    live[b.key] = true
+  end
+  for k, l in pairs(S.tmBars) do if not live[k] then vis(l, false) end end
 end
 
 -- draw every part from the data the main file keeps
@@ -625,9 +727,10 @@ function S.draw()
   -- the body gauges take what the name leaves, so a name arriving lays the row out again
   if st.name ~= S.fitName and S.wh then S.fitName = st.name ; S.fit(S.wh[1], S.wh[2]) end
   if st.name then
+    local guild = N.guild_label and N.guild_label()
     S.name:echo(string.format("<b style='font-size:11pt;'>%s</b> <span style='color:#9a93b0; font-size:9pt;'>"
       .. "&#183; L%s%s</span>", esc(st.name), esc(st.level or "?"),
-      st.guild and (" &#183; " .. esc(st.guild)) or ""))
+      guild and (" &#183; " .. esc(guild)) or ""))
   else
     S.name:echo("")
   end
@@ -650,8 +753,8 @@ function S.draw()
   local gc, gm, gt = S.guild_progress()
   if (gc ~= nil) ~= (S.hasG or false) and S.wh then S.fit(S.wh[1], S.wh[2]) end
   if gc then S.gxp:setValue(math.max(gc, 0), math.max(gm, 1), "") ; tip(S.gxp, gt) end
-  if (N.guildName ~= nil) ~= (S.midShown or false) and S.wh then
-    S.midShown = N.guildName ~= nil
+  if S.has_mid() ~= (S.midShown or false) and S.wh then
+    S.midShown = S.has_mid()
     S.fit(S.wh[1], S.wh[2])
   end
   S.mid:echo(S.guild_html())
@@ -751,7 +854,7 @@ function S.apply()
   vis(N.sp, not strip and not N.bloodMode)
   vis(S.box, strip)
   if strip then
-    S.midShown = N.guildName ~= nil
+    S.midShown = S.has_mid()
     c.hint_h, c.fit = S.height(), S.fit
   else
     c.hint_h, c.fit = 2 * (N.BAR or 28), nil

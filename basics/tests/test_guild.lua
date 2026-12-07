@@ -302,7 +302,17 @@ check(rec.txt:find(">300/hr</td>", 1, true), "under a thousand: no k")
 N.stTitle, N.stXp, N.stTxt = recorder("stTitle"), recorder("stXp"), recorder("stTxt")
 N.status({ level = 19, exp = 16007908, baseexp = 431524, needexp = 5423616, name = "Testchar",
   guild = "Strigoi", race = "human", gold = 1, qp = 1 })
-check(rec.stTitle:find("Level 19 &#183; Paragon 20 &#183;", 1, true), "paragon 20 on the subtitle")
+check(rec.stTitle:find("Level 19 &#183; Paragon 20 &#183; Strigoi &#183; human", 1, true), "paragon 20 on the subtitle")
+local keepG, keepSG = N.guildName, N.stripG
+N.guildName, N.stripG = nil, { Cthulhu = {} }
+N.status({ level = 19, exp = 426113, name = "Testchar" })
+check(rec.stTitle:find(">Level 19 &#183; Paragon 20 &#183; Cthulhu</span>", 1, true), "no guild or race sent: the guild from its package, no ?")
+N.stripG = {}
+N.status({ level = 19, exp = 426113, name = "Testchar" })
+check(rec.stTitle:find(">Level 19 &#183; Paragon 20</span>", 1, true), "...nor from a package: left out")
+N.guildName, N.stripG = keepG, keepSG
+N.status({ level = 19, exp = 16007908, baseexp = 431524, needexp = 5423616, name = "Testchar",
+  guild = "Strigoi", race = "human", gold = 1, qp = 1 })
 -- to paragon 21: 21M spent and 1M left, so 22M over baseexp
 check(rec.stXp[1] == 16007908 - 431524 and rec.stXp[2] == 22000000
   and rec.stXp[3] == "Paragon  15,576,384 / 22,000,000", "paragon bar " .. tostring(rec.stXp[3]))
@@ -484,6 +494,99 @@ check(rec.head:find("age 1h 15m", 1, true), "age under a day: hours and minutes"
 gmcp.Char.Vitals = { hp = 50, maxhp = 100, sp = 20, maxsp = 40 }
 N.on_event(nil, "gmcp.Char.Vitals")
 check(N.bloodMode == false and rec.hp[3] == "HP 50/100" and rec.sp[3] == "SP 20/40", "Char.Vitals again: HP and SP back")
+
+-- the Vikings pane
+dofile(HERE .. "vikings.lua")
+gmcp.Guild.Vikings = { effects = {}, legend = 0, level = 15, max_level = 15, progress = "", rank = "Elder Viking",
+  respite = 0, skillpoints = 43, skills = { { god = "thor", level = 13, name = "berserk", ready = 0, skill = "perfect" } },
+  gods = { { demand = "an iron shortsword", favour = "holds you in the highest regard", god = "thor" },
+           { demand = "a boot", favour = "holds you in some regard", god = "baldur" } } }
+N.on_event(nil, "gmcp.Guild.Vikings")
+check(N.guildName == "Vikings" and MudletBorders.slots["nanny:guild"].title == "Vikings", "pane retitled Vikings")
+check(rec.head == "<b>Elder Viking</b> &#183; L15 &#183; 43 skill points", "vikings header " .. tostring(rec.head))
+check(rec.txt:find(">Thor&nbsp;</td><td><span style='color:#e0b64a;'>highest regard</span>", 1, true), "Thor's favour, highest in gold")
+check(rec.txt:find("some regard</span> <span style='color:#9a93b0;'>&#183; wants</span> a boot", 1, true), "...Baldur wants a boot")
+check(not rec.txt:find("berserk", 1, true), "...no skills")
+gmcp.Char.Vitals = { hp = 50, maxhp = 100, sp = 20, maxsp = 40, tox = 0 }
+N.on_event(nil, "gmcp.Char.Vitals")
+check(rec.txt:find("color:#d04040; font-weight:bold;'>Tox 0% sober", 1, true), "Tox 0: sober, in red")
+gmcp.Char.Vitals = { tox = 35 }
+N.on_event(nil, "gmcp.Char.Vitals")
+check(rec.txt:find("color:#6fbf4f; font-weight:bold;'>Tox 35%", 1, true), "Tox redrawn when it changes")
+N.vik_points("876", "3rd")
+check(rec.txt:find("876 viking points, 3rd on the toplist", 1, true), "viking points from score")
+check(not rec.txt:find("respite", 1, true), "respite off: not shown")
+gmcp.Guild.Vikings = { respite = 1 }
+N.on_event(nil, "gmcp.Guild.Vikings")
+check(rec.txt:find(">respite granted</span>", 1, true), "respite granted: shown")
+local lines = N.vik_strip_lines(N.gd)
+check(#lines == 3 and lines[1]:find("L15 &#183; Elder Viking", 1, true) and lines[2]:find("width='35%'", 1, true)
+  and lines[2]:find("Tox 35%", 1, true), "strip: rank, then Tox as a gauge")
+check(lines[3] == "<span style='color:#e0b64a;'>Thor</span> &#183; Baldur <span style='color:#9a93b0;'>some regard</span>"
+  .. " &#183; <span style='color:#70c070;'>respite granted</span>", "...gods in one line, words only below the highest: " .. lines[3])
+dofile(HERE .. "chatcmds.lua")
+check(N.listed_cmd("vikings") == "V", "the Vikings line talks with V")
+
+-- the Khorne pane
+os.remove("./nanny_khorne_ranks.txt")
+dofile(HERE .. "khorne.lua")
+N.gGp = recorder("gp")
+gmcp.Guild.Khorne = { armour = 18, bite = 3, bite_ready = 1, boots = 3, daemon_name = "Zzq'ar", fear = 1,
+  gloves = 3, hellblade = 0, helmet = 3, next = 400, points = 1000, rank = 25, ratio = "Pleased",
+  sacrifices = 3369, session = 0, skin = 3 }
+N.on_event(nil, "gmcp.Guild.Khorne")
+check(N.guildName == "Khorne" and MudletBorders.slots["nanny:guild"].title == "Khorne", "pane retitled Khorne")
+check(rec.head == "<b>Rank 25</b> &#183; <span style='color:#e05a4a; font-weight:bold;'>Pleased</span>", "khorne header " .. tostring(rec.head))
+check(rec.gp[1] == 1000 and rec.gp[2] == 1400 and rec.gp[3]:find("400 to rank 26", 1, true), "GXP gauge, base unknown: from 0")
+check(rec.txt:find("3,369 <span style='color:#9a93b0;'>&#183; +0 this session", 1, true), "sacrifices, none this session yet")
+check(rec.txt:find("bite ready", 1, true) and rec.txt:find("<b>18</b>", 1, true), "bite and armour")
+check(rec.txt:find("color:#555555;'>hellblade</span> &#183; <span style='color:#70c070; font-weight:bold;'>fear", 1, true), "hellblade dim, fear lit")
+gmcp.Guild.Khorne = { rank = 26, points = 1500, next = 600, sacrifices = 3371, bite_ready = 0 }
+N.on_event(nil, "gmcp.Guild.Khorne")
+check(rec.gp[1] == 100 and rec.gp[2] == 700, "a rank up: the gauge fills within the new rank: " .. tostring(rec.gp[1]) .. "/" .. tostring(rec.gp[2]))
+check(rec.txt:find("+2 this session", 1, true), "two sacrifices this session")
+check(N.kh_bite_html(N.gd):find("bite not ready", 1, true), "bite not ready")
+local kl = N.kh_strip_lines(N.gd)
+check(kl[1]:find("rank 26", 1, true) and kl[1]:find("Pleased", 1, true) and kl[2]:find("<b>+2</b>", 1, true), "strip: rank, ratio, sacrifices")
+N.khEnds = nil
+check(N.kh_progress(N.gd) == 100, "rank ends kept in the profile")
+os.remove("./nanny_khorne_ranks.txt")
+
+-- the Dark pane
+dofile(HERE .. "dark.lua")
+gmcp.Guild.Dark = { level = 200, points = 4025012, powers = { "appraise", "bladeweave" },
+  progress = "Your chant surpasses that of the novices.",
+  skills = { balance = 100, devotion = 90, insight = 100, patience = 100, prowess = 100 } }
+N.on_event(nil, "gmcp.Guild.Dark")
+check(N.guildName == "Dark" and MudletBorders.slots["nanny:guild"].title == "Dark", "pane retitled Dark")
+check(rec.head == "<b>Level 200</b> &#183; 4,025,012 guild points", "dark header " .. tostring(rec.head))
+check(rec.txt:find("Balance <span style='color:#d0d0d0;'>100</span> &#183; Devotion <span style='color:#e0a030;'>90</span>", 1, true),
+  "skills in order, one below 100 in amber")
+check(rec.txt:find(">Chant&nbsp;</td><td>Your chant surpasses that of the novices.</td>", 1, true), "the chant")
+check(not rec.txt:find("bladeweave", 1, true), "...no powers")
+
+-- The Ones
+dofile(HERE .. "ones.lua")
+N.st.name = "Hero"
+gmcp.Guild.Ones = { link = { members = { "Bob", "Hero" } }, main = "tengu", name = "Tengu", powers = {
+  { faction = "tengu", key = "weapon_spec", level = 4, status = "Active: other", title = "Iron Discipline" },
+  { faction = "timelord", key = "time_walk", level = 4, status = "Ready", title = "Time Walk" },
+  { faction = "painpriest", key = "enrage", level = 4, title = "Enrage" } } }
+N.on_event(nil, "gmcp.Guild.Ones")
+check(N.guildName == "Dark" and MudletBorders.slots["nanny:guild"].title == "Dark", "the superguild leaves the guild and its pane as they are")
+local ol = N.ones_line(N.stripG.Ones)
+check(ol:find("The Ones", 1, true) and ol:find("Tengu", 1, true) and ol:find("linked with</span> Bob", 1, true)
+  and not ol:find("Hero", 1, true) and not ol:find("Time Walk", 1, true), "its line: faction, the link without yourself, no powers")
+gmcp.Guild.Ones = { link = { members = { "Hero" } }, name = "Tengu" }
+N.on_event(nil, "gmcp.Guild.Ones")
+check(N.ones_line(N.stripG.Ones):find(">not linked</span>", 1, true), "only yourself in the link: not linked")
+gmcp.Guild.Ones = { link = { members = { "Bob", "Hero", "Cara", "Dana" } }, name = "Tengu" }
+N.on_event(nil, "gmcp.Guild.Ones")
+check(N.ones_line(N.stripG.Ones):find("linked with</span> Bob, Cara, Dana", 1, true), "a link of several: all of them, but you")
+local keepSt = N.st
+N.st, N.guildName = {}, nil
+check(N.guild_label() == nil, "the superguild is never taken for the guild")
+N.st = keepSt
 
 -- a reload over need fields an older copy left in gmcp drops them, as a restart would
 gmcp.Char.Status = { level = 19, exp = 21781524, baseexp = 431524, needexp = 1431524, name = "Testchar" }

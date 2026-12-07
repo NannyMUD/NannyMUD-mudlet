@@ -45,15 +45,29 @@ if N.SRC and N.SRC ~= "" then
   if dir then pcall(dofile, dir .. "/border.lua") end
 end
 
-N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Guild 1", "TheOnes 1" }
+N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Guild 1" }
 -- Room.Info is the mapper's, listed so the log shows it. Char.Status rides the "Char"
 -- subscription; Group.Info and the guild packages need their own top-level lines above. Every
 -- guild package is logged; only those in N.GUILD_PANES get the guild pane, which is built for them.
 N.EVENTS = { "Char.Vitals", "Char.Foe", "Comm.Channel.Text",
              "External.Discord.Info", "External.Discord.Status", "Room.Info",
              "Char.Status", "Group.Info", "Guild.Strigoi", "Guild.Alchemy", "Guild.Druid",
-             "Guild.Vampire", "Guild.Druid.Owl", "TheOnes" }
-N.GUILD_PANES = { Strigoi = true, Druid = true, Alchemy = true, Vampire = true }
+             "Guild.Vampire", "Guild.Druid.Owl", "Guild.Simyarin", "Guild.Cthulhu", "Guild.Vikings", "Guild.Khorne", "Guild.Dark", "Guild.Ones" }
+-- guilds shown on the vitals strip only, with no pane: the last message of each
+N.STRIP_GUILDS = { Simyarin = true, Cthulhu = true, Ones = true }
+-- a superguild, held beside a guild: never taken for the guild itself
+N.SUPERGUILDS = { Ones = true }
+-- the character's guild as the game names it, else from its own package
+function N.guild_label()
+  if N.st and N.st.guild then return tostring(N.st.guild) end
+  if N.guildName then return N.guildName end
+  for k in pairs(N.stripG or {}) do if not N.SUPERGUILDS[k] then return k end end
+  return nil
+end
+N.stripG = N.stripG or {}
+N.GUILD_PANES = { Strigoi = true, Druid = true, Alchemy = true, Vampire = true, Vikings = true, Khorne = true, Dark = true }
+-- a header, the guild points gauge and so many lines of text
+N.GP_GUILDS = { Khorne = 6 }
 N.seen = N.seen or {}
 
 local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
@@ -348,6 +362,7 @@ function N.foe_show(v)
   if not N.foe then return end
   local name, shape = type(v) == "table" and v.name, type(v) == "table" and v.shape
   N.foeV = (name and name ~= "") and v or nil
+  if N.timer_foe then N.timer_foe(N.foeV and N.foeV.name) end
   if not N.foeV then N.foe:setValue(0, 100, "no foe") ; restyle() ; return end
   local h, exact = N.foe_health(v)
   N.foe:setValue(h, 100, tostring(name) .. ": " .. tostring(shape or "?") ..
@@ -1372,7 +1387,9 @@ end
 -- Tox, Full and Soak are percentages; Weight is carried against maxweight.
 function N.body_show(v)
   if type(v) ~= "table" then return end
+  local tox = N.vt.tox
   for k, val in pairs(v) do N.vt[k] = val end
+  if N.vt.tox ~= tox and N.guildName == "Vikings" and N.gTxt and N.render_vikings then pcall(N.render_vikings, N.gd) end
   if not body_row() then return end
   for i, b in ipairs(N.BODY) do
     local cur = tonumber(N.vt[b[1]])
@@ -1515,10 +1532,15 @@ function N.status(v)
   local over = need and cur >= need
   N.xpProg = need and { cur = cur, need = need, unit = unit, shown = shown, over = over } or nil
   if N.stTitle then
+    -- what the game leaves out is left out; the guild may come from its own package instead
+    local sub = { "Level " .. g("level") .. (para and (" &#183; Paragon " .. para) or "") }
+    local guild = N.guild_label()
+    if guild then sub[#sub + 1] = tostring(guild) end
+    if s.race then sub[#sub + 1] = tostring(s.race) end
     N.stTitle:echo(string.format(
       "<center><b style='font-size:13pt;'>%s</b></center>" ..
-      "<center><span style='color:#9a93b0; font-size:9pt;'>Level %s%s &#183; %s &#183; %s</span></center>",
-      g("name"), g("level"), para and (" &#183; Paragon " .. para) or "", g("guild"), g("race")))
+      "<center><span style='color:#9a93b0; font-size:9pt;'>%s</span></center>",
+      g("name"), table.concat(sub, " &#183; ")))
   end
   if N.stXp then
     xp_back(over and true or false)
@@ -1640,8 +1662,8 @@ local function packed_count() return minions_in("packed") end
 -- Druid and Alchemy draw one gauge per pet or minion out: a Druid's room is kept for as many
 -- pets as allowed; an Alchemist's follows the minions out, since one called out leaves Packed.
 local BAR_GUILDS = { Druid = true, Alchemy = true }
--- a header and text only: a vampire's blood is in the vitals bar
-local TEXT_GUILDS = { Vampire = true }
+-- a header and text only, with room for so many lines: a vampire's blood is in the vitals bar
+local TEXT_GUILDS = { Vampire = 4, Vikings = 6, Dark = 4 }
 local function bars_max()
   local n = N.guildName == "Alchemy" and minions_in("out") or (N.gd or {}).pets_max
   return math.max(1, tonumber(n) or 1)
@@ -1649,7 +1671,10 @@ end
 local function guild_card_h()
   local row, txt = guild_dims()
   if TEXT_GUILDS[N.guildName] then
-    return row + math.floor(N.lh() * 1.35) * 4 + 8   -- powers, toggles, and room for more
+    return row + math.floor(N.lh() * 1.35) * TEXT_GUILDS[N.guildName] + 8
+  end
+  if N.GP_GUILDS[N.guildName] then
+    return row * 2 + math.floor(N.lh() * 1.35) * N.GP_GUILDS[N.guildName] + 8
   end
   if BAR_GUILDS[N.guildName] then
     -- Alchemy: materials 3, concoctions 1, packed minions two to a line, and a spare
@@ -2631,6 +2656,11 @@ local function fit_guild(w, h)
       for _, gg in ipairs(list) do all[#all + 1] = gg end
     end
     for _, gg in pairs(all) do pcall(function() gg:hide() end) end
+  elseif N.GP_GUILDS[N.guildName] then
+    rows[#rows + 1] = { N.gGp, row - 2, row }
+    local all = { N.gBark, N.gPen, N.gWasp, rot_row() }
+    for _, gg in ipairs(N.gPetRows) do all[#all + 1] = gg end
+    for _, gg in pairs(all) do pcall(function() gg:hide() end) end
   elseif BAR_GUILDS[N.guildName] then
     for _, gg in ipairs(strigoi) do pcall(function() gg:hide() end) end
     for i, r in ipairs(N.gPetRows) do
@@ -2703,6 +2733,9 @@ function N.guild(name, v)
   restyle()
   if not N.gTxt then return end
   if N.guildName == "Vampire" then return N.render_vampire(g) end
+  if N.guildName == "Vikings" and N.render_vikings then return N.render_vikings(g) end
+  if N.guildName == "Khorne" and N.render_khorne then return N.render_khorne(g) end
+  if N.guildName == "Dark" and N.render_dark then return N.render_dark(g) end
   if N.guildName == "Druid" then return N.render_druid(g) end
   if N.guildName == "Alchemy" then return N.render_alchemy(g) end
   local dmg = type(g.damage) == "table" and table.concat(g.damage, " / ") or tostring(g.damage or "")
@@ -3370,6 +3403,8 @@ function N.on_event(_, ev)
   elseif name == "Char.Status" then N.status(v) ; N.status_consume(v)
   elseif name == "Group.Info" then N.party(v)
   elseif name == "Guild.Druid.Owl" then N.owl(v)
+  elseif N.STRIP_GUILDS[name:match("^Guild%.(.+)$") or ""] then
+    N.stripG[name:match("^Guild%.(.+)$")] = type(v) == "table" and v or nil ; restyle()
   elseif N.GUILD_PANES[name:match("^Guild%.(.+)$") or ""] then
     N.guild(name, v)
     if name == "Guild.Strigoi" and type(v) == "table" then N.rot_guild(v) end
@@ -3690,6 +3725,8 @@ HELP.sections = {
     { "nanny show <pane>", "bring a closed pane back",
       "Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar." },
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
+    { "nanny gmcp", "turn on everything the game can send",
+      "Reads the game's 'toggle' list and turns on each GMCP package that is off: gmcp itself, vitals, foe, status, group, room, channels, and the gmcp of any guild or club listed there (prophets). Discord's two are left as they are. A guild whose toggle the list does not show is tried as 'toggle <guild> gmcp', but only while no guild package has come yet, since a toggle that is already on would turn off." },
     { "nanny profile [on|off]", "where the time goes while you walk",
       "'on' starts timing what NannyBasics does: the banner, the strip, the Tab words, the chat, the xml mode and the layout of the panes. Walk or speedwalk, then bare 'nanny profile' lists each with its calls, total, average and longest time in milliseconds, the most costly first; a row includes what it calls. 'off' stops. With the mapper, its phases of each move are listed too, as map.*, map.total being a move's whole." },
     { "nanny chat", "how the chat pane works",
@@ -3929,6 +3966,8 @@ function N.cmd(arg)
     N.help(rest)
   elseif verb == "profile" and N.prof_cmd then
     N.prof_cmd(rest, say)
+  elseif verb == "gmcp" and N.gmcp_cmd then
+    N.gmcp_cmd(rest, say)
   elseif verb == "chat" then
     local how, word = rest:match("^(%a+)%s+(.+)$")
     local name
@@ -4127,6 +4166,9 @@ N.party(at("Group.Info"))
 for k, v in pairs(type(at("Guild")) == "table" and at("Guild") or {}) do
   if N.GUILD_PANES[k] then N.guild("Guild." .. k, v) end
 end
+for k in pairs(N.STRIP_GUILDS) do
+  if type(at("Guild." .. k)) == "table" then N.stripG[k] = at("Guild." .. k) ; restyle() end
+end
 -- re-render the card every 20s so XP/hr stays live (and decays) between Char.Status messages
 if N.rateTimer then killTimer(N.rateTimer) ; N.rateTimer = nil end
 N.rateTimer = tempTimer(20, function() if next(N.st) then N.status(N.st) end end, true)
@@ -4186,7 +4228,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

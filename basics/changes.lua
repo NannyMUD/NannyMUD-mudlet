@@ -4,6 +4,18 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "Haste shows as a blue chip counting down while it lasts, in a row of such chips at the foot of the vitals strip's foe column, from 'moving faster' to 'slowing down'; the first one teaches its length. The Strigoi's wither and blood bane show there too, gone with the foe. Along the foot of the foe gauge one thin bar holds them all, the enrage's too, each in its colour and as long as its seconds left, the one ending soonest in front.", "nanny help vitals" },
+    { "The Ones: a line in the vitals strip's middle column, under your guild's, with your faction and whether you are in a link, and with whom. While an enrage you jeered lasts, a red chip under the foe counts it down and a red bar drains along the foot of the foe gauge; the first one teaches its length.", nil },
+    { "'nanny gmcp' turns on every GMCP package the game offers you, in one go: it reads 'toggle' and sends a toggle for each one that is off, Discord's left as they are.", "nanny help gmcp" },
+    { "Dark: a guild pane with your level and guild points, the five skills (one below 100 in amber) and how far your chant has come.", nil },
+    { "In a room whose exits the game sends as a bare list, the banner, the rose and Tab show the real exits; before, they showed numbers (1, 2, 3) in their place.", "nanny help banner" },
+    { "The score card and the strip leave out what the game does not send for a character (guild, race) instead of showing '?', and take the guild from the guild's own package when they can.", "nanny help vitals" },
+    { "Alchemy: the vitals strip lists the concoctions you hold, by name and count, with how many of your slots they fill.", "nanny help vitals" },
+    { "Simyarin: your confidence shows at the right end of the vitals strip's session row, under the foe; for Cthulhu your mythos level and sanity.", "nanny help vitals" },
+    { "Vikings: a guild pane with your rank, skill points, each god's favour and the sacrifice it wants, Tox, respite while granted, and your viking points from 'score'; on the vitals strip your Tox as a gauge, red when sober, and your gods, gold while they hold you in the highest regard. The Vikings line talks with V.", "nanny help vitals" },
+    { "Khorne: a guild pane with your rank and ratio, guild experience on a gauge, sacrifices in all and this session, bite, armour, hellblade and fear, and your daemon's name; on the vitals strip rank, ratio and sacrifices this session, the thin guild bar, and whether your bite is ready under the foe. The gauge fills within your rank once the client has seen the rank below end.", "nanny help vitals" },
+  } },
   { version = "0.11.3", date = "2026-12-07", items = {
     { "The banner's pictures for the kind of place are gone, and 'nanny banner images', 'seen', 'wrong' and 'pictures' with them: the banner keeps its colour for the kind of place. The package is far smaller for it.", "nanny help banner" },
   } },

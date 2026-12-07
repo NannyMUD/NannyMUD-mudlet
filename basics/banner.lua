@@ -332,7 +332,16 @@ local function sorted_exits(ex, here)
   local out = {}
   local known = type(elro) == "table" and type(roomExists) == "function"
   local home = known and here and area_of(here)
-  for dir, id in pairs(type(ex) == "table" and ex or {}) do
+  -- exits come as { dir = room } or, in some rooms, as a bare list of directions: the room
+  -- then comes from the map if it knows the way
+  local pairs_of = {}
+  local mapEx = known and here and type(getRoomExits) == "function" and roomExists(here) and getRoomExits(here) or {}
+  for k, v in pairs(type(ex) == "table" and ex or {}) do
+    -- with no mapper any exit counts as known, as one with a room number does
+    if type(k) == "number" then pairs_of[tostring(v)] = not known and 1 or type(mapEx) == "table" and mapEx[tostring(v)] or 0
+    else pairs_of[k] = v end
+  end
+  for dir, id in pairs(pairs_of) do
     id = tonumber(id) or 0
     local mapped = id > 0 and (not known or roomExists(id))
     local tip, label = dir, B.SHORT[dir] or dir

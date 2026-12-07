@@ -31,5 +31,6 @@ NannyBasics.LINE_CMDS = {
   monks        = "M",
   simyarin     = "S",
   strigoi      = "ST",
+  vikings      = "V",
 }
 return NannyBasics.LINE_CMDS
