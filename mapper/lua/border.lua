@@ -21,7 +21,7 @@
 -- A slot's spec may also carry menu (extra right-click items) and on_drop. Raise REV with every
 -- change; a break needs a new global name.
 
-local REV = 6
+local REV = 7
 MudletBorders = MudletBorders or {}
 local B = MudletBorders
 if (B.REV or 0) > REV then return B end
@@ -785,24 +785,40 @@ local MENU_CSS = "QLabel{ background-color: #1c1a26; color: #d8d0ea; font-size: 
 local function menu_hide()
   if B._menuT then pcall(killTimer, B._menuT) ; B._menuT = nil end
   for _, l in ipairs(B.menuL) do pcall(function() l:hide() end) end
+  if B.menuBack then pcall(function() B.menuBack:hide() end) end
 end
--- the menu closes once the pointer has been off it for a moment
-local function menu_linger(t)
+-- an older REV's timers that closed the menu once the pointer left it: now only stopped
+local function menu_linger()
   if B._menuT then pcall(killTimer, B._menuT) ; B._menuT = nil end
-  if t and type(tempTimer) == "function" then
-    B._menuT = tempTimer(t, function() B._menuT = nil ; menu_hide() end)
+end
+-- a clear layer over the window under the menu: a click anywhere else lands on it and closes the menu
+local function menu_back()
+  if type(Geyser) ~= "table" or not Geyser.Label then return nil end
+  if not B.menuBack then
+    local ok, l = pcall(function() return Geyser.Label:new({ name = "MB_menu_back", x = 0, y = 0, width = 1, height = 1 }) end)
+    if not ok or not l then return nil end
+    pcall(function() l:setStyleSheet("background-color: rgba(0,0,0,0);") end)
+    B.menuBack = l
   end
+  pcall(function() B.menuBack:setClickCallback(function() menu_hide() end) end)
+  return B.menuBack
 end
 local function menu_item(i)
-  if B.menuL[i] then return B.menuL[i] end
+  local had = B.menuL[i]
+  if had then
+    -- an older REV's item still closes the menu when the pointer leaves it
+    if had._rev ~= REV then
+      had._rev = REV
+      pcall(function() had:setOnEnter(function() end) ; had:setOnLeave(function() end) end)
+    end
+    return had
+  end
   if type(Geyser) ~= "table" or not Geyser.Label then return nil end
   local ok, l = pcall(function()
     return Geyser.Label:new({ name = "MB_menu_" .. i, x = 0, y = 0, width = 1, height = 1 })
   end)
   if not ok or not l then return nil end
   pcall(function() l:setStyleSheet(MENU_CSS) end)
-  pcall(function() l:setOnEnter(function() menu_linger(nil) end) end)
-  pcall(function() l:setOnLeave(function() menu_linger(0.4) end) end)
   B.menuL[i] = l
   return l
 end
@@ -823,12 +839,18 @@ function B.menu(id)
   items[#items + 1] = { "Reset layout", function() B.reset() end }
   B.popup(items)
 end
--- a menu of { label, action } at the pointer, in the same look; it closes on a pick or a moment
--- after the pointer leaves
+-- a menu of { label, action } at the pointer, in the same look; it stays until a pick or a
+-- click anywhere else
 function B.popup(items)
   local mx, my = mouse()
   if not mx then return end
   local W, H = win_size()
+  menu_linger()
+  local back = menu_back()
+  if back then
+    pcall(function() back:move(0, 0) ; back:resize(W, H) ; back:show() end)
+    if type(raiseWindow) == "function" then pcall(raiseWindow, "MB_menu_back") end
+  end
   local iw, ih = 180, strip_h() + 6
   local x, y = math.max(0, math.min(mx, W - iw)), math.max(0, math.min(my, H - ih * #items))
   for i, it in ipairs(items) do
@@ -844,7 +866,6 @@ function B.popup(items)
     end
   end
   for i = #items + 1, #B.menuL do pcall(function() B.menuL[i]:hide() end) end
-  menu_linger(3)                                   -- in case the pointer never enters it
 end
 -- every handle's click: a right-click opens the menu, the X closes its pane, the rest drag
 function B.click(hid, ev)

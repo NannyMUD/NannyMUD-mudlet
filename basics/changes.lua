@@ -4,6 +4,15 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "Strigoi: the count of vials of panaceum starts from none at each login instead of the last session's.", nil },
+    { "The chat can hide what you do not want: right-click a message to hide it and every one like it in All, in its own tab or both, or every notice on its channel ('Experience points divided.'); right-click a channel to leave it out of All. A click on a message copies it.", "nanny help chat filter" },
+    { "In the html view, press and drag to mark text down to a letter, and the release copies it; a click clears the mark.", "nanny help chat html" },
+    { "The right-click menus of the panes and the chat stay open until you pick something or click elsewhere; before, they closed as soon as the pointer slipped off them.", "nanny help mouse" },
+    { "A tell that comes while All is selected counts on its conversation's tab until you open it; a channel's messages under All are still in sight.", "nanny help chat" },
+    { "A chat tab in a pane of its own has the same message box under its messages as the chat pane.", "nanny help chat" },
+    { "An experiment: the chat's messages drawn as html, in the system's font with a little space between them; links in them open, and a right-click shows the console to select text in or copies the messages ('nanny chat html on').", "nanny help chat html" },
+  } },
   { version = "0.11.1", date = "2026-12-06", items = {
     { "After 'nanny update' from 0.10.0 the chat pane builds its channel list, headings and message box at once; before, they came only with a restart, and a tell found no row to show in.", "nanny help chat" },
   } },

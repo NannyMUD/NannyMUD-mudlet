@@ -116,7 +116,6 @@ has(S.mid.text, "wasp 90/120", "...the wasp")
 eq(S.mid.text:find("0/6", 1, true), nil, "...but not the stack")
 
 -- the vials of panaceum, counted
-os.remove(N.pana_file())
 N.panaN = false
 N.strip.draw()
 eq(S.mid.text:find("panaceum", 1, true), nil, "panaceum: nothing shown before anything is known")
@@ -141,9 +140,13 @@ has(S.mid.text, "<b>0</b> panaceum", "an inventory without vials: none")
 N.pana_head() ; N.pana_inv("A")
 later()
 has(S.mid.text, "<b>1</b> panaceum", "'A vial of panaceum': one")
-local fh = io.open(N.pana_file()) ; eq(fh and fh:read("*l"), "1", "...kept across restarts") ; if fh then fh:close() end
+N.pana_login()
+has(S.mid.text, "<b>0</b> panaceum", "a new login: none, whatever the last session had")
+N.panaN = false
+N.pana_login()
+eq(N.panaN, false, "...and a character never seen with any stays without the chip")
+N.pana_set(1)
 tempTimer = oldTimer
-os.remove(N.pana_file())
 eq(S.gxp.shown, true, "...and the guild bar")
 eq(S.gxp.v, 500, "...counting GP within the level")
 eq(S.gxp.m, 1000, "...against what the level takes")

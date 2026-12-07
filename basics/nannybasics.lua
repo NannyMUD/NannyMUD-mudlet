@@ -187,7 +187,7 @@ function N.relayout()
       cross = (edge == "left" or edge == "right") and N.SIDE_W or N.BAR * 2,
       cb = function(x, y, w, h)
         pcall(function() t.pane:show() ; t.pane:move(x, y) ; t.pane:resize(w, h) end)
-        pcall(function() t.con:move(0, 0) ; t.con:resize(w, h) end)
+        N.split_fit(t, w, h)
         N.chat_wrap()
       end,
       menu = { { "Back into Chat", function() N.chat_join(name) end } },
@@ -366,6 +366,7 @@ local function chan_colour(name)
   for i = 1, #name do h = (h * 31 + name:byte(i)) % 2147483647 end
   return N.PALETTE[h % #N.PALETTE + 1]
 end
+N.chan_colour = chan_colour
 
 local function safe(name) return (name:gsub("[^%w]", "_")) end
 
@@ -584,6 +585,7 @@ function N.chat_wrap()
     if N.chatReplayT then pcall(killTimer, N.chatReplayT) end
     N.chatReplayT = tempTimer(0.5, function() N.chatReplayT = nil ; replay() end)
   end
+  if N.web_refit then N.web_refit() end
 end
 
 -- each tab's console fills every pixel right of the channel list (see component() on
@@ -642,14 +644,46 @@ function N.input_build(box)
   -- the hint shows while the box is empty
   if N.inputHintT then pcall(killTimer, N.inputHintT) end
   N.inputHintT = tempTimer(0.25, function()
-    if not (N.inputShown and N.inputHint) then return end
-    local ok, s = pcall(getCmdLine, N.INPUT_NAME)
-    local empty = not ok or s == nil or s == ""
-    if empty ~= N.inputHintOn then
-      N.inputHintOn = empty
-      pcall(function() if empty then N.inputHint:show() else N.inputHint:hide() end end)
+    if N.inputShown and N.inputHint then
+      local ok, s = pcall(getCmdLine, N.INPUT_NAME)
+      local empty = not ok or s == nil or s == ""
+      if empty ~= N.inputHintOn then
+        N.inputHintOn = empty
+        pcall(function() if empty then N.inputHint:show() else N.inputHint:hide() end end)
+      end
+    end
+    -- the boxes of tabs in panes of their own
+    for name, t in pairs(N.tabs or {}) do
+      local b = t.inBox
+      if b and b.shown and N.split[name] then
+        local ok, s = pcall(getCmdLine, b.name)
+        local empty = not ok or s == nil or s == ""
+        if empty ~= b.hintOn then
+          b.hintOn = empty
+          pcall(function() if empty then b.hint:show() else b.hint:hide() end end)
+        end
+      end
     end
   end, true)
+end
+
+-- the floating box in its strip: from x0 to w across, its top at y0
+function N.box_draw(bgL, line, hint, x0, y0, w, text, hintOn)
+  local bx, by, bw, bh = x0 + 12, y0 + 6, math.max(40, w - x0 - 24), N.INPUT_H - 16
+  local bg, box, edge = "#121315", "#1d1e21", "#2a2c30"
+  pcall(function()
+    bgL:move(x0, y0) ; bgL:resize(w - x0, N.INPUT_H)
+    bgL:setStyleSheet("background-color: " .. bg .. ";")
+    bgL:show()
+    line:move(bx, by) ; line:resize(bw, bh)
+    line:setStyleSheet("QPlainTextEdit { background-color: " .. box .. "; color: #dbdee1; border: 1px solid " ..
+      edge .. "; border-radius: 8px; padding: 4px 10px; " .. N.ui_css() .. " }")
+    line:show()
+    hint:move(bx + 14, by + 1) ; hint:resize(math.max(20, bw - 28), bh - 2)
+    hint:setStyleSheet("background-color: transparent; color: #6d6f78; " .. N.ui_css())
+    hint:echo(text)
+    if hintOn ~= false then hint:show() end
+  end)
 end
 
 function N.input_place()
@@ -660,23 +694,7 @@ function N.input_place()
     pcall(function() N.inputBg:hide() ; N.inputLine:hide() ; N.inputHint:hide() end)
     return
   end
-  local x0 = N.SIDE_W
-  local y0 = h - N.INPUT_H
-  local bx, by, bw, bh = x0 + 12, y0 + 6, math.max(40, w - x0 - 24), N.INPUT_H - 16
-  local bg, box, edge = "#121315", "#1d1e21", "#2a2c30"
-  pcall(function()
-    N.inputBg:move(x0, y0) ; N.inputBg:resize(w - x0, N.INPUT_H)
-    N.inputBg:setStyleSheet("background-color: " .. bg .. ";")
-    N.inputBg:show()
-    N.inputLine:move(bx, by) ; N.inputLine:resize(bw, bh)
-    N.inputLine:setStyleSheet("QPlainTextEdit { background-color: " .. box .. "; color: #dbdee1; border: 1px solid " ..
-      edge .. "; border-radius: 8px; padding: 4px 10px; " .. N.ui_css() .. " }")
-    N.inputLine:show()
-    N.inputHint:move(bx + 14, by + 1) ; N.inputHint:resize(math.max(20, bw - 28), bh - 2)
-    N.inputHint:setStyleSheet("background-color: transparent; color: #6d6f78; " .. N.ui_css())
-    N.inputHint:echo(N.input_hint(t))
-    if N.inputHintOn ~= false then N.inputHint:show() end
-  end)
+  N.box_draw(N.inputBg, N.inputLine, N.inputHint, N.SIDE_W, h - N.INPUT_H, w, N.input_hint(t), N.inputHintOn)
 end
 
 -- a tab's own input line, under its messages: what you type there goes out with the tab's
@@ -695,26 +713,46 @@ if not N.chatCmd then
   end
 end
 
--- a tab in a pane of its own has the console's own input line instead of the box
-local function cmd_style(t)
-  if not t.inputOn then return end
-  local css = "QPlainTextEdit { background-color: #1d1e21; color: #dbdee1; border: 1px solid #2a2c30;" ..
-    " border-radius: 8px; padding-left: 8px; " .. N.ui_css() .. " }"
-  pcall(setCmdLineStyleSheet, t.con.name, css)
+-- a tab in a pane of its own has a box of its own under its messages
+function N.split_box(t)
+  if t.inBox then return t.inBox end
+  local s = t.name:gsub("[^%w]", "_")
+  local b = { name = "NannyChatInput_" .. s }
+  b.bg = Geyser.Label:new({ name = "NChatInBg_" .. s, x = 0, y = 0, width = 10, height = 10 }, t.pane)
+  b.line = Geyser.CommandLine:new({ name = b.name, x = 0, y = 0, width = 10, height = 10 }, t.pane)
+  b.hint = Geyser.Label:new({ name = "NChatInHint_" .. s, x = 0, y = 0, width = 10, height = 10 }, t.pane)
+  pcall(enableClickthrough, "NChatInHint_" .. s)
+  pcall(function() b.line:setAction(function(text) N.chat_send(t, text, b.name) end) end)
+  t.inBox = b
+  return b
+end
+
+-- a split tab's console and box in its pane, w by h (the last size given when nil)
+function N.split_fit(t, w, h)
+  if w then t.paneW, t.paneH = w, h end
+  local b = t.inBox
+  if not N.split[t.name] or not t.pane then
+    if b then b.shown = false ; pcall(function() b.bg:hide() ; b.line:hide() ; b.hint:hide() end) end
+    return
+  end
+  w, h = t.paneW, t.paneH
+  if not (w and h) then return end
+  local ih = t.cmd and N.INPUT_H or 0
+  pcall(function() t.con:move(0, 0) ; t.con:resize(w, math.max(1, h - ih)) end)
+  if t.cmd then
+    b = N.split_box(t)
+    b.shown = true
+    N.box_draw(b.bg, b.line, b.hint, 0, h - N.INPUT_H, w, N.input_hint(t), b.hintOn)
+  elseif b then
+    b.shown = false
+    pcall(function() b.bg:hide() ; b.line:hide() ; b.hint:hide() end)
+  end
 end
 
 function N.input_sync(t)
-  local want = t.cmd ~= nil and N.split[t.name] == true
-  if want and not t.inputOn then
-    t.inputOn = pcall(function()
-      t.con:enableCommandLine()
-      t.con:setCmdAction(function(text) N.chat_send(t, text) end)
-    end)
-    cmd_style(t)
-  elseif not want and t.inputOn then
-    pcall(function() t.con:disableCommandLine() end)
-    t.inputOn = false
-  end
+  -- an older version gave a split tab the console's own input line
+  if t.inputOn then pcall(function() t.con:disableCommandLine() end) ; t.inputOn = false end
+  N.split_fit(t)
 end
 
 function N.chat_send(t, text, line)
@@ -730,17 +768,20 @@ function N.chat_send(t, text, line)
   end
 end
 
+function N.intro_text(t)
+  if t.who then
+    return "Your conversation with " .. t.who .. ". What you type in the box below is told to " ..
+      t.who .. " and nobody else."
+  end
+  return "What you type in the box below goes out as '" .. t.cmd .. " <text>'."
+end
+
 local function input_intro(t)
   if not t.cmd then return end
   local w = t.con.name
   setBgColor(w, N.DISCORD_BG[1], N.DISCORD_BG[2], N.DISCORD_BG[3])
   setFgColor(w, 128, 132, 142)
-  if t.who then
-    echo(w, "Your conversation with " .. t.who .. ". What you type in the box below is told to " ..
-      t.who .. " and nobody else.\n")
-  else
-    echo(w, "What you type in the box below goes out as '" .. t.cmd .. " <text>'.\n")
-  end
+  echo(w, N.intro_text(t) .. "\n")
   resetFormat(w)
 end
 
@@ -804,6 +845,7 @@ function N.tab(name)
   if ok and type(bh) == "number" then fit_channels(nil, bh) end
   N.chat_wrap()
   if N.current and N.current ~= name then t.con:hide() end
+  if N.web_ensure then N.web_ensure(t) end
   N.tab_style(name)
   -- a channel given its own pane in an earlier session gets it back on its first message
   if N.split[name] then N.chat_split(name) end
@@ -845,6 +887,7 @@ function N.select(name)
       N.tab_style(n)
     end
   end
+  if N.web_select then N.web_select(name) end
   -- folded, the channel left goes back into the fold
   if N.chatFold then N.chat_relist() end
 end
@@ -926,7 +969,7 @@ function N.chat_redraw()
     if t then
       if not N.split[name] then label_in(name) end
       N.tab_style(name)
-      cmd_style(t)
+      N.split_fit(t)
     end
   end
   local ok, bh = pcall(function() return N.chatBox:get_height() end)
@@ -966,6 +1009,7 @@ function N.tab_press(name, ev)
     if type(MudletBorders) == "table" and MudletBorders.popup and name ~= "All" then
       local items = { { "Own pane", function() N.chat_split(name) end } }
       if dm_of(name) then items[#items + 1] = { "Close", function() N.dm_close(name) end } end
+      for _, it in ipairs(N.filter_tab_items and N.filter_tab_items(name) or {}) do items[#items + 1] = it end
       MudletBorders.popup(items)
     end
     return
@@ -1045,7 +1089,8 @@ function N.chat_parts(ch, talker, text)
   local my = N.st and N.st.name
   if not p.me and my and p.name:lower() == my:lower() then p.me = true end
   if p.me then p.name = my or "You" end
-  if p.name == "" then p.name = p.tag and p.tag:sub(2, -2) or ch end
+  -- nobody speaks: the game's own notice on the line ("Experience points divided.")
+  if p.name == "" then p.name, p.notice = p.tag and p.tag:sub(2, -2) or ch, true end
   return p
 end
 
@@ -1083,10 +1128,11 @@ local function put_discord(t, ch, talker, text, at, secs)
   else
     echo(w, "  ")
   end
+  local body = N.msg_echo and function() N.msg_echo(t, w, ch, talker, text, p.body) end or function() echo(w, p.body) end
   if p.emote then
-    setItalics(w, true) ; setFgColor(w, 181, 186, 193) ; echo(w, p.body) ; setItalics(w, false)
+    setItalics(w, true) ; setFgColor(w, 181, 186, 193) ; body() ; setItalics(w, false)
   else
-    setFgColor(w, 219, 222, 225) ; echo(w, p.body)
+    setFgColor(w, 219, 222, 225) ; body()
   end
   resetFormat(w)
   setBgColor(w, bg[1], bg[2], bg[3])
@@ -1107,6 +1153,7 @@ replay = function()
     end
   end
 end
+function N.chat_replay() replay() end
 
 -- a line's command learned from use: you sent "combat hi" and your "hi" came back on the line
 N.CHAT_LEARN_SECS = 5
@@ -1193,32 +1240,40 @@ function N.channel(v)
   -- what you said yourself is never news
   local mine = v.echo or N.chat_parts(ch, talker, text).me
   for _, name in ipairs({ "All", own }) do
-    local t = N.tab(name)
-    if t.closed then t.closed = nil ; label_in(name) end
-    -- a conversation answers the way the last tell came: through the line, or a plain tell
-    if name == own and t.who and not v.echo then t.via = via or nil end
-    N.chat_input(t, tag)
-    -- a tab made before a reload holds lines never kept: it is never cleared to print again
-    if t.hist then
-      t.hist[#t.hist + 1] = { ch, talker, text, at, secs }
-      if #t.hist > CHAT_KEEP then table.remove(t.hist, 1) end
-    end
-    put(t, ch, talker, text, at, secs)
-    -- under All every message is in sight already, and a tab in its own pane always is; so
-    -- is All's copy of a message in the tab you are reading
-    local seen = mine or name == N.current or N.current == "All" or N.split[name] or
-                 (name == "All" and (own == N.current or N.split[own]))
-    if not seen then
-      local was = t.unread
-      t.unread, t.unreadN = true, (t.unreadN or 0) + 1
-      N.tab_style(name)
-      -- a folded channel comes out of the fold with its first unseen message
-      if N.chatFold and not was then N.chat_relist() end
-    end
+    if not (N.chat_hidden and N.chat_hidden(name, ch, talker, text)) then N.chat_take(name, own, ch, talker, text, tag, via, v, at, secs, mine) end
   end
   -- a tell of your own brings its conversation to the front; one to you only opens it
   if own ~= ch and text:sub(1, 4) == "You " and N.current ~= own and not N.split[own] then
     N.select(own)
+  end
+end
+
+-- one tab takes a message: kept, printed, and counted unless it is in sight
+function N.chat_take(name, own, ch, talker, text, tag, via, v, at, secs, mine)
+  local t = N.tab(name)
+  if t.closed then t.closed = nil ; label_in(name) end
+  -- a conversation answers the way the last tell came: through the line, or a plain tell
+  if name == own and t.who and not v.echo then t.via = via or nil end
+  N.chat_input(t, tag)
+  -- a tab made before a reload holds lines never kept: it is never cleared to print again
+  if t.hist then
+    t.hist[#t.hist + 1] = { ch, talker, text, at, secs }
+    if #t.hist > CHAT_KEEP then table.remove(t.hist, 1) end
+  end
+  put(t, ch, talker, text, at, secs)
+  if N.web_put then N.web_put(t) end
+  -- under All a channel's message is in sight already, and a tab in its own pane always is;
+  -- so is All's copy of a message in the tab you are reading. A conversation stays unread
+  -- until you open it.
+  local seen = mine or name == N.current or N.split[name] or
+               (N.current == "All" and not dm_of(name)) or
+               (name == "All" and (own == N.current or N.split[own]))
+  if not seen then
+    local was = t.unread
+    t.unread, t.unreadN = true, (t.unreadN or 0) + 1
+    N.tab_style(name)
+    -- a folded channel comes out of the fold with its first unseen message
+    if N.chatFold and not was then N.chat_relist() end
   end
 end
 
@@ -2004,7 +2059,7 @@ end
 
 -- ================= panaceum =======================================================
 -- The Strigoi's vials of stolen life: one more when a blow makes one, one less when you quaff
--- one, and the true count again whenever your inventory is listed. Kept across restarts.
+-- one, and the true count again whenever your inventory is listed. None are left at a new login.
 N.PANA_MADE = "a sliver of stolen life"
 N.PANA_USED = "^(?:</?[a-z_]+>|> )*You quaff a glowing vial of essence"
 N.PANA_HEAD = "^(?:</?[a-z_]+>|> )*Inventory, excluding auto-loaders:"
@@ -2013,17 +2068,10 @@ N.NUMBERS = { a = 1, an = 1, one = 1, two = 2, three = 3, four = 4, five = 5, si
   eight = 8, nine = 9, ten = 10, eleven = 11, twelve = 12, thirteen = 13, fourteen = 14,
   fifteen = 15, sixteen = 16, seventeen = 17, eighteen = 18, nineteen = 19, twenty = 20 }
 
-function N.pana_file() return getMudletHomeDir() .. "/nanny_panaceum.txt" end
-if N.panaN == nil then
-  local fh = io.open(N.pana_file(), "r")
-  N.panaN = fh and tonumber(fh:read("*l")) or false
-  if fh then fh:close() end
-end
+if N.panaN == nil then N.panaN = false end
 
 function N.pana_set(n)
   N.panaN = math.max(0, n)
-  local fh = io.open(N.pana_file(), "w")
-  if fh then fh:write(tostring(N.panaN), "\n") ; fh:close() end
   if N.strip and N.strip.draw then pcall(N.strip.draw) end
   if N.guildName == "Strigoi" then pcall(N.guild, "Guild.Strigoi", {}) end
 end
@@ -2044,6 +2092,7 @@ function N.pana_redraw()
   if S and S.style == "strip" and S.mid and S.guild_html then pcall(function() S.mid:echo(S.guild_html()) end) end
   if N.guildName == "Strigoi" and N.gHead then pcall(N.guild, "Guild.Strigoi", {}) end
 end
+function N.pana_login() if N.panaN then N.pana_set(0) end end
 function N.pana_made() N.pana_flash("up") ; N.pana_set((N.panaN or 0) + 1) end
 function N.pana_used() N.pana_flash("down") ; N.pana_set((N.panaN or 1) - 1) end
 
@@ -3351,6 +3400,9 @@ function N.register()
   end)
   N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysProtocolEnabled",
     function(_, proto) if proto == "GMCP" then N.hello() end end)
+  -- a new login carries no vials of panaceum
+  N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysConnectionEvent",
+    function() N.pana_login() end)
   -- a pane dropped on another edge needs sizes suited to its new place
   N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("MudletBordersChanged",
     function() N.relayout() end)
@@ -3637,6 +3689,10 @@ HELP.sections = {
       "What you type in a chat tab's own input line goes out with the tab's command in front: 'say' in the say tab, 'shout' in the shout tab, for the clubs' lines their own commands ('Ex' for the explorers, 'TC' for treasure), and for a line it does not know the word in its tag, so the [AS] tab sends 'AS <text>'. It also learns from use: talk on a line once from the main input ('combat hi') and when your words come back on the line, that command is kept, also for answering tells that came through the line. Where it is still wrong, 'nanny chat cmd <tab> <command>' sets it; 'off' takes the line away. Bare 'nanny chat cmd <tab>' says what it sends now, and bare 'nanny chat cmd' lists every command learned or set, to pass on for the package's list. Remembered across restarts." },
     { "nanny chat font <name>|default", "the chat's font",
       "The chat sets its messages in a clean monospace font, the first you have of Cascadia Mono, JetBrains Mono and Consolas, and its channel list and box in the system's own (Segoe UI on Windows). 'nanny chat font <name>' picks another for the messages, any case, and names close ones when it finds none; 'default' goes back. Mudlet sets console text in cells of one width, so a font that is not monospace looks broken up there. Remembered across restarts." },
+    { "nanny chat html [on|off]", "the chat's messages drawn as html (experiment)",
+      "An experiment: the messages are drawn as html, in the system's font with a little space between messages. The mouse wheel steps back through older ones and forward again; there is no scrollbar. Press and drag to mark text, down to a letter; the release copies it, and across several messages each comes as a line with the time and who said it. A click clears the mark. A right-click copies what is shown or all the tab keeps, or shows the console, where Mudlet's own right-click menu copies what you select there, until a click on a tab. 'off' shows the console again, which kept every message meanwhile. Remembered across restarts." },
+    { "nanny chat filter [del <n>]", "what the chat hides",
+      "Right-click a message for a menu: copy it, or hide it and every one like it (the same words from the same speaker, any numbers in them) in All, in its own tab, or in both; a click on a message copies it. A notice, a line on a channel nobody says ('Experience points divided.'), also offers to hide every notice on that channel. Right-click a channel in the list to leave it out of All ('nanny chat all <channel> off|on' does the same) or hide its notices. Hidden messages leave the tabs at once and are not counted unread. Bare, 'nanny chat filter' lists what is hidden, numbered; 'del <n>' takes one away, and what comes after shows again. In the html view a right-click offers the newest messages shown to pick from. Remembered across restarts." },
     { "nanny chat split|join <tab>", "a chat tab in a pane of its own, or back",
       "'split' gives a chat tab a pane of its own, which you place like any other pane; 'join' puts it back among the tabs. The same by mouse: drag a tab out of the tab bar, or right-click it for 'Own pane'; drag the pane's strip onto the chat pane, or right-click the strip for 'Back into Chat'. Its messages still show under All. Remembered across restarts." },
     { "nanny reset", "every pane back to its default place and size",
@@ -3904,6 +3960,14 @@ function N.cmd(arg)
         N.chat_redraw()
         say("chat font: " .. tostring(N.chat_font() or "the game's") .. ".")
       end
+    elseif how == "html" and (word == "on" or word == "off") and N.web_set then
+      N.web_set(word == "on")
+      say(word == "on" and "the chat draws its messages as html: the wheel steps back through them. 'nanny chat html off' goes back."
+        or "the chat draws its messages in the console again.")
+    elseif (how == "all" or how == "filter" or rest == "filter") and N.chat_filter_cmd then
+      N.chat_filter_cmd(how or rest, word, say)
+    elseif rest == "html" then
+      say("chat html: " .. (N.webOn and "on" or "off") .. ". 'nanny chat html on|off' changes it.")
     elseif rest == "cmd" then
       local rows = {}
       for ch, c in pairs(N.chatCmd) do rows[#rows + 1] = "  " .. ch .. " = " .. c end
@@ -4109,7 +4173,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
