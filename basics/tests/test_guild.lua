@@ -644,6 +644,34 @@ check(rec.txt:find("14 to spend &#183; 900 to the next level", 1, true), "dark: 
 N.render_vikings({ rank = "Raider", gods = {}, skillpoints = 3, respite = 0, effects = {} })
 check(not rec.head:find("L?", 1, true), "vikings with no level: no 'L?'")
 
+-- cooldown bars without the game's 'active': a power sent, the SP drops, a bar for its learned length
+N.guildName, N.activeSent, N.cd.on = "Strigoi", false, {}
+local keepLearned = N.cd.learned
+N.cd.learned = { shift = { 76 }, shadow_curse = { 112 }, shadow_leeches = { 60 }, purge_of_flesh = { 322 } }
+check(N.cd_key("shift") == "shift", "cd key: the power's own name")
+check(N.cd_key("purge") == "purge_of_flesh", "cd key: the first word when only one fits")
+check(N.cd_key("shadow curse bob") == "shadow_curse", "cd key: the second word when two share the first")
+check(N.cd_key("shadow") == nil and N.cd_key("say hi") == nil, "cd key: none when it cannot tell")
+clock = 9000
+N.cd_vitals({ sp = 200 })
+N.cd_sent("shadow curse")
+N.cd_vitals({ sp = 205 })
+check(N.cd.on.shadow_curse == nil, "SP rising: not yet")
+N.cd_vitals({ sp = 170 })
+check(N.cd.on.shadow_curse and N.cd.on.shadow_curse.t == 9000, "SP dropping after the send: the bar starts")
+N.cd_sent("shift")
+clock = 9010
+N.cd_vitals({ sp = 150 })
+check(N.cd.on.shift == nil, "the drop came too late after the send: no bar")
+N.cd_expire(9000 + 111)
+check(N.cd.on.shadow_curse ~= nil, "still running before its length")
+N.cd_expire(9000 + 112)
+check(N.cd.on.shadow_curse == nil and #N.cd.learned.shadow_curse == 1, "ended at its length, nothing learned")
+N.activeSent = true
+N.cd_vitals({ sp = 200 }) ; N.cd_sent("shift") ; N.cd_vitals({ sp = 100 })
+check(N.cd.on.shift == nil, "while the game sends 'active', the sends start nothing")
+N.cd.learned, N.cd.on, N.activeSent = keepLearned, {}, nil
+
 -- forgetting a learned length
 N.sbuffs.learned.harvest = { 12, 15 }
 N.cd_cmd("forget harvest bonus")

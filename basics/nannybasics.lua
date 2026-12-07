@@ -2015,13 +2015,62 @@ function N.harvest_line(what, line)
 end
 
 function N.track_cooldowns(active)
-  if type(active) ~= "table" then return end
+  N.activeSent = type(active) == "table"
+  if not N.activeSent then return end
   local cur = {}
   for _, x in ipairs(active) do
     local k = tostring(x)
     if not cd_skip(k) then cur[k] = true end
   end
   N.cd.update(cur)
+end
+
+-- Without the game's list of what is active, a bar starts when a power is sent and the SP
+-- drops (it went off), and ends at the length learned while the list was still sent.
+-- The learned name a command stands for: its first word, and the second when two share it.
+function N.cd_key(cmd)
+  local w = {}
+  for x in tostring(cmd or ""):lower():gmatch("%S+") do w[#w + 1] = x end
+  if #w == 0 then return nil end
+  local found = {}
+  for k in pairs(N.cd.learned) do
+    if k == w[1] or k:sub(1, #w[1] + 1) == w[1] .. "_" then found[#found + 1] = k end
+  end
+  if #found == 1 then return found[1] end
+  for _, k in ipairs(found) do
+    if w[2] and k:match("^[^_]+_([^_]+)") == w[2] then return k end
+  end
+end
+
+N.CD_WAIT = 4                          -- seconds from the send for the SP to drop
+function N.cd_sent(cmd)
+  if N.guildName ~= "Strigoi" or N.activeSent then return end
+  local k = N.cd_key(cmd)
+  if k then N.cdPend = { k = k, t = getEpoch(), sp = N.cdSp } end
+end
+
+function N.cd_vitals(v)
+  local sp = type(v) == "table" and tonumber(v.sp)
+  if not sp then return end
+  local p, now = N.cdPend, getEpoch()
+  if p and now - p.t > N.CD_WAIT then N.cdPend, p = nil, nil end
+  if p and p.sp and sp < p.sp then
+    N.cd.on[p.k] = { t = p.t, clean = false, text = true }
+    N.cdPend = nil
+    N.draw_cooldowns()
+  end
+  N.cdSp = sp
+end
+
+-- a bar started from a send ends at its learned length
+function N.cd_expire(now)
+  now = now or getEpoch()
+  for k, on in pairs(N.cd.on) do
+    if on.text then
+      local len = N.cd.length(k)
+      if not len or now - on.t >= len then N.cd.on[k] = nil end
+    end
+  end
 end
 
 -- A bar that empties as a buff wears off: time left once its length is learned, counting up
@@ -3176,7 +3225,8 @@ local ROT_WAIT, ROT_SOON, ROT_PAUSE, ROT_BLOCK, ROT_STALE, ROT_ANSWER = 3, 3, 1,
 local ROT_REFUSED = "^(?:</?[a-z_]+>|> )*(The power cannot take hold again while"
   .. "|You call upon the shadows, but the curse"
   .. "|You are mentally weak to do that\\."
-  .. "|Something far powerful than you won't allow that so fast\\.)"
+  .. "|Something far powerful than you won't allow that so fast\\."
+  .. "|You are busy\\.)"
 
 N.rot = N.rot or {}
 local R = N.rot
@@ -3404,7 +3454,7 @@ function N.rot_vitals(v)
   rot_trace("SP " .. last .. " -> " .. sp .. ": " .. p.cmd .. " landed")
   rot_clear()
   rot_done()
-  rot_auto()
+  -- the next goes at the next beat: sent at once, the game is still busy with this one
   N.rot_draw()
 end
 
@@ -3418,6 +3468,11 @@ local function hide_tail(done, n)
       hide_tail(n >= 2 or line:match("%.%s*$") ~= nil, n + 1)
     end
   end)
+end
+
+-- too soon, or still busy with the last: the same command again at the next beat
+function N.rot_soon(text)
+  return text:find("^Something") or text:find("^You are busy")
 end
 
 -- "Too soon" also means a room without magic: a few tries on one power, then the rest get one
@@ -3438,7 +3493,7 @@ function N.rot_refusal(text)
   R.pending = nil
   -- an opener is extra: too soon gets the usual retries, anything else drops it for the next
   if opener then
-    if text:find("^Something") and R.soon + 1 < ROT_SOON then
+    if N.rot_soon(text) and R.soon + 1 < ROT_SOON then
       R.soon = R.soon + 1
       return N.rot_draw()
     end
@@ -3451,7 +3506,7 @@ function N.rot_refusal(text)
     rot_step()
     return N.rot_draw()
   end
-  local soon = text:find("^Something") ~= nil
+  local soon = N.rot_soon(text) ~= nil
   if soon and not R.capped then
     R.soon = R.soon + 1
     if R.soon < ROT_SOON then return N.rot_draw() end
@@ -3617,7 +3672,7 @@ function N.on_event(_, ev)
   local name = ev:gsub("^gmcp%.", "")
   local v = at(name)
   log(name, v)
-  if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v) ; N.rot_vitals(v)
+  if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v) ; N.rot_vitals(v) ; N.cd_vitals(v)
   elseif name == "Char.Foe" then N.foe_show(v) ; N.rot_foe(v)
   elseif name == "Comm.Channel.Text" then N.channel(v)
   elseif name == "Char.Status" then N.status(v) ; N.status_consume(v)
@@ -4400,6 +4455,7 @@ N.cdTimer = tempTimer(1, function()
   end
   if N.guildName == "Druid" and next(N.buffs.on) then N.draw_bark() end
   if N.guildName == "Strigoi" and N.sbuffs.on.harvest then N.harvest_expire() ; restyle() end
+  if N.guildName == "Strigoi" and next(N.cd.on) then N.cd_expire() end
   N.rot_tick()
 end, true)
 N.draw_cooldowns()
@@ -4414,6 +4470,8 @@ for _, t in pairs(N.tabs or {}) do pcall(N.chat_input, t) end
 if N.tabs and next(N.tabs) then pcall(N.chat_redraw) end
 if N.rotSentId then killAnonymousEventHandler(N.rotSentId) end
 N.rotSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...) N.rot_sent(...) end)
+if N.cdSentId then killAnonymousEventHandler(N.cdSentId) end
+N.cdSentId = registerAnonymousEventHandler("sysDataSendRequest", function(_, cmd) N.cd_sent(cmd) end)
 if N.tomeTrig then killTrigger(N.tomeTrig) end
 N.tomeTrig = tempRegexTrigger(TOME_LINES, function() N.tome_line(matches[2]) end)
 if N.harvestTrig then killTrigger(N.harvestTrig) end

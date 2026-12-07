@@ -5,10 +5,11 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
+    { "Strigoi: the Cooldowns card's bars are back. The game no longer says what is on cooldown, so a bar starts when you send a power and your SP drops, and runs for the length learned before; the rotation's openers skip a power on it again.", "nanny help cd" },
     { "The banner shows the game's clock: a card with the time, the part of the day and the weekday, tinted for the hour, under a sun or at night the moon in its phase; hover for the date, the season and the real time.", "nanny help banner" },
     { "Dark: the guild pane shows the runes on you and on your blade, solid balance, your blessing, the points you have to spend and those the next level needs, and when your powers are suspended.", nil },
     { "The guild panes follow the game's new packages: Vampire shows potence, its blood age and potency as the game words them, and BP in the header; Druid, Vikings and Vampire leave out the level, points or generation the game no longer sends, instead of showing '?'.", nil },
-    { "Strigoi: the rotation sees a power land by the SP it spends, so it again sends one a beat; since the game stopped sending the stack it waited three beats on each and noted 'no reply'.", "nanny help rot" },
+    { "Strigoi: the rotation sees a power land by the SP it spends and sends the next at the next beat; since the game stopped sending the stack it waited three beats on each and noted 'no reply'. 'You are busy.' is taken as 'too soon': the same command goes again at the next beat, so an opener such as enrage is no longer lost to it.", "nanny help rot" },
     { "Strigoi: the harvest bar runs from the game's lines alone, from a harvest that worked to 'The essence of the dead fades'; since the game stopped sending the harvest's bonus, the bar ended moments after it started. The harvest line names the stats it raised, read from the same lines. A harvest renewed while it is on (the fade, then a gain at once) starts the bar again without teaching its cut-short length, and the lengths learned since the game changed are forgotten once, so the next harvest teaches it afresh; 'nanny cd forget <name>' does the same for any bar. One whose end you missed (logged out meanwhile) goes a minute past its length.", "nanny help cd" },
     { "Strigoi: each stat card shows its step on the game's scale, from -5 for 'crippled' through 0 for 'normal' to +5 for 'exceptional', green up and red down, and a card never wraps.", nil },
   } },

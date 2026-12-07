@@ -380,11 +380,20 @@ n = #sent
 sp(205)
 check(#sent == n and R.pending, "SP rising (regeneration) is no landing")
 sp(180)
-check(#sent == n + 1 and last() == "embrace", "SP falling after the send: landed, the next goes")
-gmcp.Guild = { Strigoi = { soultick = { total = 1 } } } ; N.on_event(nil, "gmcp.Guild.Strigoi")
+check(#sent == n and R.pending == nil, "SP falling after the send: landed")
+local function beat() gmcp.Guild = { Strigoi = { soultick = { total = 1 } } } ; N.on_event(nil, "gmcp.Guild.Strigoi") end
+beat()
+check(#sent == n + 1 and last() == "embrace", "...and the next goes at the next beat, not while the game is busy")
+beat()
 check(#sent == n + 1, "guild data with no stack: still waiting")
+-- still busy with the last: the same command again at the next beat
+refuse("You are busy.")
+check(R.pending == nil and #sent == n + 1, "busy: nothing sent at once")
+beat()
+check(#sent == n + 2 and last() == "embrace", "busy: the same command again at the next beat")
 sp(160)
-check(#sent == n + 2 and last() == "umbra", "and again")
+beat()
+check(#sent == n + 3 and last() == "umbra", "and on")
 foe(nil)
 N.cmd("rot del spend")
 if prevRot then N.cmd("rot use " .. prevRot) end
