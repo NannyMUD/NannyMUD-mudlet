@@ -4,6 +4,10 @@
 
 elro = elro or {}
 elro.CHANGES = {
+  { version = "0.11.2", date = "2026-12-07", items = {
+    { "mapprofile sums the phases of each move: bare 'mapprofile' lists them, a number still prints each move that slow, and 'nanny profile' shows them beside NannyBasics' own.", "maphelp mapprofile" },
+    { "The right-click menus of the panes stay open until you pick something or click elsewhere.", nil },
+  } },
   { version = "0.11.0", date = "2026-12-06", items = {
     { "mapshow <id> shows a room on the map without walking there, ringed until you move, and says how far it is or that no known path leads there.", "maphelp mapshow" },
     { "mapmobs seen off holds after a restart, and maphelp mapnotes tells of it.", "maphelp mapmobs" },

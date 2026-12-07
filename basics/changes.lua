@@ -4,9 +4,10 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.2", date = "2026-12-07", items = {
     { "On the vitals strip the foe's gauge is as tall as HP; under it, for every guild but the Strigoi, the session so far: experience gained, per hour, and the time.", "nanny help vitals" },
     { "Walking from room to room no longer lays out every pane again: the banner redraws by itself, which makes a fast speedwalk smoother.", "nanny help banner" },
+    { "'nanny profile on', walk, then 'nanny profile': the time NannyBasics and the mapper spend on each part, to find what makes a walk slow.", "nanny help profile" },
     { "The Tab hint above the input line waits for two letters before offering words.", "nanny help complete" },
     { "Strigoi: the count of vials of panaceum starts from none at each login instead of the last session's.", nil },
     { "The chat can hide what you do not want: right-click a message to hide it and every one like it in All, in its own tab or both, or every notice on its channel ('Experience points divided.'); right-click a channel to leave it out of All. A click on a message copies it.", "nanny help chat filter" },
