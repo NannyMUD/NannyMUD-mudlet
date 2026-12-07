@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.3", date = "2026-12-07", items = {
     { "The banner's pictures for the kind of place are gone, and 'nanny banner images', 'seen', 'wrong' and 'pictures' with them: the banner keeps its colour for the kind of place. The package is far smaller for it.", "nanny help banner" },
   } },
   { version = "0.11.2", date = "2026-12-07", items = {
