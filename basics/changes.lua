@@ -5,6 +5,7 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
+    { "On the vitals strip the foe's gauge is as tall as HP; under it, for every guild but the Strigoi, the session so far: experience gained, per hour, and the time.", "nanny help vitals" },
     { "Walking from room to room no longer lays out every pane again: the banner redraws by itself, which makes a fast speedwalk smoother.", "nanny help banner" },
     { "The Tab hint above the input line waits for two letters before offering words.", "nanny help complete" },
     { "Strigoi: the count of vials of panaceum starts from none at each login instead of the last session's.", nil },

@@ -102,7 +102,10 @@ eq(S.foe.v, 62.45, "...on its gauge")
 has(S.bodyG[1].label, "Tox 3", "the body gauges")
 has(S.bodyG[1].tip, "Tox 3%", "...the whole on hover")
 eq(S.body.y < S.hp.y and S.body.x > S.name.x, true, "...beside the name, not with the foe")
-eq(S.foe.h > S.hp.h, true, "the foe gauge is the tall one")
+eq(S.foe.h, S.hp.h, "the foe gauge is as tall as HP")
+eq(S.sess and S.sess.shown, true, "...the session under it")
+has(S.sess.text, "this session", "...XP gained, per hour and time")
+eq(S.sess.y > S.foe.y and S.sess.x == S.foe.x, true, "...placed under the foe")
 eq(S.gxp.shown, false, "no guild yet: no guild bar")
 eq(S.mid.shown, false, "...and no guild column")
 
@@ -114,6 +117,12 @@ has(S.mid.text, "L56 &#183; human", "...level and form")
 has(S.mid.text, "penalty 40%", "...the penalty")
 has(S.mid.text, "wasp 90/120", "...the wasp")
 eq(S.mid.text:find("0/6", 1, true), nil, "...but not the stack")
+local sess = S.sess
+eq(sess.shown, false, "a Strigoi: the session row steps aside")
+S.sess = nil                       -- a Strigoi from the start never made the session row
+S.fit(S.wh[1], S.wh[2])
+eq(S.rot and S.rot.shown, true, "...the combat row shows under the foe")
+S.sess = sess
 
 -- the vials of panaceum, counted
 N.panaN = false

@@ -435,13 +435,35 @@ function S.fit(w, h)
   -- for the Strigoi a row under the foe: the rotation, and guild points per combat beat
   local combat = N.guildName == "Strigoi"
   S.combatShown = combat
-  place(S.foe, x, y, cw, combat and gh or 2 * gh + gap)
-  if combat then
-    local r = S.combat_row()
-    place(r, x, y + gh + gap, cw, gh) ; r:show()
-  elseif S.rot then
-    vis(S.rot, false)
+  place(S.foe, x, y, cw, gh)
+  -- under it the Strigoi's combat row, or for every other guild the session so far
+  local row = combat and S.combat_row() or S.session_row()
+  place(row, x, y + gh + gap, cw, gh) ; row:show()
+  local other
+  if combat then other = S.sess else other = S.rot end
+  if other then vis(other, false) end
+  if not combat then S.draw_session() end
+end
+
+function S.session_row()
+  if not S.sess then
+    S.sess = Geyser.Label:new({ name = "NannyStripSession", x = 0, y = 0, width = 10, height = 10 }, S.box)
+    S.sess:setStyleSheet("background-color: #16131f; color: #b8b0cc; border-radius: 3px; padding-left: 6px;")
+    pcall(function() S.sess:setToolTip("this session: experience gained, per hour, and time since the first seen") end)
   end
+  return S.sess
+end
+
+-- "this session  +12,340 XP · 45k/hr · 1h 05m"
+function S.draw_session()
+  if not S.sess or S.combatShown or not N.xp_session then return end
+  local gained, secs, rate = N.xp_session()
+  if not gained then S.sess:echo("") return end
+  local m = math.floor(secs / 60)
+  local t = m >= 60 and string.format("%dh %02dm", math.floor(m / 60), m % 60) or (m .. "m")
+  S.sess:echo(string.format("<span style='font-size:9pt;'><span style='color:#6a6478;'>this session</span>"
+    .. "&nbsp;&nbsp;<b style='color:#d8d0ea;'>%s%s</b> XP &#183; %s &#183; %s</span>",
+    gained >= 0 and "+" or "", commas(gained), rate or "...", t))
 end
 
 -- ---- hits: a ghost of what was just lost, and the change as a number ----
@@ -610,6 +632,7 @@ function S.draw()
     S.name:echo("")
   end
   S.draw_hp()
+  S.draw_session()
   local xp = N.xpProg
   if xp then
     local over = xp.over and true or false
