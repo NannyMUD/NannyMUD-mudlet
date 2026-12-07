@@ -242,7 +242,12 @@ elro.gmcp_room()
 eq(room[2], 0, "gmcp: no from is a jump")
 eq(room[6], "", "...no exits, the empty string")
 eq(room[7], "", "...no terrain, the empty string")
-room, off = nil, nil
+room = nil
+elro.current = 37
+gmcp.Room.Info = { num = 38, from = 37, cmd = "west", name = "y", area = "a", exits = { "east", "out" } }
+elro.gmcp_room()
+eq(room[6], "east,out", "gmcp: exits as a bare list are the directions, not 1,2")
+room, off, elro.current = nil, nil, nil
 gmcp.Room.Info = { num = -1, from = 12, cmd = "west", name = "", area = "", exits = {} }
 elro.gmcp_room()
 eq(room, nil, "gmcp: num -1 is not a room")

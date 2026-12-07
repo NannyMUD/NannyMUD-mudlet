@@ -4,6 +4,10 @@
 
 elro = elro or {}
 elro.CHANGES = {
+  { version = "next", items = {
+    { "In a room whose exits the game sends as a bare list, the mapper takes them as the directions they are; before, it read them as '1', '2', and so never added the way back between two rooms.", nil },
+    { "The mapper loads after a fresh install or a restart over a map with a named exit not yet walked; before, it stopped with an error about 'special_list'.", nil },
+  } },
   { version = "0.11.2", date = "2026-12-07", items = {
     { "mapprofile sums the phases of each move: bare 'mapprofile' lists them, a number still prints each move that slow, and 'nanny profile' shows them beside NannyBasics' own.", "maphelp mapprofile" },
     { "The right-click menus of the panes stay open until you pick something or click elsewhere.", nil },

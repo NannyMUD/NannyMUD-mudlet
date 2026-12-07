@@ -3032,7 +3032,8 @@ function elro.untried_nonstd(id)
   if #named == 0 then return false end
   local walked = {}
   for v in pairs(elro.smap_index()[id] or {}) do walked[v] = true end
-  for _, e in ipairs(elro.special_list(id)) do
+  -- special_list is defined further down: the boot repaint at load comes before it
+  for _, e in ipairs(elro.special_list and elro.special_list(id) or {}) do
     local v = elro.cmd_verb(e.cmd)
     if v then walked[v] = true end
   end
@@ -4956,6 +4957,8 @@ function elro.gmcp_room()
   local ex, decl = {}, {}
   if type(t.exits) == "table" then
     for d, to in pairs(t.exits) do
+      -- some rooms send a bare list of directions, with no destinations
+      if type(d) == "number" then d, to = tostring(to), nil end
       ex[#ex + 1] = d
       -- 0 is an unknown destination; a room declaring itself is ignored
       to = tonumber(to)
