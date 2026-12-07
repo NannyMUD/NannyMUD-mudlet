@@ -199,7 +199,7 @@ N.iconSet = "emoji"
 gmcp.Guild.Strigoi = { active = {} }
 N.on_event(nil, "gmcp.Guild.Strigoi")
 
--- harvest: a bar while any stat has a harvest bonus, its length learned from start to end
+-- harvest, from the game's lines alone: a gain starts or restarts the bar, the fade ends it
 local function harvest_row()
   for i = 1, N.cdShown do
     local r = cdRec[i]
@@ -207,56 +207,62 @@ local function harvest_row()
   end
 end
 local before = N.cdShown
+N.sbuffs.learned.harvest = nil
 clock = 4000
-gmcp.Guild.Strigoi = { temp = { str = 2 } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
+N.harvest_line("fills you")
+N.draw_cooldowns()
 local hr = harvest_row()
 check(N.cdShown == before + 1 and hr and hr[3] == bar("🌾", "harvest bonus  0s, learning"), "harvest on: a bar, learning")
-clock = 4100
-gmcp.Guild.Strigoi = { temp = { str = 2, int = 1 } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(N.sbuffs.on.harvest.t == 4100, "a new harvest while one is on starts it again")
 check(cdRec[1][3]:find("harvest bonus", 1, true) ~= nil and N.cdGroup[1] == 1 and N.cdGroup[2] == 2,
   "buffs on top, the cooldowns after them")
+clock = 4010
+gmcp.Guild.Strigoi = { soultick = { total = 5 } }   -- guild data, no harvest in it
+N.on_event(nil, "gmcp.Guild.Strigoi")
+check(N.sbuffs.on.harvest and N.sbuffs.on.harvest.t == 4000, "guild data leaves the bar alone")
+clock = 4003
+N.harvest_line("fills you")
+check(N.sbuffs.on.harvest.t == 4000, "the same harvest's line moments later changes nothing")
+clock = 4100
+N.harvest_line("empowers you")
+check(N.sbuffs.on.harvest.t == 4100, "a second harvest restarts it")
 clock = 4400
-gmcp.Guild.Strigoi = { temp = {} }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(N.sbuffs.learned.harvest[1] == 300 and N.cdShown == before, "worn off: 300 s learned, the bar goes")
+N.harvest_line("fades")
+check(N.harvest_left() == nil, "a fade hides the bar at once")
+N.harvest_finish(N.sbuffs.on.harvest)               -- no gain came after it
+N.draw_cooldowns()
+check(N.sbuffs.on.harvest == nil and N.sbuffs.learned.harvest[1] == 300 and N.cdShown == before,
+  "the fade ends it: 300 s learned, the bar goes")
 clock = 5000
-gmcp.Guild.Strigoi = { temp = { dex = 3 } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
+N.harvest_line(nil)                                  -- "Your muscles swell..." captures nothing
 clock = 5100
 N.draw_cooldowns()
 hr = harvest_row()
 check(hr and hr[3] == bar("🌾", "harvest bonus  200s") and hr[1] == 200 and hr[2] == 300,
   "learned: the time left, the bar emptying")
-gmcp.Guild.Strigoi = { temp = {} }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-
--- the game's lines: a gain starts or restarts the bar, the fade ends it
-N.sbuffs.learned.harvest = nil
-clock = 7000
-N.harvest_line("fills you")
-gmcp.Guild.Strigoi = { stack = {} }               -- the data has not caught up yet
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(N.sbuffs.on.harvest and N.sbuffs.on.harvest.t == 7000, "a gain line starts it, before the data shows a bonus")
-clock = 7001
-gmcp.Guild.Strigoi = { temp = { int = 2 } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-clock = 7003
-N.harvest_line("fills you")
-check(N.sbuffs.on.harvest.t == 7000, "the same harvest's line moments later changes nothing")
-clock = 7200
-N.harvest_line("empowers you")
-check(N.sbuffs.on.harvest.t == 7200, "a second harvest restarts it, though the bonus did not rise")
-clock = 7500
+-- a refresh: the fade, then a gain at once; it restarts and teaches nothing
+clock = 5200
 N.harvest_line("fades")
-check(N.sbuffs.on.harvest == nil and N.sbuffs.learned.harvest[1] == 300, "the fade ends it: 300 s learned")
-gmcp.Guild.Strigoi = { stack = { "claw" } }       -- the old bonus still in the data
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(N.sbuffs.on.harvest == nil, "a bonus the data has not taken away yet starts nothing")
-gmcp.Guild.Strigoi = { temp = {} }
-N.on_event(nil, "gmcp.Guild.Strigoi")
+local fading = N.sbuffs.on.harvest
+N.harvest_line("fills you", "The magical essence of the dead fills you, granting their power!")
+N.harvest_finish(fading)
+check(N.sbuffs.on.harvest and N.sbuffs.on.harvest.t == 5200 and #N.sbuffs.learned.harvest == 1,
+  "refresh: a new run, nothing learned")
+check(N.sbuffs.on.harvest.stats[1] == "Int", "...naming its stat")
+clock = 5000
+N.sbuffs.on.harvest = { t = 5000, clean = true, stats = {} }
+-- a fade never seen: dropped a minute past its length, nothing learned
+N.harvest_expire(5000 + 300 + 59)
+check(N.sbuffs.on.harvest ~= nil, "still within the grace")
+N.harvest_expire(5000 + 300 + 61)
+check(N.sbuffs.on.harvest == nil and #N.sbuffs.learned.harvest == 1, "past it: dropped, nothing learned")
+N.sbuffs.learned.harvest = nil
+clock = 6000
+N.harvest_line("fills you")
+N.harvest_expire(6000 + N.HARVEST_MAX - 1)
+check(N.sbuffs.on.harvest ~= nil, "unlearned: kept up to the cap")
+N.harvest_expire(6000 + N.HARVEST_MAX + 1)
+check(N.sbuffs.on.harvest == nil, "unlearned: dropped past the cap")
+N.draw_cooldowns()
 
 -- a squeezed pane must not draw past its box: rows that do not fit are hidden
 local function tracker()
@@ -304,8 +310,13 @@ N.gd = {}
 N.on_event(nil, "gmcp.Guild.Strigoi")
 check(rec.txt:find("1,978 gp &#183; 8 per beat &#183; 329 per combat beat", 1, true), "soultick from total and rates")
 check(rec.txt:find(">14k/hr</td>", 1, true), "GP/hr from the rate per beat")
-check(rec.txt:find("<span style='color:#f0a8a0;'>crippled</span>", 1, true), "a stat word, red when down")
-check(rec.txt:find("<span style='color:#a8e0a0;'>enhanced</span>", 1, true), "a stat word, green when up")
+check(rec.txt:find("<span style='color:#f0a8a0;'>&#8722;5</span>", 1, true), "crippled: -5, red")
+check(rec.txt:find("<span style='color:#a8e0a0;'>+2</span>", 1, true), "enhanced: +2, green")
+check(rec.txt:find("<span style='color:#a8e0a0;'>+5</span>", 1, true), "exceptional: +5")
+check(N.harvest_stat("The magical essence of the dead fills you, granting their power!") == "Int", "int's harvest line")
+check(N.harvest_stat("The essence of the dead fades.") == nil, "the fade names no stat")
+check(rec.txt:find("<span style='color:#8a8496;'>0</span>", 1, true), "normal: 0")
+check(select(1, N.stat_word("dazzling")) == "dazzling", "a word off the scale shows as itself")
 check(rec.wasp[1] == 100 and rec.wasp[2] == 100 and rec.wasp[3] == "Wasp  100%", "wasp health in percent")
 check(rec.pen[3] == "Penalty: not sent", "no penalty sent: said so, not 0%")
 gmcp.Guild.Strigoi = { soultick = { guild_points = 300, hb = 1800, combat_hb = 0 } }
@@ -383,7 +394,7 @@ gmcp.Guild.Druid = { harmony = 0, arch = 0, tree = "Willow", staff = { fireflies
   barkskin = { on = 1, shimmering = 0 }, points = 30060, level = 5, wand = { held = 0 } }
 N.on_event(nil, "gmcp.Guild.Druid")
 check(N.guildName == "Druid" and MudletBorders.slots["nanny:guild"].title == "Druid", "pane retitled Druid")
-check(rec.head:find("<b>Level 5</b> &#183; Willow", 1, true), "druid header: level and tree")
+check(rec.head:find("<b>Level 5</b> &#183; <b>Willow</b>", 1, true), "druid header: level and tree")
 check(rec.txt:find("color:#555555;'>arch", 1, true), "arch dim while you are not the arch druid")
 check(rec.txt:find(">Points</td><td>30,060</td>", 1, true), "points, no bar")
 check(rec.txt:find("color:#70c070; font-weight:bold;'>fireflies", 1, true)
@@ -490,8 +501,9 @@ gmcp.Guild.Vampire = { bp = 140, maxbp = 200, gen = 4, potency = 12, age = 4560,
 N.on_event(nil, "gmcp.Guild.Vampire")
 check(N.guildName == "Vampire" and MudletBorders.slots["nanny:guild"].title == "Vampire", "pane retitled Vampire")
 check(rec.hp and rec.hp[3] == "BP 140/200" and N.bloodMode == true, "blood in the vitals bar: " .. tostring(rec.hp and rec.hp[3]))
-check(rec.head == "<b>Gen 4</b> &#183; potency 12 &#183; <span style='color:#9a93b0;'>age 3d 4h</span>",
+check(rec.head == "<b>Gen 4</b> &#183; 140/200 BP &#183; <span style='color:#9a93b0;'>age 3d 4h</span>",
   "vampire header " .. tostring(rec.head))
+check(rec.txt:find(">Potency</td><td style='color:#9a93b0;'>12</td>", 1, true), "potency on a row of its own")
 local on_ = function(s) return "<span style='color:#70c070; font-weight:bold;'>" .. s .. "</span>" end
 local off_ = function(s) return "<span style='color:#555555;'>" .. s .. "</span>" end
 check(rec.txt:find(on_("veil") .. " &#183; " .. off_("celerity"), 1, true), "veil lit, celerity dim")
@@ -503,6 +515,15 @@ N.on_event(nil, "gmcp.Guild.Vampire")
 check(rec.txt:find(off_("veil") .. " &#183; " .. on_("celerity"), 1, true), "flags as true/false and on/off")
 check(rec.txt:find(on_("bpinfo") .. " &#183; " .. on_("autosuck"), 1, true), "toggles as a list of what is on")
 check(rec.head:find("age 1h 15m", 1, true), "age under a day: hours and minutes")
+-- the game's present shape: no gen, blood age and potency as sentences, potence
+N.gd = {}
+gmcp.Guild.Vampire = { bp = 420, maxbp = 600, veil = 1, celerity = 0, potence = 1, toggles = { wimpy = 0 },
+  potency = "Your blood is potent.", blood_age = "Your blood is young." }
+N.on_event(nil, "gmcp.Guild.Vampire")
+check(rec.head:find("^<b>Vampire</b> &#183; 420/600 BP"), "no gen: no 'Gen ?'")
+check(rec.txt:find(on_("potence"), 1, true), "potence among the powers")
+check(rec.txt:find(">Blood</td><td style='color:#9a93b0;'>Your blood is young.</td>", 1, true), "blood age as its sentence")
+check(not rec.txt:find(">Other<", 1, true), "blood_age and potence are not 'other'")
 gmcp.Char.Vitals = { hp = 50, maxhp = 100, sp = 20, maxsp = 40 }
 N.on_event(nil, "gmcp.Char.Vitals")
 check(N.bloodMode == false and rec.hp[3] == "HP 50/100" and rec.sp[3] == "SP 20/40", "Char.Vitals again: HP and SP back")
@@ -609,6 +630,24 @@ N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = any, any, any, any, any
 dofile(HERE .. "nannybasics.lua")
 check(gmcp.Char.Status.needexp == nil and N.st.needexp == nil and N.st.exp == 21781524, "reload: stale need fields dropped, the rest kept")
 check(N.lv.testchar.para == 21, "...and nothing learned from them")
+
+-- the other guilds in the game's present shapes: no '?' for what is not sent
+N.gHead, N.gTxt = recorder("head"), recorder("txt")
+N.render_druid({ tree = "Birch", arch = 0, harmony = 0, pets = {}, barkskin = { on = 0 }, staff = { held = 1 }, wand = { held = 0 } })
+check(rec.head == "<b>Birch</b>" and not rec.txt:find(">Points<", 1, true), "druid with no level or points: neither shown")
+N.render_dark({ level = 12, points = 864, blessing = 1, runes = { "balance" }, solid_balance = 2,
+  blade_runes = { "dark fire" }, skills = { prowess = 40 }, free_points = 14, next_points = 900 })
+check(rec.head:find("blessed", 1, true), "dark: blessed in the header")
+check(rec.txt:find(">Runes&nbsp;</td><td>balance &#183; solid balance &#215;2</td>", 1, true), "dark: runes on you")
+check(rec.txt:find(">Blade&nbsp;</td><td>dark fire</td>", 1, true), "dark: runes on the blade")
+check(rec.txt:find("14 to spend &#183; 900 to the next level", 1, true), "dark: points to spend and to the next level")
+N.render_vikings({ rank = "Raider", gods = {}, skillpoints = 3, respite = 0, effects = {} })
+check(not rec.head:find("L?", 1, true), "vikings with no level: no 'L?'")
+
+-- forgetting a learned length
+N.sbuffs.learned.harvest = { 12, 15 }
+N.cd_cmd("forget harvest bonus")
+check(N.sbuffs.learned.harvest == nil, "cd forget: the harvest's length dropped, named as its bar shows it")
 
 -- the party as Party.Info: gauges from hp and maxhp, an empty map clears the members
 N.partyBox = any

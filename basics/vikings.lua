@@ -51,8 +51,8 @@ end
 -- of its favour, with the words only for one below the highest
 function N.vik_strip_lines(g)
   local lines = {}
-  lines[1] = string.format("<b>Vikings</b> <span style='%s'>&#183; L%s &#183; %s</span>", GREY,
-    esc(g.level or "?"), esc(g.rank or "?"))
+  lines[1] = string.format("<b>Vikings</b> <span style='%s'>%s&#183; %s</span>", GREY,
+    g.level ~= nil and ("&#183; L" .. esc(g.level) .. " ") or "", esc(g.rank or "?"))
   lines[2] = N.vik_tox_html(true) or ("<span style='" .. GREY .. "'>Tox ?</span>")
   local fav = {}
   for _, x in ipairs(gods(g)) do
@@ -67,8 +67,10 @@ end
 
 -- the guild pane
 function N.render_vikings(g)
-  local head = { "<b>" .. esc(g.rank or "Viking") .. "</b>",
-    "L" .. esc(g.level or "?") .. ((g.max_level and g.max_level ~= g.level) and ("/" .. esc(g.max_level)) or "") }
+  local head = { "<b>" .. esc(g.rank or "Viking") .. "</b>" }
+  if g.level ~= nil then
+    head[2] = "L" .. esc(g.level) .. ((g.max_level and g.max_level ~= g.level) and ("/" .. esc(g.max_level)) or "")
+  end
   if tonumber(g.skillpoints) then head[#head + 1] = esc(g.skillpoints) .. " skill points" end
   N.gHead:echo(table.concat(head, " &#183; "))
   local rows = {}

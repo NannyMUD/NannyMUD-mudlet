@@ -45,12 +45,12 @@ if N.SRC and N.SRC ~= "" then
   if dir then pcall(dofile, dir .. "/border.lua") end
 end
 
-N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Party 1", "Guild 1" }
+N.WANT = { "Char 1", "Comm.Channel 1", "External.Discord 1", "Group 1", "Party 1", "Guild 1", "Nanny.Time 1" }
 -- Room.Info is the mapper's, listed so the log shows it. Char.Status rides the "Char"
 -- subscription; the party and the guild packages need their own top-level lines above. Every
 -- guild package is logged; only those in N.GUILD_PANES get the guild pane, which is built for them.
 N.EVENTS = { "Char.Vitals", "Char.Foe", "Comm.Channel.Text",
-             "External.Discord.Info", "External.Discord.Status", "Room.Info",
+             "External.Discord.Info", "External.Discord.Status", "Room.Info", "Nanny.Time",
              "Char.Status", "Group.Info", "Party.Info", "Guild.Strigoi", "Guild.Alchemy", "Guild.Druid",
              "Guild.Vampire", "Guild.Druid.Owl", "Guild.Simyarin", "Guild.Cthulhu", "Guild.Vikings", "Guild.Khorne", "Guild.Dark", "Guild.Ones" }
 -- guilds shown on the vitals strip only, with no pane: the last message of each
@@ -1871,6 +1871,9 @@ local function timer_set(file)
   local T = { learned = {}, on = {}, primed = false }
   local path = getMudletHomeDir() .. "/" .. file
   if type(table.load) == "function" then pcall(table.load, path, T.learned) end
+  function T.save()
+    if type(table.save) == "function" then pcall(table.save, path, T.learned) end
+  end
 
   function T.length(name)
     local s = T.learned[name]
@@ -1925,47 +1928,87 @@ local function cd_skip(k)
   return CD_SKIP[k:match("^[^_]+")] or k:match("_cast_timestamp$")
 end
 
--- Strigoi buffs the game sends no times for: harvest, on while any stat has a harvest bonus.
--- A new harvest while one is on raises the bonus and starts the timer again.
+-- Strigoi buffs the game sends no times for: harvest, from its own lines alone.
 N.sbuffs = N.sbuffs or timer_set("nanny_strigoi_buffs.lua")
-function N.track_harvest(temp)
-  local sum = 0
-  for _, x in pairs(type(temp) == "table" and temp or {}) do sum = sum + math.abs(tonumber(x) or 0) end
-  -- the game's text runs ahead of its data: a bonus not yet sent, or one not yet taken away
-  local on = N.sbuffs.on.harvest
-  if sum == 0 then N.harvestFaded = nil end
-  if (sum == 0 and on and on.text and getEpoch() - on.t < 10) or (sum > 0 and N.harvestFaded) then return end
-  if on and sum > (N.harvestSum or 0) and getEpoch() - on.t > 5 then
-    N.sbuffs.on.harvest = { t = getEpoch(), clean = true }
+-- a set kept from before an update has no save of its own
+if not N.sbuffs.save then
+  function N.sbuffs.save()
+    if type(table.save) == "function" then
+      pcall(table.save, getMudletHomeDir() .. "/nanny_strigoi_buffs.lua", N.sbuffs.learned)
+    end
   end
-  N.harvestSum = sum
-  N.sbuffs.update(sum > 0 and { harvest = true } or {})
 end
+-- a harvest whose fade was missed (a logout) ends this long past its length, or unlearned;
+-- a gain this soon after a fade is a refresh; shorter lengths are not real harvests
+N.HARVEST_GRACE, N.HARVEST_MAX, N.HARVEST_REFRESH, N.HARVEST_MIN = 60, 1800, 3, 60
 
 -- the harvest now: nil when off, else the seconds left and the length (both nil until learned)
 function N.harvest_left(now)
   local run = N.sbuffs and N.sbuffs.on.harvest
-  if not run then return nil end
+  if not run or run.fadeAt then return nil end
   local len = N.sbuffs.length("harvest")
   if not len then return false end
   return math.ceil(run.t + len - (now or getEpoch())), len
 end
 
+-- drop a harvest whose fade never came, learning nothing from it
+function N.harvest_expire(now)
+  local run = N.sbuffs.on.harvest
+  if not run then return end
+  local len = N.sbuffs.length("harvest")
+  local limit = len and (len + N.HARVEST_GRACE) or N.HARVEST_MAX
+  if (now or getEpoch()) - run.t > limit then N.sbuffs.on.harvest = nil end
+end
+
 -- The game's own lines: a harvest that worked (worded by the stat gained) and its end. A gain
 -- line restarts the bar, since a second harvest can leave the bonus as it was; one a moment
--- after the guild data started it is the same harvest.
+-- after another is the same harvest.
 local HARVEST_LINES = "^(?:</?[a-z_]+>|> )*(?:The (?:magical )?essence of the dead (fades|fills you|empowers you)"
   .. "|You look lighter, your movements silent like the shadows!"
   .. "|Your muscles swell with strength, gaining the power of the fallen!)"
-function N.harvest_line(what)
+-- the stat a gain line names; a harvest may raise several, so each is added
+N.HARVEST_STAT = { { "muscles swell", "Str" }, { "look lighter", "Dex" }, { "magical essence of the dead fills", "Int" },
+                   { "essence of the dead empowers", "Con" } }
+function N.harvest_stat(line)
+  for _, p in ipairs(N.HARVEST_STAT) do
+    if tostring(line or ""):find(p[1], 1, true) then return p[2] end
+  end
+end
+
+-- a fade with no gain right after it: the harvest ended, and its length is learned
+function N.harvest_finish(run)
+  if N.sbuffs.on.harvest ~= run or not run.fadeAt then return end
+  local len = run.fadeAt - run.t
+  N.sbuffs.on.harvest = nil
+  if run.clean and len >= N.HARVEST_MIN then
+    local s = N.sbuffs.learned.harvest or {}
+    s[#s + 1] = math.floor(len + 0.5)
+    while #s > 5 do table.remove(s, 1) end
+    N.sbuffs.learned.harvest = s
+    if N.sbuffs.save then N.sbuffs.save() end
+  end
+  N.draw_cooldowns()
+  restyle()
+end
+
+function N.harvest_line(what, line)
   if N.guildName ~= "Strigoi" then return end
   local now, on = getEpoch(), N.sbuffs.on.harvest
   if what == "fades" then
-    N.sbuffs.update({})
-    N.harvestSum, N.harvestFaded = 0, true
+    if on and not on.fadeAt then
+      on.fadeAt = now
+      tempTimer(N.HARVEST_REFRESH, function() N.harvest_finish(on) end)
+    end
   else
-    N.harvestFaded = nil
-    if not on or now - on.t > 5 then N.sbuffs.on.harvest = { t = now, clean = true, text = true } end
+    -- a gain right after a fade refreshed the harvest: a new run, nothing learned
+    if on and on.fadeAt then on = nil end
+    if not on or now - on.t > 5 then
+      on = { t = now, clean = true, stats = {} }
+      N.sbuffs.on.harvest = on
+    end
+    local st = N.harvest_stat(line)
+    on.stats = on.stats or {}
+    if st and not on.stats[st] then on.stats[st] = true ; on.stats[#on.stats + 1] = st end
   end
   N.draw_cooldowns()
   restyle()
@@ -2097,7 +2140,7 @@ local function strigoi_buffs()
   local names = {}
   if N.guildName ~= "Strigoi" then return names end
   for _, k in ipairs(N.sbuffs.names()) do
-    if N.sbuffs.on[k] and not N.cdHidden[k] then names[#names + 1] = k end
+    if N.sbuffs.on[k] and not N.sbuffs.on[k].fadeAt and not N.cdHidden[k] then names[#names + 1] = k end
   end
   return names
 end
@@ -2105,6 +2148,21 @@ end
 function N.cd_cmd(rest)
   local verb, word = (rest or ""):match("^(%S*)%s*(.-)%s*$")
   local k = (word or ""):lower():gsub("%s+", "_")
+  if verb == "forget" and k ~= "" then
+    k = k:gsub("_bonus$", "")
+    local done = false
+    for _, set in ipairs({ N.sbuffs, N.cd }) do
+      if set and set.learned and set.learned[k] then
+        set.learned[k] = nil
+        if set.save then set.save() end
+        done = true
+      end
+    end
+    N.draw_cooldowns()
+    say(done and ("forgot how long " .. word .. " lasts; the next one teaches it again.")
+             or ("nothing learned for '" .. word .. "'."))
+    return
+  end
   if (verb == "hide" or verb == "show") and k ~= "" then
     local known = N.cdHidden[k]
     for _, x in ipairs(N.cd.names()) do if x == k then known = true end end
@@ -2757,12 +2815,16 @@ function N.soultick(sk)
   return gp, hb > 0 and gp / hb or nil, chb > 0 and gp / chb or nil
 end
 
--- a stat word ("crippled") coloured by its direction; nil for a number
-N.STAT_DOWN = { crippled = true, weakened = true, reduced = true, impaired = true }
+-- a stat word as its step on the game's scale ("crippled" is -5), its colour and
+-- step; nil for a number, the word itself for one off the scale
+N.STAT_SCALE = { crippled = -5, impaired = -4, weakened = -3, diminished = -2, hindered = -1, normal = 0,
+                 boosted = 1, enhanced = 2, augmented = 3, empowered = 4, exceptional = 5 }
 function N.stat_word(w)
   if type(w) ~= "string" or tonumber(w) then return nil end
-  local col = (w == "normal" and "#8a8496") or (N.STAT_DOWN[w] and "#f0a8a0") or "#a8e0a0"
-  return w, col
+  local n = N.STAT_SCALE[w:lower()]
+  if not n then return esc(w), "#8a8496", 0 end
+  if n == 0 then return "0", "#8a8496", 0 end
+  return (n > 0 and "+" or "&#8722;") .. math.abs(n), n > 0 and "#a8e0a0" or "#f0a8a0", n
 end
 
 N.gd = N.gd or {}
@@ -2776,7 +2838,7 @@ function N.guild(name, v)
   end
   -- Owl is Guild.Druid.Owl's own message, kept under Guild.Druid by Mudlet
   for k, val in pairs(v) do if k ~= "Owl" then N.gd[k] = val end end
-  if gname == "Strigoi" then N.track_cooldowns(v.active) ; N.track_harvest(N.gd.temp) end
+  if gname == "Strigoi" then N.track_cooldowns(v.active) end
   local g = N.gd
   if gname == "Vampire" then N.blood(g.bp, g.maxbp) end
   restyle()
@@ -2823,7 +2885,7 @@ function N.guild(name, v)
     local word, col = N.stat_word(g[k])
     if word then
       return (tonumber(N.st[k]) and (tostring(N.st[k]) .. " ") or "") ..
-        string.format("<span style='color:%s;'>%s</span>", col, esc(word))
+        string.format("<span style='color:%s;'>%s</span>", col, word)
     end
     local d, t, base = tonumber(g[k]) or 0, tonumber(temp[k]) or 0, tonumber(N.st[k])
     return (base and tostring(base + d) or "?") ..
@@ -2890,7 +2952,8 @@ end
 
 function N.render_druid(g)
   -- an Elder is also sent gexp (percent) and place (among all druids by guild points)
-  local head = string.format("<b>Level %s</b> &#183; %s", esc(g.level or "?"), esc(g.tree or "?"))
+  local head = (g.level ~= nil and ("<b>Level " .. esc(g.level) .. "</b> &#183; ") or "")
+    .. "<b>" .. esc(g.tree or "?") .. "</b>"
   if g.gexp ~= nil then head = head .. " &#183; gexp " .. esc(tostring(g.gexp):gsub("%%$", "")) .. "%" end
   if g.place ~= nil then head = head .. " &#183; #" .. esc(g.place) end
   N.gHead:echo(head)
@@ -2936,13 +2999,13 @@ function N.render_druid(g)
   fx = list(fx, nil)
   N.gTxt:echo(string.format(
     "<table width='100%%' cellspacing='0' cellpadding='1' style='font-size:10pt;'>" ..
-    "<tr><td style='%s'>Points</td><td>%s</td></tr>" ..
+    (g.points ~= nil and "<tr><td style='%s'>Points</td><td>%s</td></tr>" or "%s%s") ..
     "<tr><td style='%s'>Buffs</td><td>%s</td></tr>" ..
     "<tr><td style='%s'>Gear</td><td>%s</td></tr>" ..
     "<tr><td style='%s'>Pets</td><td>%d/%d</td></tr>" ..
     (fx and "<tr><td style='%s'>Effects</td><td>%s</td></tr>" or "%s%s") ..
     "</table>",
-    H, commas(tonumber(g.points) or 0),
+    g.points ~= nil and H or "", g.points ~= nil and commas(tonumber(g.points) or 0) or "",
     H, table.concat(buffs, " &#183; "),
     H, table.concat(gear, " &#183; "),
     H, #pets, max,
@@ -2967,8 +3030,8 @@ local function age_text(m)
   if d > 0 then return d .. "d " .. h .. "h" end
   return h > 0 and (h .. "h " .. math.floor(m % 60) .. "m") or (math.floor(m) .. "m")
 end
-local VAMP_KNOWN = { bp = true, maxbp = true, gen = true, potency = true, age = true,
-  veil = true, celerity = true, toggles = true }
+local VAMP_KNOWN = { bp = true, maxbp = true, gen = true, potency = true, age = true, blood_age = true,
+  veil = true, celerity = true, potence = true, toggles = true }
 local TOGGLE_ORDER = { "bpinfo", "autosuck", "shape", "wimpy", "hideshape" }
 
 local function vampire_toggles(t)
@@ -3000,16 +3063,23 @@ local function vampire_toggles(t)
 end
 
 function N.render_vampire(g)
-  local head = { "<b>Gen " .. esc(g.gen or "?") .. "</b>" }
-  if g.potency ~= nil then head[#head + 1] = "potency " .. esc(g.potency) end
+  local head = { "<b>" .. (g.gen ~= nil and ("Gen " .. esc(g.gen)) or "Vampire") .. "</b>" }
+  if tonumber(g.bp) then head[#head + 1] = esc(g.bp) .. "/" .. esc(g.maxbp or "?") .. " BP" end
   local age = age_text(g.age)
   if age then head[#head + 1] = "<span style='color:#9a93b0;'>age " .. age .. "</span>" end
   N.gHead:echo(table.concat(head, " &#183; "))
   local H = "color:#e0b64a; font-weight:bold;"
+  local pw = { tag("veil", flag(g.veil)), tag("celerity", flag(g.celerity)) }
+  if g.potence ~= nil then pw[#pw + 1] = tag("potence", flag(g.potence)) end
   local rows = {
-    string.format("<tr><td style='%s'>Powers</td><td>%s</td></tr>", H,
-      tag("veil", flag(g.veil)) .. " &#183; " .. tag("celerity", flag(g.celerity))),
+    string.format("<tr><td style='%s'>Powers</td><td>%s</td></tr>", H, table.concat(pw, " &#183; ")),
   }
+  -- potency and blood age come as the sentences 'score' prints
+  for _, x in ipairs({ { "Potency", g.potency }, { "Blood", g.blood_age } }) do
+    if (x[2] or "") ~= "" then
+      rows[#rows + 1] = string.format("<tr><td style='%s'>%s</td><td style='color:#9a93b0;'>%s</td></tr>", H, x[1], esc(x[2]))
+    end
+  end
   local tg = vampire_toggles(g.toggles)
   if tg then rows[#rows + 1] = string.format("<tr><td style='%s'>Toggles</td><td>%s</td></tr>", H, tg) end
   local other = {}
@@ -3120,6 +3190,13 @@ end
 R.saved.openers = R.saved.openers or {}
 local function rot_save()
   if type(table.save) == "function" then pcall(table.save, rot_file(), R.saved) end
+end
+-- once: the harvest lengths learned while the game's data ended each harvest early
+if not R.saved.harvestRelearn then
+  N.sbuffs.learned.harvest = nil
+  if N.sbuffs.save then N.sbuffs.save() end
+  R.saved.harvestRelearn = true
+  rot_save()
 end
 
 local function rot_clear()
@@ -3313,6 +3390,21 @@ function N.rot_guild(v)
   end
   p.beats = p.beats + 1
   if p.beats >= ROT_WAIT then rot_no_reply() ; rot_auto() end
+  N.rot_draw()
+end
+
+-- Char.Vitals: a power that lands spends SP, a beat before the stack would show it. A drop
+-- after the send ends the wait; the game no longer sends the stack at all.
+function N.rot_vitals(v)
+  local sp = type(v) == "table" and tonumber(v.sp)
+  if not sp then return end
+  local last, p = R.lastSp, R.pending
+  R.lastSp = sp
+  if not (p and last and sp < last) or p.free then return end
+  rot_trace("SP " .. last .. " -> " .. sp .. ": " .. p.cmd .. " landed")
+  rot_clear()
+  rot_done()
+  rot_auto()
   N.rot_draw()
 end
 
@@ -3525,7 +3617,7 @@ function N.on_event(_, ev)
   local name = ev:gsub("^gmcp%.", "")
   local v = at(name)
   log(name, v)
-  if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v)
+  if name == "Char.Vitals" then N.vitals(v) ; N.delight_vitals(v) ; N.rot_vitals(v)
   elseif name == "Char.Foe" then N.foe_show(v) ; N.rot_foe(v)
   elseif name == "Comm.Channel.Text" then N.channel(v)
   elseif name == "Char.Status" then N.status(v) ; N.status_consume(v)
@@ -3908,8 +4000,8 @@ HELP.sections = {
       "'on' and 'off' switch the game's xml mode; off goes back to the game's colours, or with 'off plain' to plain text without any, which is remembered ('off ansi' undoes it). The mode marks what each piece of text is; the client cuts the marks and colours the text in your own colours, read from the game's 'colour list' each time the mode comes on. An empty list means you set none and saw the text uncoloured, so nothing is painted; 'defaults on' uses a built-in scheme instead. 'hits on' colours each hit by its damage tier, yours on a warm scale and those on you on a cool one, 'hits mine' only yours; off by default, since it paints over your own attack colour. 'numbers on' also puts the tier in front of the hit. Bare, where it all stands. 'nanny help xml' explains more." },
     { "nanny tome [probe|hide|show|relearn|forget] [spell]", "what the Cooldowns card has learned",
       "Bare, the spell you have stored and what the Cooldowns card has learned about each spell's cooldown. 'probe <spell>' learns a cooldown for you: after each release the spell is chanted every few seconds until a chant works, never while a spell is stored, and the game's refusals are hidden; it stops by itself once the cooldown is known, 'probe off' stops it at once. 'hide <spell>' hides a bar and keeps what was learned, 'show <spell>' brings it back. 'relearn' (or 'relearn <spell>') after something shortened your cooldowns: the bar says maybe from the release, and a few early tries find the new length. 'forget <spell>' wipes what was learned about a spell." },
-    { "nanny cd [hide|show] [name]", "hide a Strigoi bar on the Cooldowns card",
-      "'hide <name>' takes a Strigoi power or buff off the Cooldowns card, named as its bar shows it ('nanny cd hide prescience'); its timing is still learned. 'show <name>' brings it back. Bare, the bars hidden. Tome spells and the turkish delight have their own: 'nanny tome hide', 'nanny delight hide'." },
+    { "nanny cd [hide|show|forget] [name]", "hide a Strigoi bar on the Cooldowns card",
+      "'hide <name>' takes a Strigoi power or buff off the Cooldowns card, named as its bar shows it ('nanny cd hide prescience'); its timing is still learned. 'show <name>' brings it back. 'forget <name>' drops the length learned for it, so the next one teaches it afresh ('nanny cd forget harvest'). Bare, the bars hidden. Tome spells and the turkish delight have their own: 'nanny tome hide', 'nanny delight hide'." },
     { "nanny delight [hide|show|forget]", "the turkish delight's cooldown and heal",
       "The Cooldowns card shows a bar for the turkish delight once you have eaten it: its cooldown, learned from when the game refuses a bite and when one works, and how much a bite would heal now. Each bite's heal is read off your HP and SP, which it raises alike; when both end up full it is only a floor. A bite heals more the longer you waited, so the guess comes from the bites you have had. Nothing is ever eaten for you. Bare, what has been learned and the last bites. 'hide' and 'show' the bar, 'forget' wipes it all." },
     { "nanny icons [dark|emoji]", "the cooldown icons",
@@ -4307,7 +4399,7 @@ N.cdTimer = tempTimer(1, function()
     N.draw_cooldowns()
   end
   if N.guildName == "Druid" and next(N.buffs.on) then N.draw_bark() end
-  if N.guildName == "Strigoi" and N.sbuffs.on.harvest then restyle() end
+  if N.guildName == "Strigoi" and N.sbuffs.on.harvest then N.harvest_expire() ; restyle() end
   N.rot_tick()
 end, true)
 N.draw_cooldowns()
@@ -4325,7 +4417,7 @@ N.rotSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...) 
 if N.tomeTrig then killTrigger(N.tomeTrig) end
 N.tomeTrig = tempRegexTrigger(TOME_LINES, function() N.tome_line(matches[2]) end)
 if N.harvestTrig then killTrigger(N.harvestTrig) end
-N.harvestTrig = tempRegexTrigger(HARVEST_LINES, function() N.harvest_line(matches[2]) end)
+N.harvestTrig = tempRegexTrigger(HARVEST_LINES, function() N.harvest_line(matches[2], matches[1]) end)
 if N.delightTrig then killTrigger(N.delightTrig) end
 N.delightTrig = tempRegexTrigger(DELIGHT_LINES, function() N.delight_line(matches[2]) end)
 for _, k in ipairs({ "panaMadeT", "panaUsedT", "panaHeadT", "panaInvT" }) do

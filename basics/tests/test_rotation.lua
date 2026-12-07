@@ -368,6 +368,28 @@ foe(nil)
 N.cmd("rot del keep")
 N.cmd("rot del op")
 
+-- no stack from the game: a drop in SP after the send is the landing
+local function sp(x) gmcp.Char = gmcp.Char or {} ; gmcp.Char.Vitals = { sp = x, maxsp = 300 } ; N.on_event(nil, "gmcp.Char.Vitals") end
+local prevRot, prevMode = R.saved.current, R.saved.mode
+N.cmd("rot set spend umbra, embrace")
+N.cmd("rot auto")
+sp(200)
+foe("the hound")
+check(R.pending and R.pending.cmd == "umbra", "a power out")
+n = #sent
+sp(205)
+check(#sent == n and R.pending, "SP rising (regeneration) is no landing")
+sp(180)
+check(#sent == n + 1 and last() == "embrace", "SP falling after the send: landed, the next goes")
+gmcp.Guild = { Strigoi = { soultick = { total = 1 } } } ; N.on_event(nil, "gmcp.Guild.Strigoi")
+check(#sent == n + 1, "guild data with no stack: still waiting")
+sp(160)
+check(#sent == n + 2 and last() == "umbra", "and again")
+foe(nil)
+N.cmd("rot del spend")
+if prevRot then N.cmd("rot use " .. prevRot) end
+N.cmd("rot " .. prevMode)
+
 -- key mode
 N.cmd("rot key")
 foe("the guard")

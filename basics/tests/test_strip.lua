@@ -180,6 +180,7 @@ eq(S.mid.text:find("harvest", 1, true), nil, "...nor its text")
 -- a harvest: the stat cards carry its share, a line and a thin bar count it down
 N.sbuffs.learned.harvest = { 100 }
 gmcp.Guild.Strigoi = { str = -2, dex = 3, temp = { dex = 1 } }
+N.harvest_line("fills you")
 N.on_event(nil, "gmcp.Guild.Strigoi")
 has(S.mid.text, "<b>STR</b> -2", "a guild loss on its card")
 has(S.mid.text, "#4a1c1c", "...in red")
@@ -302,6 +303,26 @@ has(made.NBB_title.text, "The green", "...the room")
 eq(made.NBB_title.text:find("<div", 1, true), nil, "...not two")
 eq(made.NBB_exit1 == nil or not made.NBB_exit1.shown, true, "...and no exits: the rose has them")
 has(made.NBB_chip1.text, "healing", "a chip says what it stands for")
+-- the game's clock: a card at the right edge, the chips left of it, one line while thin
+eq(made.NBB_clock == nil or not made.NBB_clock.shown, true, "no Nanny.Time yet: no clock")
+local T0 = { nanny = { day = 9, clock = "21:03:07", night = 1, moon = "half moon, waning", season = "spring",
+  part = "night", yearname = "the Year of Light", monthname = "the Month of Water", weekdayname = "Q'sday" },
+  real = { hour = 12, year = 2026, day = 7, sec = 0, min = 5, monthname = "December", weekdayname = "Monday" } }
+B.time_info(T0)
+eq(made.NBB_clock and made.NBB_clock.shown, true, "Nanny.Time: the clock shows")
+has(made.NBB_clock.text, "🌗", "at night the moon in its phase")
+has(made.NBB_clock.text, ">21:03<", "...hours and minutes")
+eq(made.NBB_clock.text:find("<div", 1, true), nil, "...on one line while thin")
+eq(made.NBB_chip1.x + made.NBB_chip1.w <= made.NBB_clock.x, true, "...right of the chips")
+eq(made.NBB_clock.x + made.NBB_clock.w, 1200 - 8, "...at the right edge")
+eq(B.moon_glyph("full moon"), "🌕", "full moon")
+eq(B.moon_glyph("crescent moon, waxing"), "🌒", "waxing crescent")
+local full = B.clock_html({ nanny = { part = "evening", clock = "18:40:00", weekdayname = "Q'sday", day = 9 } }, false)
+has(full, "🌇", "evening: its glyph")
+has(full, "evening &#183; Q'sday<", "...the part and the weekday under the time")
+has(B.clock_tip(T0), "Q'sday, day 9 of the Month of Water, the Year of Light", "the tooltip: the date")
+has(B.clock_tip(T0), "real time: Monday 7 December 2026, 12:05", "...and the real time")
+B.time = nil
 S.cmd("rose off")
 eq(S.roseCells.north.shown, false, "'rose off' hides it")
 eq(S.div.shown, false, "...and its line")
@@ -578,6 +599,24 @@ N.gd, N.guildName = { concoction_slots = { max = 42, held = 3 }, concoctions = {
 local ah = S.guild_html()
 has(ah, "concoctions 3/42</span> albedo &#215;2 &#183; nigredo &#215;1", "Alchemy: concoctions held, by name")
 eq(ah:find("rubedo", 1, true), nil, "...none of a kind: left out")
+
+-- stat words as signs on the game's scale, on the card colours
+local cards = S.stat_cards({ str = "crippled", dex = "normal", con = "hindered", int = "empowered" })
+has(cards, "bgcolor='#4a1c1c' style='color:#f0a8a0; padding: 0 3px; white-space:nowrap;'><b>STR</b> &#8722;5<", "STR crippled: -5 on red")
+has(cards, "<b>DEX</b> 0<", "DEX normal: 0")
+has(cards, "<b>CON</b> &#8722;1<", "CON hindered: -1")
+has(cards, "bgcolor='#1e3a1e' style='color:#a8e0a0; padding: 0 3px; white-space:nowrap;'><b>INT</b> +4<", "INT empowered: +4 on green")
+
+-- the harvest's stat from its line, with no bonus in the data
+gmcp.Guild.Strigoi = { str = "crippled" }
+N.gd = {}
+N.on_event(nil, "gmcp.Guild.Strigoi")
+N.sbuffs.on.harvest = nil
+N.harvest_line("fills you", "The magical essence of the dead fills you, granting their power!")
+N.harvest_line("empowers you", "The essence of the dead empowers you!")
+N.on_event(nil, "gmcp.Guild.Strigoi")
+has(S.guild_html(), "<b>harvest</b> Int Con &#183;", "the harvest names the stats its lines raised")
+N.harvest_line("fades")
 
 print(string.format("test_strip: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

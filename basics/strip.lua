@@ -136,18 +136,19 @@ function S.stat_cards(g)
   local temp = type(g.temp) == "table" and g.temp or {}
   local out = {}
   for _, k in ipairs(S.STATS) do
-    local word, wcol
-    if N.stat_word then word, wcol = N.stat_word(g[k]) end
+    local word, wcol, step
+    if N.stat_word then word, wcol, step = N.stat_word(g[k]) end
     if word then
-      out[#out + 1] = string.format("<td bgcolor='#1c1a22' style='color:%s; padding: 0 3px;'><b>%s</b> %s</td>",
-        wcol, k:upper(), esc(word))
+      local bg = (step > 0 and "#1e3a1e") or (step < 0 and "#4a1c1c") or "#1c1a22"
+      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px; white-space:nowrap;'><b>%s</b> %s</td>",
+        bg, wcol, k:upper(), word)
     else
       local d, t = tonumber(g[k]) or 0, tonumber(temp[k]) or 0
       local fg, bg = "#8a8496", "#1c1a22"
       if d > 0 then fg, bg = "#a8e0a0", "#1e3a1e" elseif d < 0 then fg, bg = "#f0a8a0", "#4a1c1c" end
       local num = d == 0 and "0" or string.format("%+d", d)
       local h = t ~= 0 and string.format(" <span style='color:#6fb8e0;'>(%+d)</span>", t) or ""
-      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px;'><b>%s</b> %s%s</td>",
+      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px; white-space:nowrap;'><b>%s</b> %s%s</td>",
         bg, fg, k:upper(), num, h)
     end
   end
@@ -166,6 +167,11 @@ function S.harvest_text(g)
   for _, k in ipairs(S.STATS) do
     local t = tonumber(temp[k]) or 0
     if t ~= 0 then gains[#gains + 1] = string.format("%s%s %+d", k:sub(1, 1):upper(), k:sub(2), t) end
+  end
+  -- the game no longer sends the bonus: the stats its lines named
+  local run = N.sbuffs and N.sbuffs.on.harvest
+  if #gains == 0 and run and type(run.stats) == "table" then
+    for _, s in ipairs(run.stats) do gains[#gains + 1] = s end
   end
   local when = (left == false and "learning") or (left < 0 and (mmss(-left) .. " over")) or mmss(left)
   -- the bar in the line itself, after the time: a widget under the text would sit on it
@@ -211,7 +217,8 @@ function S.guild_html()
     local h = S.harvest_text(g)
     if h then lines[4] = h end
   elseif name == "Druid" then
-    lines[1] = string.format("<b>Druid</b> %s&#183; L%s &#183; %s</span>", grey, esc(g.level or "?"), esc(g.tree or "?"))
+    lines[1] = string.format("<b>Druid</b> %s%s&#183; %s</span>", grey,
+      g.level ~= nil and ("&#183; L" .. esc(g.level) .. " ") or "", esc(g.tree or "?"))
     local pets = {}
     for _, p in ipairs(type(g.pets) == "table" and g.pets or {}) do
       if type(p) == "table" then pets[#pets + 1] = esc(p.name or "?") .. " " .. esc(p.hp or "?") .. "%" end

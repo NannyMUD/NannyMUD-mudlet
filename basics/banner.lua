@@ -199,6 +199,8 @@ function B.fit(w, h)
   local thin = B.thin()
   if thin then exits = {} end
   draw_title()
+  -- the clock is always there, so it holds the right edge and the rest fills in from it
+  x = B.fit_clock(x, h, thin)
   B.rose_cells, B.captions = B.rose_cells or {}, B.captions or {}
   if h >= 66 and not thin then
     local cw, ch = 30, math.floor((h - 10) / 3)
@@ -287,6 +289,93 @@ function B.fit(w, h)
   end
   for i = #terr + 1, #B.chips do B.chips[i]:hide() end
   B.title:resize(math.max(60, x - 16), h)
+end
+
+-- ---- the game's clock (Nanny.Time) ----
+-- glyph, card colour and text colour for each part of the day
+B.PART = {
+  night = { "🌙", "rgba(18,26,66,0.62)", "#c8d4ff" },
+  morning = { "🌅", "rgba(255,150,110,0.22)", "#ffe2d0" },
+  day = { "☀️", "rgba(255,215,110,0.18)", "#fff2c8" },
+  noon = { "☀️", "rgba(255,225,120,0.24)", "#fff6d0" },
+  afternoon = { "🌤️", "rgba(255,200,110,0.18)", "#fff0cc" },
+  evening = { "🌇", "rgba(200,85,55,0.28)", "#ffd8c4" },
+}
+-- the moon in its phase, from the game's words ("half moon, waxing")
+function B.moon_glyph(words)
+  local w = tostring(words or ""):lower()
+  if w:find("new") then return "🌑" end
+  if w:find("full") then return "🌕" end
+  local waning = w:find("wan") ~= nil
+  if w:find("crescent") then return waning and "🌘" or "🌒" end
+  if w:find("half") or w:find("quarter") then return waning and "🌗" or "🌓" end
+  if w:find("gibbous") then return waning and "🌖" or "🌔" end
+  return "🌙"
+end
+
+local CLOCK_W, CLOCK_THIN_W = 150, 104
+function B.clock_html(t, thin)
+  local n = type(t) == "table" and type(t.nanny) == "table" and t.nanny
+  if not n then return nil end
+  local p = B.PART[n.part] or B.PART.day
+  local glyph = (tonumber(n.night) == 1 or n.part == "night") and B.moon_glyph(n.moon) or p[1]
+  local hm = tostring(n.clock or ""):match("^(%d+:%d+)") or "?"
+  if thin then
+    return string.format("<span style='font-size: 12pt;'>%s</span>&nbsp;<span style='font-family: Georgia, serif;"
+      .. " font-size: 11pt; font-weight: bold; color: %s;'>%s</span><span style='font-size: 9pt; color: rgba(255,255,255,0.70);'>"
+      .. "&nbsp;%s &#183; %s</span>", glyph, p[3], hm, esc(n.part or ""), esc(n.weekdayname or ""))
+  end
+  return string.format("<table cellspacing='0' cellpadding='0'><tr><td valign='middle' style='font-size: 20pt;'>%s</td>"
+    .. "<td>&nbsp;&nbsp;</td><td valign='middle'><div style='font-family: Georgia, serif; font-size: 15pt; font-weight: bold;"
+    .. " color: %s;'>%s</div><div style='font-size: 8pt; color: rgba(255,255,255,0.72);'>%s &#183; %s</div></td></tr></table>",
+    glyph, p[3], hm, esc(n.part or ""), esc(n.weekdayname or ""))
+end
+
+function B.clock_tip(t)
+  local n, r = type(t) == "table" and t.nanny or {}, type(t) == "table" and t.real or {}
+  local lines = {
+    string.format("%s, day %s of %s, %s", tostring(n.weekdayname or "?"), tostring(n.day or "?"),
+      tostring(n.monthname or "?"), tostring(n.yearname or "?")),
+    string.format("%s &#183; %s &#183; %s", tostring(n.clock or "?"), tostring(n.season or "?"), tostring(n.moon or "?")),
+  }
+  if type(r) == "table" and r.year then
+    lines[3] = string.format("real time: %s %s %s %s, %02d:%02d", tostring(r.weekdayname or ""), tostring(r.day or ""),
+      tostring(r.monthname or ""), tostring(r.year or ""), tonumber(r.hour) or 0, tonumber(r.min) or 0)
+  end
+  return table.concat(lines, "<br>")
+end
+
+-- place the clock card ending at x; returns where the space left of it ends
+function B.fit_clock(x, h, thin)
+  if not B.time or not B.box then
+    if B.clock then B.clock:hide() end
+    return x
+  end
+  if not B.clock then
+    B.clock = Geyser.Label:new({ name = "NBB_clock", x = 0, y = 0, width = CLOCK_W, height = 40 }, B.box)
+  end
+  local n = B.time.nanny or {}
+  local p = B.PART[n.part] or B.PART.day
+  -- wide enough for its words: "afternoon" is longer than "day"
+  local part = tostring(n.part or "")
+  local sub = part .. " · " .. tostring(n.weekdayname or "")
+  local cw = thin and (CLOCK_THIN_W + 7 * #sub)
+    or (CLOCK_W + math.max(0, 7 * #sub - 90))
+  local ch = thin and (h - 6) or math.min(h - 12, 50)
+  B.clock:setStyleSheet(string.format("QLabel{ background-color: %s; border: 1px solid rgba(255,255,255,0.14);"
+    .. " border-radius: 6px; padding: 0 8px; }", p[2]))
+  B.clock:echo(B.clock_html(B.time, thin))
+  pcall(function() B.clock:setToolTip(B.clock_tip(B.time)) end)
+  x = x - cw
+  B.clock:move(x, math.floor((h - ch) / 2)) ; B.clock:resize(cw, ch) ; B.clock:show()
+  pcall(function() B.clock:raise() end)
+  return x - 10
+end
+
+function B.time_info(v)
+  if type(v) ~= "table" or type(v.nanny) ~= "table" then return end
+  B.time = v
+  if B.on and B.w then pcall(B.fit, B.w, B.h) end
 end
 
 -- ---- the room ----
@@ -479,9 +568,14 @@ if B.handler then killAnonymousEventHandler(B.handler) end
 B.handler = registerAnonymousEventHandler("gmcp.Room.Info", function()
   B.room_info(gmcp.Room and gmcp.Room.Info)
 end)
+if B.timeHandler then killAnonymousEventHandler(B.timeHandler) end
+B.timeHandler = registerAnonymousEventHandler("gmcp.Nanny.Time", function()
+  B.time_info(gmcp.Nanny and gmcp.Nanny.Time)
+end)
 -- the picture layers an older copy made, from before the pictures were taken out
 for _, k in ipairs({ "pic", "dip", "shade" }) do
   if B[k] then pcall(function() B[k]:hide() end) ; B[k] = nil end
 end
 if B.cur then B.cur = { c = B.cur.c or B.DEFAULT, edge = B.cur.edge } end
+if type(gmcp) == "table" and gmcp.Nanny and gmcp.Nanny.Time then B.time = gmcp.Nanny.Time end
 if type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info then B.room_info(gmcp.Room.Info) end
