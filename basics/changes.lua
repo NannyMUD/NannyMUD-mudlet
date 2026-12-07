@@ -6,6 +6,7 @@ NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
     { "A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. 'nanny fx kill off' turns it off, 'nanny fx test' shows it.", "nanny help fx" },
+    { "Tab completes an exit of several commands whole, joined by your command separator ('move rocks;squeeze through gap'), where before it offered each command alone.", "nanny help complete" },
   } },
   { version = "0.11.5", date = "2026-12-07", items = {
     { "Strigoi: the Cooldowns card's bars are back. The game no longer says what is on cooldown, so a bar starts when you send a power and your SP drops, and runs for the length learned before; the rotation's openers skip a power on it again.", "nanny help cd" },

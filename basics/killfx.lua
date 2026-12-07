@@ -9,7 +9,8 @@ local K = N.killfx
 
 K.WINDOW = 3                          -- s between the foe leaving and the XP rising, either order
 K.FPS = 30
-K.SHARDS, K.STARS = 14, 8
+K.SHARDS, K.STARS = 14, 12
+K.STAR_PT, K.STAR_XP = { 3.5, 6.5 }, { 10, 1e6 }   -- star size, pt, from the smallest gain to the largest
 K.POP_AT, K.BURST_AT = 0.2, 0.95      -- s: the XP text pops up, then bursts into stars
 K.GOLD, K.WHITE = { 255, 200, 60 }, { 255, 255, 235 }
 K.SHARD_COL = { { 255, 210, 80 }, { 255, 160, 40 }, { 255, 245, 210 }, { 230, 120, 40 } }
@@ -115,17 +116,24 @@ local function plan_xp(a)
   a.len = 1.8
   if not xp then return end
   a.stars = {}
+  local lo, hi = math.log10(K.STAR_XP[1]), math.log10(K.STAR_XP[2])
+  local f = clamp01((math.log10(math.max(tonumber(a.gain) or 1, 1)) - lo) / (hi - lo))
+  local pt = K.STAR_PT[1] + (K.STAR_PT[2] - K.STAR_PT[1]) * f
+  -- they land where the bar's fill ends, which is where it grows
+  local pr = N.xpProg
+  local fill = pr and tonumber(pr.need) and pr.need > 0 and clamp01(pr.cur / pr.need) or 0
+  local tx = xp.x + math.max(2, math.min(xp.w * fill, xp.w - 2))
   for i = 1, K.STARS do
     local s = { l = label("st" .. i, a.st.box) }
-    s.x0 = a.sx + a.lw * (i - 0.5) / K.STARS
-    s.y0 = a.sy + a.lh / 2
-    s.x1 = xp.x + xp.w * (0.15 + 0.7 * math.random())
+    s.x0 = foe.x + foe.w * (0.25 + 0.75 * math.random()) - 4
+    s.y0 = foe.y - 4 + (foe.h + 8) * math.random()
+    s.x1 = tx
     s.y1 = xp.y + xp.h / 2
     s.cx = (s.x0 + s.x1) / 2 + (math.random() * 2 - 1) * 60
     s.cy = math.min(s.y0, s.y1) - 30 - math.random() * 50
-    s.d = K.BURST_AT + (i - 1) * 0.045
-    s.arrive = s.d + 0.5 + math.random() * 0.2
-    s.size = 13 + math.random(0, 4)
+    s.d = K.BURST_AT + (i - 1) * 0.03 + math.random() * 0.06
+    s.arrive = s.d + 0.5 + math.random() * 0.25
+    s.size = pt * (0.85 + 0.3 * math.random())
     a.stars[i] = s
     a.len = math.max(a.len, s.arrive + 0.5)
   end
@@ -210,11 +218,15 @@ local function draw_stars(a, t)
       local q = 1 - p
       local x = q * q * s.x0 + 2 * q * p * s.cx + p * p * s.x1
       local y = q * q * s.y0 + 2 * q * p * s.cy + p * p * s.y1
-      local box = s.size + 6
+      -- a soft halo behind the star, pulsing
+      local tw = 0.8 + 0.2 * math.sin(t * 40 + i)
+      local box = 2.4 * s.size + 6
       place(s.l, x - box / 2, y - box / 2, box, box)
-      s.l:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignCenter';")
-      s.l:echo(string.format("<span style='color:%s; font-size:%dpt;'>&#9733;</span>",
-        rgba(mix({ 255, 250, 220 }, K.GOLD, p), 0.8 + 0.2 * math.sin(t * 40 + i)), s.size - math.floor(4 * p)))
+      s.l:setStyleSheet(string.format("background-color: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, "
+        .. "stop:0 %s, stop:0.35 %s, stop:1 rgba(255,200,60,0)); qproperty-alignment: 'AlignCenter';",
+        rgba({ 255, 240, 170 }, 0.75 * tw), rgba({ 255, 200, 60 }, 0.3 * tw)))
+      s.l:echo(string.format("<span style='color:%s; font-size:%.1fpt;'>&#9733;</span>",
+        rgba(mix({ 255, 255, 240 }, { 255, 225, 120 }, p), tw), s.size * (1 - 0.25 * p)))
       show(s.l, true)
     else
       show(s.l, false)
@@ -287,9 +299,9 @@ function K.cmd(rest)
     local fh = io.open(file(), "w")
     if fh then fh:write("kill " .. v .. "\n") ; fh:close() end
     say("the kill burst is " .. v .. ".")
-  elseif rest == "test" then
+  elseif rest:match("^test%s*%d*$") then
     if not stage() then say("the vitals pane is not shown, so there is nowhere to play it.") return end
-    K.play("the practice dummy", 1234)
+    K.play("the practice dummy", tonumber(rest:match("%d+")) or 1234)
   else
     say("'nanny fx kill on', 'nanny fx kill off' or 'nanny fx test'.")
   end

@@ -190,6 +190,19 @@ typed = "bo" ; C.peek()
 eq(hint, false, "off: no hint")
 C.cmd("on")
 
+-- an exit of two commands: whole, joined by the player's separator, not each alone
+function roomExists(id) return id == 7 or id == 8 or id == 9 end
+function getSpecialExitsSwap(id) return id == 9 and { ["move rocks;;sqgp"] = 8 } or {} end
+function getCommandSeparator() return ";" end
+arrive(9, { north = 8 })
+eq(sugg["move rocks;sqgp"], true, "two commands, joined by the separator")
+eq(sugg["move rocks"], nil, "...not the first alone")
+eq(sugg.rocks, true, "...its later words still")
+function getCommandSeparator() return "" end
+C.refresh()
+eq(sugg["move rocks"], true, "no separator: each command alone")
+eq(sugg.sqgp, true, "...both of them")
+
 os.remove(getMudletHomeDir() .. "/nanny_complete.txt")
 os.remove(getMudletHomeDir() .. "/nanny_complete_rooms.txt")
 print(string.format("%d checks, %d failed", checks, fail))

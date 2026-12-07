@@ -128,10 +128,15 @@ function C.wanted(num)
   local function add(w)
     if w and w ~= "" and not seen[w] then seen[w] = true ; out[#out + 1] = w end
   end
+  local sep = type(getCommandSeparator) == "function" and getCommandSeparator()
+  if type(sep) ~= "string" then sep = "" end
   for _, e in ipairs(C.exits or {}) do
-    for _, c in ipairs(e.cmds or { e.dir }) do
+    local cmds = e.cmds or { e.dir }
+    -- an exit of several commands is offered whole, joined by the player's separator
+    if #cmds > 1 and sep ~= "" then add(table.concat(cmds, sep)) end
+    for _, c in ipairs(cmds) do
       if not C.COMPASS[c] then
-        add(c)
+        if #cmds == 1 or sep == "" then add(c) end
         -- its later words too ('climb m' Tab); the first starts the whole command already
         local rest = c:match("^%S+%s+(.+)$")
         if rest then for _, w in ipairs(C.words(rest)) do add(w) end end

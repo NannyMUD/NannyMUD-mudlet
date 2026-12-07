@@ -143,7 +143,11 @@ S.draw = function() end
 S.foe.px, S.foe.py, S.foe.pw, S.foe.ph = 400, 30, 300, 20
 S.xp.px, S.xp.py, S.xp.pw, S.xp.ph = 10, 60, 200, 6
 N.strip = S
+N.xpProg = { cur = 50, need = 100 }
 K.play("the gloop", 1234)
+local aim = true
+for _, s in ipairs(K.anim.stars) do if s.x1 ~= 110 then aim = false end end
+eq(aim, true, "every star aims at the end of the fill")
 local sawStar, sawGlow, xpGone = false, false, nil
 ok, err = true, nil
 for i = 1, 120 do

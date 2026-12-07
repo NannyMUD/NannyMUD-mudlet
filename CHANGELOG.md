@@ -9,6 +9,7 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 ### NannyBasics
 
 - A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. 'nanny fx kill off' turns it off, 'nanny fx test' shows it. (`nanny help fx`)
+- Tab completes an exit of several commands whole, joined by your command separator ('move rocks;squeeze through gap'), where before it offered each command alone. (`nanny help complete`)
 
 ## 0.11.5 (2026-12-07)
 
