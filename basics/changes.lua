@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.8", date = "2026-12-07", items = {
     { "Strigoi: the guild bars take the game's 'next' again, now that it sends it, for where the next guild level starts; the costs 'foresee' prints still mark where your level began.", nil },
     { "The strip's session row under the foe is shorter: the experience gained and per hour, with the time since it began on hover, so a guild's figure on its right (the Simyarin's confidence) fits.", "nanny help vitals" },
   } },
