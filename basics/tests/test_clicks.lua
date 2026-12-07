@@ -59,13 +59,11 @@ local sent = {}
 send = function(c) sent[#sent + 1] = c end
 
 NannyXml, NannyBasics = nil, {}
-os.remove(getMudletHomeDir() .. "/nanny_banner_images.txt")
 dofile(HERE .. "xmlcore.lua")
 dofile(HERE .. "clicks.lua")
 dofile(HERE .. "banner.lua")
 local K, B = NannyBasics.clicks, NannyBasics.banner
-eq(B.images, false, "the banner's pictures are off until asked for")
-K.on, B.on, B.images = true, true, true
+K.on, B.on = true, true
 
 -- exits: each way a link, found in order so "north" is not taken from "northeast"
 push("<exit>  There are three obvious exits: northeast, north and meta-down.</exit>")
@@ -121,7 +119,7 @@ eq(made.NBB_exit1.css:find("e8b840", 1, true) ~= nil, true, "an exit to a room t
 eq(made.NBB_exit2.css:find("e8b840", 1, true) == nil, true, "...a known one is not")
 made.NBB_exit2.click()
 eq(sent[#sent], "south", "clicking an exit walks there")
-eq(made.NBB_chip1.text, "✨", "a chip only for what the picture cannot show")
+eq(made.NBB_chip1.text, "✨", "a chip only for what the colour cannot show")
 eq(made.NBB_chip1.tip, "holy", "...with the word on hover")
 eq(made.NBB_chip2, nil, "no chip for forest or road")
 eq(made.NBB_bg.css:find("#e1d7f5", 1, true) ~= nil, true, "holy ground edges the strip in the mapper's holy colour")
@@ -138,140 +136,13 @@ slotted = { id = "nanny:banner", spec = { cb = function(...) B.fit(select(3, ...
 eq(made.NBB_exit2.shown, false, "the buttons left over are hidden")
 eq(made.NBB_chip1.shown, false, "...and the chips")
 eq(made.NBB_bg.css:find("#16161b", 1, true) ~= nil, true, "the cave background")
-eq(B.height(), 72, "one height, with pictures or without: room for the rose")
+eq(B.height(), 72, "one height: room for the rose")
 
--- pictures: the best fit by name, yours before the package's
-local dirs = { [getMudletHomeDir() .. "/NannyBasics/banner"] = { "forest+snow.png", "town.png", "cave.png", "forest.png" },
-               [getMudletHomeDir() .. "/nanny_banner"] = { "cave.png" } }
-lfs = { dir = function(d)
-  local l, i = dirs[d], 0
-  if not l then error("no such folder") end
-  return function() i = i + 1 return l[i] end
-end }
-B.scan()
-eq(B.art.cave.path:find("nanny_banner", 1, true) ~= nil, true, "your own picture replaces the package's")
-local function pick(t) local set, key = B.scene(t) local n, _, ex = B.pick(set, key) return tostring(n) .. (ex and "!" or "") end
-eq(pick({ "forest", "snow" }), "forest+snow!", "an exact fit")
-eq(pick({ "snow", "forest", "road", "heal" }), "forest+snow!", "road and heal do not change the picture")
-eq(pick({ "forest", "snow", "river" }), "forest+snow", "the largest part that has a picture")
-eq(pick({ "jungle", "snow" }), "forest+snow", "a word falls back to its group")
-eq(pick({ "forest", "jungle" }), "forest", "...but its own word first")
-eq(pick({ "urban", "square" }), "town", "urban and square are town")
-B.art.road, B.used.road = { words = { "road" }, vars = { { path = "x" } }, path = "x" }, true
-eq(pick({ "town", "road" }), "town", "a road picture loses to the place it runs through")
-eq(pick({ "urban", "road" }), "town", "...even to a group word")
-eq(pick({ "road", "outdoors" }), "road!","...and shows where nothing else has a picture")
-eq(pick({ "track" }), "road", "a track is a road while it has no picture of its own")
-B.art.road, B.used.road = nil, nil
-eq(pick({ "desert" }), "nil", "no picture for it: the colour")
-eq(select(2, B.scene({ "water", "forest" }, "By the Old Brook")), "forest+river", "plain water by a brook is a river")
-eq(select(2, B.scene({ "water" }, "A quiet pond")), "lake", "...by a pond a lake")
-eq(select(2, B.scene({ "water", "waterside", "outdoors" }, "the coast")), "beach+waterside", "...on the coast a beach")
-eq(select(2, B.scene({ "indoors", "shop" })), "indoors", "shop is a chip while no picture is named for it")
-B.art["indoors+shop"], B.used.shop = { words = { "indoors", "shop" }, vars = { { path = "x" } }, path = "x" }, true
-eq(pick({ "indoors", "shop" }), "indoors+shop!", "...and decides once one is")
-B.art["indoors+shop"], B.used.shop = nil, nil
-eq(select(2, B.scene({ "water" }, "Open water")), "water", "...and stays water without a telling name")
-eq(select(2, B.scene({ "indoors" }, "The River Inn")), "indoors", "a name alone makes no water")
-eq(select(2, B.scene({ "indoors", "heal" }, "The River Inn")), "indoors+tavern", "a healing inn is a tavern")
-eq(select(2, B.scene({ "indoors", "heal" }, "The bakery")), "bakery+indoors", "...a healing bakery a bakery")
-eq(select(2, B.scene({ "indoors", "shop" }, "The village smithy")), "indoors+smithy", "an indoor smithy, shop or not")
-eq(select(2, B.scene({ "forest" }, "The old forge")), "forest", "...but only indoors")
-eq(select(2, B.scene({ "indoors", "holy" }, "The temple of Tymora")), "indoors+temple", "a temple, holy or not")
-eq(select(2, B.scene({ "indoors", "unholy" }, "A dark temple")), "indoors", "...but an unholy one keeps the unholy picture")
-eq(pick({ "indoors", "heal" }), "nil", "...and one with no picture for it falls back as before")
-eq(select(2, B.scene({ "water", "lake" }, "The brook")), "lake+water", "the terrain's own kind of water wins")
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png", "default.png" }
-B.scan()
-eq(pick({ "desert" }), "default", "...or default.png, when there is one")
-eq(pick({ "forest", "snow" }), "forest+snow!", "...which never beats a fit")
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png" }
-B.scan()
-gmcp.Room.Info = { num = 7, name = "A white wood", area = "darkwood", environment = "forest",
-  terrain = { "forest", "snow", "holy" }, exits = {} }
-B.art["forest+snow"].vars[1].meta = { w = 400, h = 72, tint = "#204060" }
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_pic.css:find("forest+snow.png", 1, true) ~= nil, true, "the picture is shown")
-eq(made.NBB_pic.shown, true, "...once")
-eq(made.NBB_bg.css:find("#246d35", 1, true) ~= nil, true, "the strip behind it in the forest's colour")
-eq(made.NBB_bg.css:find("#e1d7f5", 1, true) ~= nil, true, "...still edged for holy ground")
-eq(made.NBB_shade.shown, true, "a shade behind the title on a picture")
-slotted.spec.cb(0, 0, 1000, 72)
-eq(made.NBB_pic.x .. "," .. made.NBB_pic.w, "360,400", "a narrow picture right of the middle, its own width")
-eq(made.NBB_bg.css:find("stop:0.560 #246d35", 1, true) ~= nil, true, "...the colour brightest where it is")
-B.art["forest+snow"].vars[1].meta.w = 1400
-slotted.spec.cb(0, 0, 1000, 72)
-eq(made.NBB_pic.x .. "," .. made.NBB_pic.w, "0,1000", "a wide one across the strip")
--- several of one kind: the room's number picks one
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png", "forest+snow_2.png", "forest+snow.png" }
-B.scan()
-eq(#B.art["forest+snow"].vars, 2, "forest+snow_2 is a second forest+snow, not a picture of its own")
-eq(B.art["forest+snow"].path:find("nanny_banner/forest+snow.png", 1, true) ~= nil, true, "...the plain name first")
-B.art["forest+snow"].vars[1].meta = { w = 400, h = 72, tint = "#204060" }
-B.art["forest+snow"].vars[2].meta = { w = 400, h = 72, tint = "#600000" }
-gmcp.Room.Info.num = 8
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_pic.css:find("forest+snow.png", 1, true) ~= nil, true, "room 8 gets the first")
-gmcp.Room.Info.num = 9
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_pic.css:find("forest+snow_2.png", 1, true) ~= nil, true, "...room 9 the second")
-gmcp.Room.Info.environment = "elsewhere"
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_bg.css:find("#254a6e", 1, true) ~= nil, true, "...an environment without a colour: the kind's first picture's")
-gmcp.Room.Info.environment = "forest"
-gmcp.Room.Info.num = 7
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png" }
-B.scan()
-local m = B.meta({ path = HERE .. "art/tiles/forest.png" })
-eq(m.h == 72 and m.w > 100 and m.tint ~= nil, true, "a real picture's size and tint read from the PNG")
-
--- an update mid-session: the older copy's strip lacks the newer layers, which are made and drawn under the title
-B.pic, B.dip, B.shade = nil, nil, nil
-made.NBB_title.raised = nil
-function made.NBB_title:raise() self.raised = true end
-handlers["gmcp.Room.Info"]()
-eq(B.pic ~= nil and B.dip ~= nil and B.shade ~= nil, true, "an older strip gets the layers it lacks")
-eq(made.NBB_title.raised, true, "...and the title is raised above them")
-
--- what was seen: a room counts once, misses listed first by rooms
-B.seen = {}
-B.note("desert", 1) ; B.note("desert", 2) ; B.note("desert", 1) ; B.note("forest+snow", 3)
-eq(B.seen.desert.n, 2, "two rooms, however often walked")
-local rows = B.seen_list(true)
-eq(#rows == 1 and rows[1].key, "desert", "misses only: the one without a picture")
-B.cmd("wrong")
-eq(B.seen["forest+holy+snow"] == nil and B.seen["forest+snow"].wrong, 1, "'wrong' notes the room's own kind of place")
-
--- 'images off': the colour only, the rose kept
-B.cmd("images off")
-slotted.spec.cb(0, 0, 1000, B.height())
-eq(made.NBB_pic.shown, false, "images off: no picture")
-eq(made.NBB_rosenorth.shown, true, "...the rose still there")
-B.cmd("images on")
-eq(made.NBB_pic.shown, true, "images on: the picture again")
-
--- a room's own picture comes before any by kind of place
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png", "room-7.png" }
-B.scan()
-eq(B.art["room-7"], nil, "room-7.png is not a kind of place")
-gmcp.Room.Info = { num = 7, name = "A white wood", area = "darkwood", environment = "forest",
-  terrain = { "forest", "snow" }, exits = {} }
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_pic.css:find("room-7.png", 1, true) ~= nil, true, "room 7 shows its own picture")
-gmcp.Room.Info.num = 8
-handlers["gmcp.Room.Info"]()
-eq(made.NBB_pic.css:find("forest+snow", 1, true) ~= nil, true, "...room 8 the kind's")
-dirs[getMudletHomeDir() .. "/nanny_banner"] = { "cave.png" }
-B.scan()
-
--- a terrain without a picture: the name decides
-gmcp.Room.Info = { num = 30, name = "The east wood, on a rope bridge", area = "world", environment = "outdoors",
-  terrain = { "bridge", "outdoors" }, exits = {} }
-handlers["gmcp.Room.Info"]()
-eq(B.room.pic, "forest", "no picture for bridge: 'wood' in the name gives forest")
-gmcp.Room.Info.name = "A rope bridge"
-handlers["gmcp.Room.Info"]()
-eq(B.room.pic, nil, "...and nothing when the name tells nothing")
+-- an update from a version with pictures: their layers are hidden and let go
+local oldPic = { hide = function(self) self.hidden = true end }
+B.pic = oldPic
+dofile(HERE .. "banner.lua")
+eq(oldPic.hidden and B.pic == nil, true, "after an update: an old picture layer is hidden and let go")
 
 -- with the mapper: the room's number, exits into other areas, notes and monsters seen
 local area = { [40] = 1, [41] = 1, [42] = 2 }

@@ -4,6 +4,12 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### NannyBasics
+
+- The banner's pictures for the kind of place are gone, and 'nanny banner images', 'seen', 'wrong' and 'pictures' with them: the banner keeps its colour for the kind of place. The package is far smaller for it. (`nanny help banner`)
+
 ## 0.11.2 (2026-12-07)
 
 ### Mapper

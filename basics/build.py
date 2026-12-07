@@ -120,10 +120,5 @@ pkg = os.path.join(here, 'NannyBasics.mpackage')
 with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
-    # the banner's pictures; Mudlet unpacks them to <profile>/NannyBasics/banner
-    tiles = os.path.join(here, 'art', 'tiles')
-    for f in sorted(os.listdir(tiles)) if os.path.isdir(tiles) else []:
-        if f.endswith('.png') and '_preview' not in f:
-            z.write(os.path.join(tiles, f), 'banner/' + f)
 print('build: %s (version %s; %d bytes of Lua: %d border + %d body)'
       % (pkg, m.group(1), len(lua), len(border), len(body)))

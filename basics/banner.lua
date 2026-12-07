@@ -1,6 +1,6 @@
 -- banner.lua: a strip at the top of the main window for the room you are in, from Room.Info:
--- the area and room name, a picture (or a colour) for the kind of place, a chip per terrain and
--- a button per exit. The picture is the one whose name best fits the room's terrain words.
+-- the area and room name over a colour for the kind of place, a chip per special terrain and
+-- a button per exit.
 
 NannyBasics = NannyBasics or {}
 local N = NannyBasics
@@ -16,19 +16,12 @@ if B.on == nil then
   B.on = not (fh and fh:read("*l") == "off")
   if fh then fh:close() end
 end
--- the pictures are off until 'images on': the strip shows the room's colour
-local function images_file() return home() .. "/nanny_banner_images.txt" end
-if B.images == nil then
-  local fh = io.open(images_file(), "r")
-  B.images = (fh and fh:read("*l") == "on") or false
-  if fh then fh:close() end
-end
 
 -- on the tall strip the compass exits form a rose
 B.ROSE = { northwest = { 0, 0 }, north = { 1, 0 }, northeast = { 2, 0 }, west = { 0, 1 }, east = { 2, 1 },
            southwest = { 0, 2 }, south = { 1, 2 }, southeast = { 2, 2 } }
 
--- the background colour for each environment, left to right, when there is no picture
+-- the background colour for each environment, left to right
 B.ENV = {
   forest = { "#0f3d1e", "#1f5f2e" }, jungle = { "#0b4a2a", "#2e7d32" }, swamp = { "#2f3a1c", "#4a5a2a" },
   desert = { "#7a5a22", "#b08c48" }, beach = { "#1f5f7a", "#b09858" }, sand = { "#6a5028", "#9a7c48" },
@@ -56,7 +49,7 @@ B.CHIP = {
   ice = "🧊", snow = "❄️", mud = "🟫", sand = "⏳", grass = "🌿",
   indoors = "🏠", outdoors = "☀️",
 }
--- the chips shown: what the picture cannot tell
+-- the chips shown: what the colour cannot tell
 B.FLAG = { heal = true, shop = true, holy = true, unholy = true }
 -- the edge under the strip for a special place, in the mapper's colours and rank order; the
 -- mapper's own table wins when it is loaded
@@ -76,224 +69,14 @@ function B.edge_of(terrain)
   end
 end
 
--- words that change the picture only when one is named for them (indoors+shop.png): otherwise
--- they show as chips and edges
-B.NOT_SCENE = { heal = true, shop = true, holy = true, unholy = true, road = true, track = true,
-                outdoors = true }
--- the broader group a word falls back to when no picture names the word itself
-B.GROUP = {
-  jungle = "forest", sea = "water", lake = "water", river = "water", waterfilled = "water",
-  waterside = "water", underground = "cave", cliffs = "mountain", hills = "mountain",
-  sand = "desert", beach = "desert", mud = "swamp", meadow = "fields", plain = "fields",
-  grass = "fields", cultivated = "fields", urban = "town", square = "town",
-  ice = "snow", track = "road", path = "road",
-}
--- ways through a place: their picture only where no landscape word has one
-B.WEAK = { road = true, track = true, path = true }
-
 B.ORDER = { north = 1, northeast = 2, east = 3, southeast = 4, south = 5, southwest = 6, west = 7,
             northwest = 8, up = 9, down = 10, ["in"] = 11, out = 12 }
 B.SHORT = { north = "N", northeast = "NE", east = "E", southeast = "SE", south = "S",
             southwest = "SW", west = "W", northwest = "NW", up = "Up", down = "Down" }
 
--- ---- the pictures ----
--- A picture is named by the words it shows, joined by '+': forest+snow.png. Your own folder
--- (nanny_banner in the profile) comes before the package's, so a picture there replaces ours.
-function B.dirs()
-  local d = { home() .. "/nanny_banner", home() .. "/NannyBasics/banner" }
-  -- in development, the tiles beside the source
-  local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
-  if src then d[#d + 1] = src .. "/art/tiles" end
-  return d
-end
-
--- forest_2.png, forest_3.png... are more of forest.png: each room shows one of them
--- room-1234.png is room 1234's own picture, before any by kind of place
-function B.scan()
-  B.art, B.used, B.rooms = {}, {}, {}
-  if type(lfs) ~= "table" then return end
-  for _, d in ipairs(B.dirs()) do
-    pcall(function()
-      for f in lfs.dir(d) do
-        local name = f:match("^(.+)%.png$")
-        local num = name and tonumber(name:match("^room%-(%d+)$"))
-        if num then
-          B.rooms[num] = B.rooms[num] or (d .. "/" .. f):gsub("\\", "/")
-        elseif name and not name:find("_preview$") then
-          local base = name:match("^(.-)_%d+$") or name
-          local a = B.art[base]
-          if not a then
-            local words = {}
-            for w in base:gmatch("[^+]+") do words[#words + 1] = w end
-            a = { words = words, dir = d, vars = {} }
-            B.art[base] = a
-          end
-          if a.dir == d then a.vars[#a.vars + 1] = { path = (d .. "/" .. f):gsub("\\", "/") } end
-        end
-      end
-    end)
-  end
-  B.used = {}
-  for _, a in pairs(B.art) do
-    table.sort(a.vars, function(x, y) return x.path < y.path end)
-    a.path = a.vars[1].path
-    for _, w in ipairs(a.words) do B.used[w] = true end
-  end
-end
-
--- a picture's width and height, and the colour its banner is tinted with ("nanny-tint" in the PNG)
-local function be32(s, i) local a, b, c, d = s:byte(i, i + 3) return ((a * 256 + b) * 256 + c) * 256 + d end
-function B.meta(a)
-  if a.meta then return a.meta end
-  a.meta = {}
-  local fh = io.open(a.path, "rb")
-  if not fh then return a.meta end
-  if fh:read(8) == "\137PNG\r\n\26\n" then
-    while true do
-      local head = fh:read(8)
-      if not head or #head < 8 then break end
-      local len, kind = be32(head, 1), head:sub(5, 8)
-      if kind == "IDAT" or kind == "IEND" or len > 65536 then break end
-      local data = fh:read(len) or ""
-      fh:read(4)
-      if kind == "IHDR" then
-        a.meta.w, a.meta.h = be32(data, 1), be32(data, 5)
-      elseif kind == "tEXt" then
-        local k, v = data:match("^([^%z]+)%z(.*)$")
-        if k == "nanny-tint" and v:match("^#%x%x%x%x%x%x$") then a.meta.tint = v end
-      end
-    end
-  end
-  fh:close()
-  return a.meta
-end
-
--- plain "water" told apart by the room's name: a brook is a river, a pond a lake
-B.WATER_NAMES = { brook = "river", stream = "river", creek = "river", river = "river", ford = "river",
-                  rapids = "river", pond = "lake", pool = "lake", lake = "lake", mere = "lake",
-                  tarn = "lake", sea = "sea", ocean = "sea", shore = "beach", harbour = "sea",
-                  harbor = "sea", bay = "sea", coast = "beach", beach = "beach", strand = "beach",
-                  sands = "beach", jetty = "sea", pier = "sea",
-                  quay = "sea", wharf = "sea", dock = "sea", docks = "sea" }
-
--- a healing place told apart by its name: a pub is a tavern (indoors+tavern.png)
-B.HEAL_NAMES = { pub = "tavern", tavern = "tavern", inn = "tavern", bar = "tavern", alehouse = "tavern",
-                 saloon = "tavern", taproom = "tavern", bakery = "bakery", baker = "bakery",
-                 bakers = "bakery" }
-
--- an indoor room told apart by its name: a forge is a smithy (indoors+smithy.png)
-B.INDOOR_NAMES = { smithy = "smithy", smith = "smithy", blacksmith = "smithy", forge = "smithy",
-                   smithery = "smithy", armoury = "smithy", armory = "smithy", armourer = "smithy",
-                   armorer = "smithy", weaponsmith = "smithy", armoursmith = "smithy",
-                   armorsmith = "smithy", weaponry = "smithy", temple = "temple" }
--- the word each kind's picture is shown over
-B.INDOOR_OVER = { smithy = "shop", temple = "holy" }
-
--- a room whose terrain has no picture: its name decides ("the east coast, on a rope bridge")
-B.NAME_KIND = { forest = "forest", wood = "forest", woods = "forest", grove = "forest", glade = "forest",
-                clearing = "forest", jungle = "jungle", road = "road", path = "road", track = "road",
-                trail = "road", lane = "road", cave = "cave", cavern = "cave", tunnel = "cave",
-                grotto = "cave", mountain = "mountain", mountains = "mountain", peak = "mountain",
-                cliff = "mountain", cliffs = "mountain", ridge = "mountain", hill = "mountain",
-                hills = "mountain", field = "fields", fields = "fields", meadow = "fields",
-                pasture = "fields", farm = "fields", swamp = "swamp", marsh = "swamp", bog = "swamp",
-                fen = "swamp", desert = "desert", dunes = "desert", garden = "garden",
-                street = "town", alley = "town", town = "town", village = "town", city = "town",
-                square = "square", market = "square", bridge = "bridge" }
-function B.name_scene(name)
-  local set = {}
-  for w in (type(name) == "string" and name or ""):lower():gmatch("%a+") do
-    local kind = B.WATER_NAMES[w] or B.NAME_KIND[w]
-    if kind then set[kind] = true return set, kind end
-  end
-  return set, ""
-end
-
 function B.has(terrain, word)
   for _, t in ipairs(type(terrain) == "table" and terrain or {}) do if t == word then return true end end
   return false
-end
-function B.has_heal(terrain) return B.has(terrain, "heal") end
-
--- the words of a room's terrain that decide its picture, and the name they go by
-function B.scene(terrain, name)
-  if not B.art then B.scan() end
-  local set = {}
-  for _, t in ipairs(type(terrain) == "table" and terrain or {}) do
-    if not B.NOT_SCENE[t] or B.used[t] or B.used[B.GROUP[t] or ""] then set[t] = true end
-  end
-  if set.water and not (set.river or set.lake or set.sea) and type(name) == "string" then
-    for w in name:lower():gmatch("%a+") do
-      local kind = B.WATER_NAMES[w]
-      if kind then set.water = nil ; set[kind] = true break end
-    end
-  end
-  if B.has_heal(terrain) and type(name) == "string" then
-    for w in name:lower():gmatch("%a+") do
-      local kind = B.HEAL_NAMES[w]
-      if kind then set.heal = nil ; set[kind] = true break end
-    end
-  end
-  -- an unholy temple keeps the unholy picture
-  if set.indoors and type(name) == "string" and not B.has(terrain, "unholy") then
-    for w in name:lower():gmatch("%a+") do
-      local kind = B.INDOOR_NAMES[w]
-      if kind then set[B.INDOOR_OVER[kind]] = nil ; set[kind] = true break end
-    end
-  end
-  local list = {}
-  for t in pairs(set) do list[#list + 1] = t end
-  table.sort(list)
-  return set, table.concat(list, "+")
-end
-
--- the picture that fits best: every word of its name in the room, the room's own words before
--- their groups, more words before fewer. nil, or name, path and whether it fits exactly.
-function B.pick(set, key)
-  if not B.art then B.scan() end
-  if B.art[key] then return key, B.art[key].path, true end
-  local wide = {}
-  for w in pairs(set) do wide[w] = 2 ; if B.GROUP[w] and not set[B.GROUP[w]] then wide[B.GROUP[w]] = 1 end end
-  local best, bestScore
-  for name, a in pairs(B.art) do
-    local score = 0
-    for _, w in ipairs(a.words) do
-      if not wide[w] then score = nil break end
-      score = score + wide[w] * (B.WEAK[w] and 0.25 or 1)
-    end
-    if score and (not bestScore or score > bestScore or (score == bestScore and name < best)) then
-      best, bestScore = name, score
-    end
-  end
-  if best then return best, B.art[best].path, false end
-  if B.art.default then return "default", B.art.default.path, false end
-end
-
--- ---- what was seen, for the next pictures to make ----
-local function seen_file() return home() .. "/nanny_banner_seen.lua" end
-function B.seen_load()
-  B.seen = {}
-  if type(table.load) == "function" and io.open(seen_file(), "r") then pcall(table.load, seen_file(), B.seen) end
-end
-local function seen_save()
-  if type(table.save) ~= "function" then return end
-  if type(tempTimer) ~= "function" then pcall(table.save, seen_file(), B.seen) return end
-  if B.saveT then return end
-  B.saveT = tempTimer(30, function() B.saveT = nil ; pcall(table.save, seen_file(), B.seen) end)
-end
-
--- one room seen with this combination; a room counts once, however often you walk through
-function B.note(key, num)
-  if key == "" then return end
-  if not B.seen then B.seen_load() end
-  local s = B.seen[key]
-  if not s then s = { n = 0, rooms = {}, wrong = 0 } ; B.seen[key] = s end
-  num = tonumber(num) or -1
-  if num <= 0 or not s.rooms[num] then
-    s.n = s.n + 1
-    if num > 0 then s.rooms[num] = true end
-    seen_save()
-  end
 end
 
 -- ---- colour and motion ----
@@ -328,25 +111,6 @@ local function css_bg(c, edge)
   return string.format("background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %s, stop:1 %s);",
     c[1], c[2]) .. edge_css(edge)
 end
--- the strip behind a picture, in the picture's own colour: dim at the left under the title,
--- brightest where the picture is (cx, a share of the width), half way at the right end
-local function scale(h, k)
-  local c = rgb(h)
-  return hex({ math.min(255, math.floor(c[1] * k + 0.5)), math.min(255, math.floor(c[2] * k + 0.5)),
-               math.min(255, math.floor(c[3] * k + 0.5)) })
-end
-local function css_tint(m, c, edge, cx)
-  if not m.tint then return css_bg(c, edge) end
-  cx = math.max(0.05, math.min(0.95, cx))
-  return string.format("background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %s, stop:%.3f %s,"
-    .. " stop:1 %s);", scale(m.tint, 0.3), cx, scale(m.tint, 1.15), scale(m.tint, 0.6)) .. edge_css(edge)
-end
-local function css_pic(path)
-  return "background-color: rgba(0,0,0,0); background-image: url(" .. path .. ");"
-    .. " background-repeat: no-repeat; background-position: center;"
-end
-local SHADE_CSS = "background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(0,0,0,0.88),"
-  .. " stop:0.28 rgba(0,0,0,0.55), stop:0.5 rgba(0,0,0,0));"
 local EXIT_CSS = {
   [false] = "QLabel{ background-color: rgba(0,0,0,0.45); color: #f0f0f0; font-weight: bold; font-size: 9pt;"
     .. " border: 1px solid rgba(255,255,255,0.28); border-radius: 4px; qproperty-alignment: AlignCenter; }"
@@ -369,29 +133,21 @@ local CAPTION_CSS = "QLabel{ background-color: rgba(10,30,70,0.55); color: #c8d8
   .. " border-radius: 3px; padding: 0 4px; qproperty-alignment: 'AlignVCenter | AlignRight'; }"
   .. " QLabel::hover{ background-color: rgba(140,170,255,0.30); color: #ffffff; }"
 
--- drawn bottom to top: background, the picture, the dip a change of picture fades through, the
--- shade behind the title, the title, then chips and buttons
+-- drawn bottom to top: background, the title, then chips and buttons
 -- A widget left by an older copy of this file is kept (an update reloads it mid-session), so
 -- each one is made only when missing, and those that belong on top are raised again.
 local function build()
-  if B.box and B.pic and B.dip and B.shade then return end
+  if B.box and B.title then return end
   local older = B.box ~= nil
-  local function full(name) return Geyser.Label:new({ name = name, x = 0, y = 0, width = "100%", height = "100%" }, B.box) end
   B.box = B.box or Geyser.Container:new({ name = "NBB_box", x = 0, y = 0, width = 100, height = B.H })
-  B.bg = B.bg or full("NBB_bg")
-  if not B.pic then
-    B.pic = Geyser.Label:new({ name = "NBB_pic", x = 0, y = 0, width = 10, height = 10 }, B.box)
-    B.pic:hide()
-  end
-  if not B.dip then B.dip = full("NBB_dip") ; B.dip:hide() end
-  if not B.shade then B.shade = full("NBB_shade") ; B.shade:setStyleSheet(SHADE_CSS) ; B.shade:hide() end
+  B.bg = B.bg or Geyser.Label:new({ name = "NBB_bg", x = 0, y = 0, width = "100%", height = "100%" }, B.box)
   if not B.title then
     B.title = Geyser.Label:new({ name = "NBB_title", x = 12, y = 0, width = 300, height = B.H }, B.box)
     B.title:setStyleSheet("background-color: rgba(0,0,0,0);")
   end
   B.chips, B.exits = B.chips or {}, B.exits or {}
   if older then
-    for _, l in ipairs({ B.dip, B.shade, B.title, unpack(B.chips) }) do pcall(function() l:raise() end) end
+    for _, l in ipairs({ B.title, unpack(B.chips) }) do pcall(function() l:raise() end) end
     for _, l in ipairs(B.exits) do pcall(function() l:raise() end) end
   end
   B.cur = B.cur or { c = B.DEFAULT }
@@ -433,23 +189,10 @@ local function draw_title()
     r.num and r.num > 0 and ("<span style='color: rgba(255,255,255,0.45);'> &#183; " .. r.num .. "</span>") or ""))
 end
 
--- the picture labels: each one made later is drawn over the one before, the layers above raised again
--- the picture once, right of the middle, over its own tint; one wider than the strip is centred and cut
-local function place_pic(w, h)
-  local cur = B.cur
-  if not cur or not cur.path then return end
-  local pw = cur.meta.w or w
-  local x = pw >= w and 0 or math.max(0, math.min(w - pw, math.floor(w * 0.56 - pw / 2)))
-  B.bg:setStyleSheet(css_tint(cur.kind or cur.meta, cur.c, cur.edge, (x + math.min(pw, w) / 2) / w))
-  B.pic:setStyleSheet(css_pic(cur.path))
-  B.pic:move(x, 0) ; B.pic:resize(math.min(pw, w), h - 2) ; B.pic:show()
-end
-
 -- lay the strip out in a w x h box: the title on the left, then chips and exit buttons right-aligned
 function B.fit(w, h)
   if not B.box then return end
   B.w, B.h = w, h
-  place_pic(w, h)
   local r = B.room or {}
   local x = w - 8
   local exits = r.exits_sorted or {}
@@ -644,16 +387,6 @@ function B.go(e)
   for _, c in ipairs(e.cmds or { e.dir }) do send(c) end
 end
 
--- fade the picture area through black to the new picture
-local function dip(apply)
-  B.dip:show()
-  apply()
-  tween("dip", 300, function(t)
-    B.dip:setStyleSheet(string.format("background-color: rgba(0,0,0,%.2f);", (1 - ease(t)) * 0.85))
-    if t >= 1 then B.dip:hide() end
-  end)
-end
-
 function B.room_info(v)
   if type(v) ~= "table" or not B.on then return end
   build()
@@ -662,47 +395,17 @@ function B.room_info(v)
     if B.CHIP[t] and B.FLAG[t] then terr[#terr + 1] = { icon = B.CHIP[t], tip = t, short = B.CHIP_WORD[t] } end
   end
   for _, c in ipairs(B.map_chips(tonumber(v.num))) do terr[#terr + 1] = c end
-  local set, key = B.scene(v.terrain, v.name)
-  B.note(key, v.num)
-  local name, path, exact = B.pick(set, key)
-  if not name or name == "default" then
-    local n2, p2 = B.pick(B.name_scene(v.name))
-    if n2 and n2 ~= "default" then name, path, exact = n2, p2, false end
-  end
-  if not B.images then path = nil end
   B.room = { area = v.area, name = v.name, num = tonumber(v.num), chips = terr,
-             exits_sorted = sorted_exits(v.exits, tonumber(v.num)),
-             key = key, pic = name, exact = exact }
+             exits_sorted = sorted_exits(v.exits, tonumber(v.num)) }
+  -- the strip is the room's environment colour, faded in from the last one
   local c = B.ENV[v.environment or ""] or B.DEFAULT
   local from = B.cur
-  -- of several of a kind, the room's number picks one, so a room keeps its picture
-  local a = path and B.art[name]
-  local var = a and a.vars[(math.floor(tonumber(v.num) or 0) % #a.vars) + 1]
-  local own = B.images and B.rooms and B.rooms[tonumber(v.num)]
-  if own then var, a, B.room.pic, B.room.exact = { path = own }, nil, "room-" .. v.num, true end
-  path = var and var.path
-  -- the strip behind is the room's environment colour; for one without, the kind's own colour
-  -- (forest.png's, whichever forest shows)
-  local kind = B.ENV[v.environment or ""] and { tint = c[2] } or (a and B.meta(a.vars[1]))
-    or (var and B.meta(var))
-  B.cur = { c = c, edge = edge, path = path, meta = var and B.meta(var), kind = kind }
-  if path then
-    if path ~= from.path or edge ~= from.edge then
-      dip(function() if B.w then place_pic(B.w, B.h) end end)
-    elseif B.w and (kind and kind.tint) ~= (from.kind and from.kind.tint) then
-      place_pic(B.w, B.h)
-    end
-    B.shade:show()
-  else
-    B.pic:hide()
-    B.shade:hide()
-    if c[1] ~= from.c[1] or c[2] ~= from.c[2] or edge ~= from.edge or from.path then
-      local fc = from.path and B.DEFAULT or from.c
-      tween("bg", 450, function(t)
-        local k = ease(t)
-        B.bg:setStyleSheet(css_bg({ mix(fc[1], c[1], k), mix(fc[2], c[2], k) }, edge))
-      end)
-    end
+  B.cur = { c = c, edge = edge }
+  if c[1] ~= from.c[1] or c[2] ~= from.c[2] or edge ~= from.edge then
+    tween("bg", 450, function(t)
+      local k = ease(t)
+      B.bg:setStyleSheet(css_bg({ mix(from.c[1], c[1], k), mix(from.c[2], c[2], k) }, edge))
+    end)
   end
   draw_title()
   -- a new room only redraws the banner; the panes are laid out again only for a new height
@@ -743,27 +446,7 @@ function B.slot()
   })
 end
 
--- the combinations seen, most rooms first, and the picture each one gets
-function B.seen_list(only_misses)
-  if not B.seen then B.seen_load() end
-  local rows = {}
-  for key, s in pairs(B.seen) do
-    local set = {}
-    for w in key:gmatch("[^+]+") do set[w] = true end
-    local name, _, exact = B.pick(set, key)
-    if not (only_misses and exact) then
-      rows[#rows + 1] = { key = key, n = s.n, wrong = s.wrong or 0, pic = name, exact = exact }
-    end
-  end
-  table.sort(rows, function(a, b)
-    if a.wrong ~= b.wrong then return a.wrong > b.wrong end
-    if a.n ~= b.n then return a.n > b.n end
-    return a.key < b.key
-  end)
-  return rows
-end
-
--- nanny banner [on|off|images on|off|seen [all]|wrong|pictures]
+-- nanny banner [on|off]
 function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if rest == "on" or rest == "off" then
@@ -771,50 +454,8 @@ function B.cmd(rest)
     local fh = io.open(file(), "w")
     if fh then fh:write(rest) ; fh:close() end
     if B.on then B.room_info(type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info) else B.slot() end
-  elseif rest == "images on" or rest == "images off" then
-    B.images = rest == "images on"
-    local fh = io.open(images_file(), "w")
-    if fh then fh:write(B.images and "on" or "off") ; fh:close() end
-    B.cur = { c = B.DEFAULT }
-    B.room_info(type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info)
-    say(B.images and "the banner shows a picture for each kind of place."
-        or "the banner shows the room's colour only, no pictures.")
-  elseif rest == "seen" or rest == "seen all" then
-    local rows = B.seen_list(rest == "seen")
-    if #rows == 0 then say("nothing to list yet: walk around, and each kind of place you pass is counted.") return end
-    say((rest == "seen" and "kinds of place without a picture of their own" or "kinds of place seen")
-        .. ", most rooms first ('nanny banner seen all' lists every one):")
-    for i = 1, math.min(#rows, 20) do
-      local r = rows[i]
-      cecho(string.format("\n  %-32s %4d room(s)%s  %s", r.key, r.n,
-        r.wrong > 0 and string.format(", %d wrong", r.wrong) or "",
-        r.exact and "<green>its own picture<reset>"
-          or (r.pic and ("<yellow>nearest: " .. r.pic .. "<reset>") or "<red>no picture<reset>")))
-    end
-    cecho("\n")
-  elseif rest == "wrong" then
-    local r = B.room
-    if not r or not r.key or r.key == "" then say("no kind of place to note here.") return end
-    if not B.seen then B.seen_load() end
-    B.seen[r.key] = B.seen[r.key] or { n = 1, rooms = {}, wrong = 0 }
-    B.seen[r.key].wrong = (B.seen[r.key].wrong or 0) + 1
-    seen_save()
-    say("noted: " .. r.key .. " with " .. (r.pic and ("the picture " .. r.pic) or "no picture")
-        .. " feels wrong. 'nanny banner seen' lists it first.")
-  elseif rest == "pictures" then
-    B.scan()
-    local names = {}
-    for n in pairs(B.art) do names[#names + 1] = n end
-    table.sort(names)
-    say(#names .. " picture(s): " .. table.concat(names, ", ") .. ". Yours go in " .. B.dirs()[1]
-        .. ", named by their words ('forest+snow.png'); 'nanny banner pictures' again after adding one.")
-    if B.room then B.room_info(gmcp.Room and gmcp.Room.Info) end
   else
-    local r = B.room
-    say("the room banner is " .. (B.on and "on" or "off") .. "."
-        .. (r and r.key and r.key ~= "" and (" Here: " .. r.key .. ", "
-          .. (r.exact and "its own picture" or r.pic and ("the picture " .. r.pic) or "no picture") .. ".") or "")
-        .. " 'nanny banner on|off|images on|off|seen|wrong|pictures'.")
+    say("the room banner is " .. (B.on and "on" or "off") .. ". 'nanny banner on|off'.")
   end
 end
 
@@ -825,5 +466,9 @@ if B.handler then killAnonymousEventHandler(B.handler) end
 B.handler = registerAnonymousEventHandler("gmcp.Room.Info", function()
   B.room_info(gmcp.Room and gmcp.Room.Info)
 end)
-B.art = nil
+-- the picture layers an older copy made, from before the pictures were taken out
+for _, k in ipairs({ "pic", "dip", "shade" }) do
+  if B[k] then pcall(function() B[k]:hide() end) ; B[k] = nil end
+end
+if B.cur then B.cur = { c = B.cur.c or B.DEFAULT, edge = B.cur.edge } end
 if type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info then B.room_info(gmcp.Room.Info) end

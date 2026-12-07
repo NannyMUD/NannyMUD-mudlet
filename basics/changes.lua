@@ -4,6 +4,9 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "The banner's pictures for the kind of place are gone, and 'nanny banner images', 'seen', 'wrong' and 'pictures' with them: the banner keeps its colour for the kind of place. The package is far smaller for it.", "nanny help banner" },
+  } },
   { version = "0.11.2", date = "2026-12-07", items = {
     { "On the vitals strip the foe's gauge is as tall as HP; under it, for every guild but the Strigoi, the session so far: experience gained, per hour, and the time.", "nanny help vitals" },
     { "Walking from room to room no longer lays out every pane again: the banner redraws by itself, which makes a fast speedwalk smoother.", "nanny help banner" },
