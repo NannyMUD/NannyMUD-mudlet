@@ -1,0 +1,299 @@
+-- killfx.lua: a kill, seen as the foe leaving the fight while your experience rises, plays a
+-- short burst on the foe's gauge: a flash, shards, "SLAIN" and the experience gained, which in
+-- the strip bursts into stars that fly to the XP bar.
+
+NannyBasics = NannyBasics or {}
+local N = NannyBasics
+N.killfx = N.killfx or {}
+local K = N.killfx
+
+K.WINDOW = 3                          -- s between the foe leaving and the XP rising, either order
+K.FPS = 30
+K.SHARDS, K.STARS = 14, 8
+K.POP_AT, K.BURST_AT = 0.2, 0.95      -- s: the XP text pops up, then bursts into stars
+K.GOLD, K.WHITE = { 255, 200, 60 }, { 255, 255, 235 }
+K.SHARD_COL = { { 255, 210, 80 }, { 255, 160, 40 }, { 255, 245, 210 }, { 230, 120, 40 } }
+
+local function now() return (type(getEpoch) == "function" and getEpoch()) or os.time() end
+local function file() return getMudletHomeDir() .. "/nanny_fx.txt" end
+local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
+local function esc(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
+local function commas(n) return N.commas and N.commas(n) or tostring(n) end
+
+if K.on == nil then
+  K.on = true
+  local fh = io.open(file(), "r")
+  if fh then K.on = not (fh:read("*l") or ""):find("off", 1, true) ; fh:close() end
+end
+
+-- ---- seeing a kill ----
+
+local function name_of(v)
+  local n = type(v) == "table" and v.name
+  return (n and n ~= "") and n or nil
+end
+
+local function match()
+  local l, g = K.lost, K.gain
+  if not (l and g) or math.abs(l.t - g.t) > K.WINDOW then return end
+  K.lost, K.gain = nil, nil
+  if K.on then K.play(l.name, g.n) end
+end
+
+-- Char.Foe: a foe gone, or replaced by another, may have died
+function K.foe(v)
+  local name = name_of(v)
+  if K.cur and name ~= K.cur then K.lost = { name = K.cur, t = now() } ; match() end
+  K.cur = name
+end
+
+-- Char.Status: experience gained; the first message only sets where it stands
+function K.status(v)
+  local e = type(v) == "table" and tonumber(v.exp)
+  if not e then return end
+  local before = K.exp
+  K.exp = e
+  if before and e > before then K.gain = { n = e - before, t = now() } ; match() end
+end
+
+-- ---- the burst ----
+
+local function rgba(c, a) return string.format("rgba(%d,%d,%d,%.2f)", c[1], c[2], c[3], math.max(0, math.min(a, 1))) end
+local function mix(a, b, f) return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f } end
+local function clamp01(x) return math.max(0, math.min(x, 1)) end
+local function ease_out(x) x = clamp01(x) ; return 1 - (1 - x) ^ 3 end
+
+-- a widget's box in the pane's own pixels
+local function rect(w, box)
+  local ok, r = pcall(function()
+    return { x = w:get_x() - box:get_x(), y = w:get_y() - box:get_y(), w = w:get_width(), h = w:get_height() }
+  end)
+  return ok and r and r.w and r.w > 0 and r or nil
+end
+
+local function label(key, box)
+  K.w = K.w or {}
+  local l = K.w[key]
+  if not l then
+    l = Geyser.Label:new({ name = "NannyKill_" .. key, x = 0, y = 0, width = 1, height = 1 }, box)
+    pcall(enableClickthrough, "NannyKill_" .. key)
+    K.w[key] = l
+  end
+  return l
+end
+
+local function show(l, on) pcall(function() if on then l:show() else l:hide() end end) end
+local function hide_all() for _, l in pairs(K.w or {}) do show(l, false) end end
+
+local function place(l, x, y, w, h)
+  pcall(function() l:move(math.floor(x + 0.5), math.floor(y + 0.5)) ; l:resize(math.floor(w + 0.5), math.floor(h + 0.5)) end)
+end
+
+local function strip_on()
+  local S = N.strip
+  return type(S) == "table" and S.style == "strip" and S.box and S.foe and S
+end
+
+-- the gauge it plays on, the pane it plays in, and in the strip the XP bar the stars fly to
+local function stage()
+  local c = N.comps and N.comps.vitals
+  local box = c and c.box
+  if not box then return nil end
+  local S = strip_on()
+  local foe = rect(S and S.foe or N.foe, box)
+  if not foe then return nil end
+  return { box = box, foe = foe, xp = S and rect(S.xp, box) or nil }
+end
+
+-- the XP text's place, and its stars' paths: each leaves from a point along the text after the
+-- one before, on a curve over to a point of the XP bar, speeding up as it goes
+local function plan_xp(a)
+  local foe, xp = a.st.foe, a.st.xp
+  a.txt = "+" .. commas(a.gain) .. " XP"
+  a.lw, a.lh = 14 + 11 * #a.txt, 28
+  a.sx, a.sy = foe.x + foe.w - a.lw - 4, math.max(foe.y + (foe.h - a.lh) / 2, 0)
+  a.len = 1.8
+  if not xp then return end
+  a.stars = {}
+  for i = 1, K.STARS do
+    local s = { l = label("st" .. i, a.st.box) }
+    s.x0 = a.sx + a.lw * (i - 0.5) / K.STARS
+    s.y0 = a.sy + a.lh / 2
+    s.x1 = xp.x + xp.w * (0.15 + 0.7 * math.random())
+    s.y1 = xp.y + xp.h / 2
+    s.cx = (s.x0 + s.x1) / 2 + (math.random() * 2 - 1) * 60
+    s.cy = math.min(s.y0, s.y1) - 30 - math.random() * 50
+    s.d = K.BURST_AT + (i - 1) * 0.045
+    s.arrive = s.d + 0.5 + math.random() * 0.2
+    s.size = 13 + math.random(0, 4)
+    a.stars[i] = s
+    a.len = math.max(a.len, s.arrive + 0.5)
+  end
+end
+
+function K.play(name, gain)
+  local st = stage()
+  if not st then return end
+  if K.timer then pcall(killTimer, K.timer) ; K.timer = nil end
+  if K.anim and K.anim.glow then K.glow_xp(nil) end
+  if K.wBox ~= st.box then K.w, K.wBox = nil, st.box end
+  local box = st.box
+  local a = { t0 = now(), st = st, name = name, gain = gain, shards = {}, len = 1.6 }
+  for _, k in ipairs({ "glow", "flash", "text", "xp" }) do label(k, box) end
+  for i = 1, K.SHARDS do
+    local s = { l = label("s" .. i, box) }
+    s.x = st.foe.x + math.random() * st.foe.w
+    s.y = st.foe.y + st.foe.h * (0.3 + 0.4 * math.random())
+    s.vx = (math.random() * 2 - 1) * 110
+    s.vy = -40 - math.random() * 150
+    s.size = 3 + math.random(0, 3)
+    s.life = 0.8 + math.random() * 0.5
+    s.col = K.SHARD_COL[math.random(#K.SHARD_COL)]
+    s.l:setStyleSheet("background-color: " .. rgba(s.col, 1) .. "; border-radius: 1px;")
+    a.shards[i] = s
+  end
+  if gain then plan_xp(a) end
+  K.anim = a
+  hide_all()
+  for _, l in pairs(K.w) do pcall(function() l:raise() end) end
+  K.frame()
+  if type(tempTimer) == "function" then
+    K.timer = tempTimer(1 / K.FPS, function() K.frame() end, true)
+  end
+end
+
+-- the XP bar lit by the stars that landed, f from 0 to 1; nil puts it back as it was
+function K.glow_xp(f, a)
+  local S = strip_on()
+  if not (S and S.xp) then return end
+  local w = K.w and K.w.glow
+  if f and f > 0 then
+    local c = mix({ 106, 79, 176 }, { 255, 240, 160 }, f)
+    pcall(function() S.xp.front:setStyleSheet("background-color: " .. rgba(c, 1) .. "; border-radius: 2px;") end)
+    local xp = a and a.st.xp
+    if w and xp then
+      place(w, xp.x - 4, xp.y - 4, xp.w + 8, xp.h + 8)
+      w:setStyleSheet("background-color: " .. rgba({ 255, 215, 90 }, 0.5 * f) .. "; border-radius: 5px;")
+      show(w, true)
+    end
+  else
+    if w then show(w, false) end
+    pcall(S.restyle) ; pcall(S.draw)
+  end
+end
+
+-- the XP text: pops up by the gauge's right end; in the strip it bursts into stars, in classic
+-- it floats up and fades
+local function draw_xp(a, t)
+  local w = K.w.xp
+  local xt = t - K.POP_AT
+  local al = 1
+  if a.stars then al = 1 - clamp01((t - K.BURST_AT) / 0.12)
+  else al = 1 - clamp01((t - 1.0) / 0.5) end
+  if xt <= 0 or al <= 0 then show(w, false) return end
+  local pt = xt < 0.12 and 7 + 10 * ease_out(xt / 0.12) or 17 - 5 * ease_out((xt - 0.12) / 0.15)
+  local y = a.sy - (a.stars and 0 or 24 * ease_out((t - 0.8) / 0.8))
+  place(w, a.sx, math.max(y, 0), a.lw, a.lh)
+  w:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignRight | AlignVCenter';")
+  w:echo(string.format("<span style='color:%s; font-size:%dpt; font-weight:bold;'>%s</span>",
+    rgba({ 150, 240, 120 }, al), math.floor(pt + 0.5), a.txt))
+  show(w, true)
+end
+
+local function draw_stars(a, t)
+  local lit = 0
+  for i, s in ipairs(a.stars) do
+    if t < s.d then
+      show(s.l, false)
+    elseif t < s.arrive then
+      local p = ((t - s.d) / (s.arrive - s.d)) ^ 2
+      local q = 1 - p
+      local x = q * q * s.x0 + 2 * q * p * s.cx + p * p * s.x1
+      local y = q * q * s.y0 + 2 * q * p * s.cy + p * p * s.y1
+      local box = s.size + 6
+      place(s.l, x - box / 2, y - box / 2, box, box)
+      s.l:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignCenter';")
+      s.l:echo(string.format("<span style='color:%s; font-size:%dpt;'>&#9733;</span>",
+        rgba(mix({ 255, 250, 220 }, K.GOLD, p), 0.8 + 0.2 * math.sin(t * 40 + i)), s.size - math.floor(4 * p)))
+      show(s.l, true)
+    else
+      show(s.l, false)
+      lit = math.max(lit, 1 - (t - s.arrive) / 0.45)
+    end
+  end
+  if lit > 0 then a.glow = true ; K.glow_xp(lit, a)
+  elseif a.glow then a.glow = nil ; K.glow_xp(nil) end
+end
+
+-- one frame of the burst; the last one hides it all
+function K.frame()
+  local a = K.anim
+  if not a then return end
+  local t = now() - a.t0
+  local foe, w = a.st.foe, K.w
+  if t >= a.len then
+    if K.timer then pcall(killTimer, K.timer) ; K.timer = nil end
+    K.anim = nil
+    hide_all()
+    if a.glow then K.glow_xp(nil) end
+    return
+  end
+  -- the flash: white to gold, fading
+  local ff = t / 0.45
+  if ff < 1 then
+    place(w.flash, foe.x, foe.y, foe.w, foe.h)
+    w.flash:setStyleSheet("background-color: " .. rgba(mix(K.WHITE, K.GOLD, ff), 0.9 * (1 - ff)) .. "; border-radius: 3px;")
+    show(w.flash, true)
+  else
+    show(w.flash, false)
+  end
+  -- the shards: thrown up and out, falling, fading
+  for _, s in ipairs(a.shards) do
+    if t < s.life then
+      place(s.l, s.x + s.vx * t, s.y + s.vy * t + 190 * t * t, s.size, s.size)
+      s.l:setStyleSheet("background-color: " .. rgba(s.col, 1 - t / s.life) .. "; border-radius: 1px;")
+      show(s.l, true)
+    else
+      show(s.l, false)
+    end
+  end
+  -- SLAIN: swells past its size, settles, fades
+  local fade = 1 - clamp01((t - 1.1) / 0.4)
+  if fade > 0 then
+    local pt = t < 0.15 and 8 + 10 * ease_out(t / 0.15) or 18 - 4 * ease_out((t - 0.15) / 0.2)
+    local th = math.max(foe.h + 14, 26)
+    place(w.text, foe.x, math.max(foe.y + (foe.h - th) / 2, 0), foe.w, th)
+    w.text:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignCenter';")
+    w.text:echo(string.format("<span style='color:%s; font-size:%dpt; font-weight:bold;'>SLAIN</span>"
+      .. "<span style='color:%s; font-size:9pt;'>&nbsp;&nbsp;%s</span>",
+      rgba(K.GOLD, fade), math.floor(pt + 0.5), rgba({ 240, 230, 210 }, fade * clamp01(t / 0.3)), esc(a.name or "")))
+    show(w.text, true)
+  else
+    show(w.text, false)
+  end
+  if a.txt then draw_xp(a, t) end
+  if a.stars then draw_stars(a, t) end
+end
+
+-- ---- the command ----
+
+function K.cmd(rest)
+  rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local v = rest:match("^kill%s*(%a*)$")
+  if rest == "" or v == "" then
+    say("the kill burst is " .. (K.on and "on" or "off") .. ". 'nanny fx kill on|off', 'nanny fx test' to see it.")
+  elseif v == "on" or v == "off" then
+    K.on = v == "on"
+    local fh = io.open(file(), "w")
+    if fh then fh:write("kill " .. v .. "\n") ; fh:close() end
+    say("the kill burst is " .. v .. ".")
+  elseif rest == "test" then
+    if not stage() then say("the vitals pane is not shown, so there is nowhere to play it.") return end
+    K.play("the practice dummy", 1234)
+  else
+    say("'nanny fx kill on', 'nanny fx kill off' or 'nanny fx test'.")
+  end
+end
+
+N.verbs = N.verbs or {}
+N.verbs.fx = K.cmd

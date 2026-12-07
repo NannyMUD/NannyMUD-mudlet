@@ -4,6 +4,12 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### NannyBasics
+
+- A kill plays a short burst on the foe's gauge: a flash, shards, SLAIN with the foe's name, and the experience gained, which in the strip bursts into stars that fly to your XP bar. Fleeing gets nothing. 'nanny fx kill off' turns it off, 'nanny fx test' shows it. (`nanny help fx`)
+
 ## 0.11.5 (2026-12-07)
 
 ### NannyBasics
