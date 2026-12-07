@@ -4,7 +4,7 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
-## Not released yet
+## 0.11.7 (2026-12-07)
 
 ### NannyBasics
 

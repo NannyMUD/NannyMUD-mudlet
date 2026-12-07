@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.7", date = "2026-12-07", items = {
     { "The kill burst's experience text has a dark shadow, and the fight's experience at the right end of the foe's gauge is pale cyan instead of gold, so both read on the gold gauge of a healthy foe.", "nanny help fx" },
     { "The kill burst stays in front of the timer bars along the foot of the foe's gauge; before, a bar that redrew during the burst covered SLAIN.", "nanny help fx" },
     { "Strigoi: the strip shows experience per hour again, in the row under the foe; guild points per beat move to the guild's column beside the wasp. Hover your name in the strip for your race, gold, quest points and stats, which only the score card showed.", "nanny help vitals" },
