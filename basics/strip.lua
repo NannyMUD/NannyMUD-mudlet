@@ -109,9 +109,9 @@ function S.guild_progress()
   local g, name = N.gd or {}, N.guildName
   if name == "Strigoi" then
     local pts = tonumber(g.points)
-    -- the level costs, as 'foresee' prints them
+    -- from the level's cost as 'foresee' prints it to the game's 'next', or the next level's cost
     if type(N.foresee) == "table" then
-      local done, whole, tip = N.foresee.progress(g.level, pts)
+      local done, whole, tip = N.foresee.progress(g.level, pts, g.next)
       if done then return done, whole, tip end
     end
     if pts then return 0, 1, "GP " .. commas(pts) end
@@ -558,9 +558,11 @@ function S.draw_session()
   if not gained then S.sess:echo(right and two_sided("", right, 9) or "") return end
   local m = math.floor(secs / 60)
   local t = m >= 60 and string.format("%dh %02dm", math.floor(m / 60), m % 60) or (m .. "m")
-  local left = string.format("<span style='font-weight:normal;'><span style='color:#6a6478;'>this session</span>"
-    .. "&nbsp;&nbsp;<b style='color:#d8d0ea;'>%s%s</b> XP &#183; %s &#183; %s</span>",
-    gained >= 0 and "+" or "", commas(gained), rate or "...", t)
+  -- the gain and the rate; since when, on hover, so a guild's figure on the right still fits
+  local sign = gained >= 0 and "+" or ""
+  local left = string.format("<span style='font-weight:normal;'><b style='color:#d8d0ea;'>%s%s</b> XP &#183; %s</span>",
+    sign, commas(gained), rate or "...")
+  pcall(function() S.sess:setToolTip(string.format("this session: %s%s XP in %s", sign, commas(gained), t)) end)
   S.sess:echo(right and two_sided(left, right, 9) or ("<span style='font-size:9pt;'>" .. left .. "</span>"))
 end
 

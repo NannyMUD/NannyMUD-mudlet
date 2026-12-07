@@ -69,10 +69,11 @@ end
 function G.level_cost(L) return G.cost[L] or (L >= 1 and G.formula(L)) or nil end
 
 -- the guild bar's figures for level L at pts points: done, the whole level, and its hover text
-function G.progress(L, pts)
-  L, pts = tonumber(L), tonumber(pts)
+-- nx, the points the game says are left to the next level, wins over the costs for the top
+function G.progress(L, pts, nx)
+  L, pts, nx = tonumber(L), tonumber(pts), tonumber(nx)
   if not (L and pts) then return nil end
-  local lo, hi = G.level_cost(L), G.level_cost(L + 1)
+  local lo, hi = G.level_cost(L), nx and (pts + nx) or G.level_cost(L + 1)
   if not (lo and hi and hi > lo) then return nil end
   local commas = N.commas or tostring
   return pts - lo, hi - lo, "GP " .. commas(pts) .. " / " .. commas(hi) .. " for level " .. (L + 1)

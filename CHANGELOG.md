@@ -4,6 +4,13 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### NannyBasics
+
+- Strigoi: the guild bars take the game's 'next' again, now that it sends it, for where the next guild level starts; the costs 'foresee' prints still mark where your level began.
+- The strip's session row under the foe is shorter: the experience gained and per hour, with the time since it began on hover, so a guild's figure on its right (the Simyarin's confidence) fits. (`nanny help vitals`)
+
 ## 0.11.7 (2026-12-07)
 
 ### NannyBasics

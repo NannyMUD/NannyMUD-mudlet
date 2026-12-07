@@ -4,6 +4,10 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "Strigoi: the guild bars take the game's 'next' again, now that it sends it, for where the next guild level starts; the costs 'foresee' prints still mark where your level began.", nil },
+    { "The strip's session row under the foe is shorter: the experience gained and per hour, with the time since it began on hover, so a guild's figure on its right (the Simyarin's confidence) fits.", "nanny help vitals" },
+  } },
   { version = "0.11.7", date = "2026-12-07", items = {
     { "The kill burst's experience text has a dark shadow, and the fight's experience at the right end of the foe's gauge is pale cyan instead of gold, so both read on the gold gauge of a healthy foe.", "nanny help fx" },
     { "The kill burst stays in front of the timer bars along the foot of the foe's gauge; before, a bar that redrew during the burst covered SLAIN.", "nanny help fx" },

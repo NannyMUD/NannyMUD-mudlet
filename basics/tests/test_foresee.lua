@@ -83,6 +83,14 @@ N.gd = { points = 160000000 }
 done, whole, tip = S.guild_progress()
 eq(done, 0, "no level: empty")
 eq(tip, "GP 160,000,000", "...the points on hover")
+-- the game sends 'next' again: the top of the bar is its figure
+N.gd = { level = 58, points = 147830668, next = 6073667 }
+done, whole, tip = S.guild_progress()
+eq(whole, 147830668 + 6073667 - 141450403, "with 'next': the top is points + next")
+eq(147830668 + 6073667, G.formula(59), "...which the formula agrees with")
+N.gd = { level = 58, points = 147830668, next = 1000 }
+done, whole = S.guild_progress()
+eq(whole, 147830668 + 1000 - 141450403, "...and the game's figure wins where they differ")
 
 print(string.format("foresee: %d checks, %d failed", checks, fail))
 os.exit(fail == 0 and 0 or 1)
