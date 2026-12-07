@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.11.4", date = "2026-12-07", items = {
     { "The game no longer sends a room's area: the banner takes it from the mapper's map instead.", "nanny help banner" },
     { "The party pane asks for the game's new party package, 'Party', and fills its gauges from hit and spell points; leaving a party empties it. Before, it stayed empty since the game stopped sending the old one.", nil },
     { "Strigoi: the soultick and GP/hr read the game's new figures, your stats show as the words the game now sends ('crippled', 'enhanced'), and the wasp's health as a percent. The game no longer sends your stack, cooldowns, harvest or penalty, so those stay empty, and the rotation can no longer see what is on your stack.", nil },
