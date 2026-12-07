@@ -1677,8 +1677,8 @@ function N.party(v)
 end
 
 -- ================= guild: Guild.<Name> ============================================
--- One pane, drawn by the guild's own renderer below. Strigoi: a header (level, form, damage),
--- gauges for guild points, the command penalty and the wasp, then the rest as text. Druid: a
+-- One pane, drawn by the guild's own renderer below. Strigoi: a header (level, form),
+-- gauges for guild points and the wasp, then the rest as text. Druid: a
 -- header (level, tree), one HP gauge per pet, then the rest as text, arch among the buffs.
 -- Alchemy: a header (minions out, concoctions held), one HP gauge per minion out, then
 -- materials, concoctions and the packed minions.
@@ -1721,18 +1721,18 @@ local function guild_card_h()
     local extra = N.guildName == "Druid" and 1 or 0   -- the barkskin bar
     return row * (1 + bars_max() + extra) + math.floor(N.lh() * 1.35) * lines + 8
   end
-  return row * 5 + txt   -- 5: header, GP, penalty, wasp, rotation
+  return row * 4 + txt   -- 4: header, GP, wasp, rotation
 end
 N.guild_card_h = guild_card_h
 
 local function style_guild()
   if not N.gTxt then return end
+  -- the penalty gauge an older copy built
+  if N.gPen then pcall(function() N.gPen:hide() end) ; N.gPen = nil end
   N.gHead:setStyleSheet("background-color: #16131f; color: #e6e0f0; padding-left: 6px; "
     .. "qproperty-alignment: 'AlignLeft | AlignVCenter';")
   gauge_style(N.gGp, "#2f8f6a", "#10301f")
-  gauge_style(N.gPen, "#3a8f3a", "#1a2a1a")
   gauge_style(N.gWasp, "#b0902a", "#3a300c")
-  N.gPenCol = nil
   N.gTxt:setStyleSheet("background-color: #101010; color: #d0d0d0; padding: 4px; "
     .. "qproperty-alignment: 'AlignLeft | AlignTop'; qproperty-wordWrap: true;")
 end
@@ -1740,9 +1740,8 @@ end
 local function build_guild(box)
   N.gHead = Geyser.Label:new({ name = "NannyGuildHead", x = 0, y = 0, width = "100%", height = 10 }, box)
   N.gGp = Geyser.Gauge:new({ name = "NannyGuildGp", x = 0, y = 10, width = "100%", height = 10 }, box)
-  N.gPen = Geyser.Gauge:new({ name = "NannyGuildPen", x = 0, y = 20, width = "100%", height = 10 }, box)
-  N.gWasp = Geyser.Gauge:new({ name = "NannyGuildWasp", x = 0, y = 30, width = "100%", height = 10 }, box)
-  N.gTxt = Geyser.Label:new({ name = "NannyGuildTxt", x = 0, y = 40, width = "100%", height = 10 }, box)
+  N.gWasp = Geyser.Gauge:new({ name = "NannyGuildWasp", x = 0, y = 20, width = "100%", height = 10 }, box)
+  N.gTxt = Geyser.Label:new({ name = "NannyGuildTxt", x = 0, y = 30, width = "100%", height = 10 }, box)
   style_guild()
 end
 
@@ -1771,15 +1770,6 @@ N.STRIGOI_ICONS = {
   wildbound_stoneform = "🪨", wildbound_ghostveil = "👤", wildbound_ironmaw = "🦈",
   soulhail = "🧊", embrace = "🦇", extra_combat_damage = "➕",
 }
--- variants that share an icon get a small number beside it in the stack
-N.STRIGOI_MARKS = {
-  acidic_touch_one = 1, acidic_touch_two = 2,
-  shadow_leeches_of_vitality = 1, shadow_leeches_of_essence = 2, shadow_leeches_of_soul = 3,
-}
-local function power_mark(name)
-  return N.STRIGOI_MARKS[tostring(name):lower():gsub("%s+", "_")]
-end
-
 -- The dark set: plain symbol glyphs, tinted. Blood for feeding and wounds, bone for death,
 -- bruise for the spectral, rot for curses and acid. None has an emoji form except the skull:
 -- where the font lacks a glyph, Qt falls back to the emoji font and the tint is lost.
@@ -1825,50 +1815,11 @@ local function power_icon(name)
   end
   return lookup(N.STRIGOI_ICONS, name)
 end
--- An icon as HTML: in the stack at size, a dark glyph in its tint; on a bar, a dark glyph
--- in bone, since a tint can vanish into the bar's colour.
-local function icon_html(name, on_bar)
+-- An icon as HTML for a bar: a dark glyph in bone, since its tint can vanish into the bar's colour
+local function icon_html(name)
   local icon, tint = power_icon(name)
   if not icon then return nil end
-  if on_bar then return tint and ("<span style='color:" .. BONE .. ";'>" .. icon .. "</span>") or icon end
-  return "<span style='font-size:" .. (tint and "14" or "13") .. "pt;" ..
-    (tint and (" color:" .. tint .. ";") or "") .. "'>" .. icon .. "</span>"
-end
-
--- The stack as chips: a short name on a dark ground in the power's colour group, readable
--- without learning the icons. Variants get their own short names; any other name is shown
--- whole. "chips" (the default) or "icons", kept in the profile directory.
-N.STRIGOI_SHORT = {
-  acidic_touch_one = "acid 1", acidic_touch_two = "acid 2",
-  shadow_leeches_of_vitality = "leech vit", shadow_leeches_of_essence = "leech ess",
-  shadow_leeches_of_soul = "leech soul", purge_of_flesh = "purge",
-  phantom_claws = "claws", phantom_rend = "rend", phantom_vitalash = "vitalash",
-  phantom_wraith = "wraith", vex_of_the_mighty = "vex might", vex_of_the_storm = "vex storm",
-  vex_of_the_sage = "vex sage", vex_of_the_steadfast = "vex stead",
-  vex_of_the_unbroken = "vex unbroken", ["vex_of_the_sharp-eyed"] = "vex eye",
-  wildbound_razorwind = "razorwind", wildbound_stoneform = "stoneform",
-  wildbound_ghostveil = "ghostveil", wildbound_ironmaw = "ironmaw",
-  extra_combat_damage = "+dmg",
-}
-local CHIP_MAX = 14   -- a name longer than this, not in the table above, is cut
-local CHIP_GROUND = { [BLOOD] = "#5a1818", [BONE] = "#48433a", [BRUISE] = "#3b2a55", [ROT] = "#34421a" }
-
-local function stack_file() return getMudletHomeDir() .. "/nanny_stack.txt" end
-if not N.stackStyle then
-  local fh = io.open(stack_file(), "r")
-  N.stackStyle = fh and fh:read("*l") or "chips"
-  if fh then fh:close() end
-  if N.stackStyle ~= "icons" then N.stackStyle = "chips" end
-end
-
-local function chip_html(name)
-  local k = tostring(name):lower():gsub("%s+", "_")
-  local d = lookup(N.STRIGOI_DARK, name)
-  local ground = d and CHIP_GROUND[d[2]] or "#333333"
-  local s = N.STRIGOI_SHORT[k] or tostring(name)
-  if #s > CHIP_MAX then s = s:sub(1, CHIP_MAX - 1) .. "…" end
-  return "<span style='background-color:" .. ground .. "; color:#e6dcc8;'>&nbsp;" ..
-    esc(s) .. "&nbsp;</span>"
+  return tint and ("<span style='color:" .. BONE .. ";'>" .. icon .. "</span>") or icon
 end
 
 -- Timers the game sends no times for: each one's length is learned from when it starts and
@@ -2608,7 +2559,7 @@ end
 -- the same for a Strigoi power, whose start and stop the game reports
 local function strigoi_bar(k, now)
   local on, len = N.cd.on[k], N.cd.length(k)
-  local icon, dark = icon_html(k, true), N.iconSet == "dark"
+  local icon, dark = icon_html(k), N.iconSet == "dark"
   local label, ground = k:gsub("_", " "), dark and "#140e1a" or "#16182a"
   local running = dark and "#3b2a55" or "#4a5a9a"
   if not on then return 1, 1, slotted(icon, label .. "  ready"), dark and "#6e1c1c" or "#3a8f3a", ground end
@@ -2623,7 +2574,7 @@ end
 -- a Strigoi buff: empties as it wears off once its length is learned, counts up until then
 local function sbuff_bar(k, now)
   local run, len = N.sbuffs.on[k], N.sbuffs.length(k)
-  local icon, col, ground = icon_html(k, true), "#2f6f9a", "#101c26"
+  local icon, col, ground = icon_html(k), "#2f6f9a", "#101c26"
   if len then
     local left = math.ceil(run.t + len - now)
     -- still on past what was learned: the length varies, so say by how much
@@ -2794,7 +2745,7 @@ local function fit_guild(w, h)
   if not N.gTxt then return end
   N.gW, N.gH = w, h
   local row = guild_dims()
-  local strigoi = { N.gGp, N.gPen, N.gWasp, rot_row() }
+  local strigoi = { N.gGp, N.gWasp, rot_row() }
   local rows = { { N.gHead, row - 2, row } }
   if TEXT_GUILDS[N.guildName] then
     local all = { N.gBark }
@@ -2804,7 +2755,7 @@ local function fit_guild(w, h)
     for _, gg in pairs(all) do pcall(function() gg:hide() end) end
   elseif N.GP_GUILDS[N.guildName] then
     rows[#rows + 1] = { N.gGp, row - 2, row }
-    local all = { N.gBark, N.gPen, N.gWasp, rot_row() }
+    local all = { N.gBark, N.gWasp, rot_row() }
     for _, gg in ipairs(N.gPetRows) do all[#all + 1] = gg end
     for _, gg in pairs(all) do pcall(function() gg:hide() end) end
   elseif BAR_GUILDS[N.guildName] then
@@ -2825,42 +2776,12 @@ local function fit_guild(w, h)
   fit_rows(h, rows, N.gTxt)
 end
 
--- the penalty bar turns amber, then red, as repeating yourself starts to cost
-local function penalty_colour(p)
-  local c = (p >= 35 and "#b03030") or (p >= 10 and "#b07a20") or "#3a8f3a"
-  if c ~= N.gPenCol then
-    N.gPenCol = c
-    N.gPen.front:setStyleSheet("background-color: " .. c .. "; border-radius: 3px;")
-  end
-end
-
 local function list(t, empty)
   if type(t) ~= "table" or #t == 0 then return empty end
   local out = {}
   for i, x in ipairs(t) do out[i] = esc(type(x) == "table" and json(x) or x) end
   return table.concat(out, " &#183; ")
 end
-
--- the stack's count, then its chips, or a row of icons in slots of fixed width (a name with
--- no icon yet shown as text)
-local function stack_icons(st, size)
-  if N.stackStyle == "chips" then
-    local chips = {}
-    for i, x in ipairs(st) do chips[i] = chip_html(type(x) == "table" and json(x) or tostring(x)) end
-    return #st .. "/" .. esc(size or "?") .. " &#183; " .. (#st > 0 and table.concat(chips, " ") or "empty")
-  end
-  local cells = { "<td>" .. #st .. "/" .. esc(size or "?") .. " &#183;&nbsp;</td>" }
-  if #st == 0 then cells[2] = "<td>empty</td>" end
-  for _, x in ipairs(st) do
-    local name = type(x) == "table" and json(x) or tostring(x)
-    local icon, mark = icon_html(name), power_mark(name)
-    cells[#cells + 1] = icon and ("<td width='" .. (SLOT_W + 6) .. "' align='center'>" .. icon ..
-      (mark and ("<sub style='color:#e0b64a; font-weight:bold;'>" .. mark .. "</sub>") or "") .. "</td>")
-      or ("<td>&nbsp;" .. esc(name) .. "&nbsp;</td>")
-  end
-  return "<table cellspacing='0' cellpadding='0'><tr>" .. table.concat(cells) .. "</tr></table>"
-end
-N.stack_icons = stack_icons
 
 -- soultick as total, per beat and per combat beat; older games sent the beat counts instead
 function N.soultick(sk)
@@ -2906,49 +2827,29 @@ function N.guild(name, v)
   if N.guildName == "Dark" and N.render_dark then return N.render_dark(g) end
   if N.guildName == "Druid" then return N.render_druid(g) end
   if N.guildName == "Alchemy" then return N.render_alchemy(g) end
-  local dmg = type(g.damage) == "table" and table.concat(g.damage, " / ") or tostring(g.damage or "")
   local pana = N.pana_html()
-  N.gHead:echo(string.format("<b>Level %s</b> &#183; %s &#183; <span style='color:#9a93b0;'>%s</span>%s",
-    esc(g.level or "?"), esc(g.form or "?"), esc(dmg), pana and ("&nbsp;&nbsp;" .. pana) or ""))
-  local pts, nx = tonumber(g.points), tonumber(g.next)
-  -- base is the GP the current level starts at, so the bar fills within the level
-  local base = tonumber(g.base) or 0
-  if pts and nx then
-    N.gGp:setValue(math.max(pts - base, 0), math.max(pts + nx - base, 1),
-      "GP  " .. commas(pts) .. " / " .. commas(pts + nx))
+  N.gHead:echo(string.format("<b>Level %s</b> &#183; %s%s",
+    esc(g.level or "?"), esc(g.form or "?"), pana and ("&nbsp;&nbsp;" .. pana) or ""))
+  -- toward the next level, at the costs 'foresee' prints
+  local pts = tonumber(g.points)
+  local done, whole, words
+  if type(N.foresee) == "table" then done, whole, words = N.foresee.progress(g.level, pts) end
+  if done then N.gGp:setValue(math.max(done, 0), math.max(whole, 1), words)
   elseif pts then N.gGp:setValue(1, 1, "GP " .. commas(pts)) end
-  local p = tonumber(g.penalty)
-  penalty_colour(p or 0)
-  N.gPen:setValue(math.max(0, math.min(p or 0, 100)), 100, p and ("Penalty  " .. p .. "%") or "Penalty: not sent")
   local w = type(g.wasp) == "table" and g.wasp
-  if w and tonumber(w.out) == 1 and tonumber(w.maxhp) then
-    N.gWasp:setValue(tonumber(w.hp) or 0, math.max(1, tonumber(w.maxhp)),
-      "Wasp L" .. tostring(w.level or "?") .. "  " .. tostring(w.hp or "?") .. "/" .. tostring(w.maxhp))
-  elseif w and tonumber(w.out) == 1 then
-    -- the game now sends the wasp's health in percent
+  if w and tonumber(w.out) == 1 then
     N.gWasp:setValue(tonumber(w.hp) or 0, 100, "Wasp  " .. tostring(w.hp or "?") .. "%")
   else
     N.gWasp:setValue(0, 1, "Wasp: not out")
   end
   N.draw_cooldowns()
-  -- Char.Status sends base stats; the guild sends its total change, of which temp is the part
-  -- from harvest. Shown as total (guild) (harvest).
-  local temp = type(g.temp) == "table" and g.temp or {}
-  local function paren(d, col)
-    if d == 0 then return "" end
-    return string.format(" <span style='color:%s;'>(%s%d)</span>", col, d > 0 and "+" or "", d)
-  end
+  -- Char.Status sends the base stats; the guild its change in words
   local function stat(k)
     local word, col = N.stat_word(g[k])
-    if word then
-      return (tonumber(N.st[k]) and (tostring(N.st[k]) .. " ") or "") ..
-        string.format("<span style='color:%s;'>%s</span>", col, word)
-    end
-    local d, t, base = tonumber(g[k]) or 0, tonumber(temp[k]) or 0, tonumber(N.st[k])
-    return (base and tostring(base + d) or "?") ..
-      paren(d - t, d - t > 0 and "#70c070" or "#d06060") .. paren(t, "#6fb8e0")
+    return (tonumber(N.st[k]) and (tostring(N.st[k]) .. " ") or "") ..
+      string.format("<span style='color:%s;'>%s</span>", col or "#9a93b0", word or "?")
   end
-  local st, sk = type(g.stack) == "table" and g.stack or {}, type(g.soultick) == "table" and g.soultick or {}
+  local sk = type(g.soultick) == "table" and g.soultick or {}
   -- growth since the soulmark as the game's 'soultick' shows it: total, then per (combat) beat
   local gp, per, perc = N.soultick(sk)
   local tick = commas(gp) .. " gp"
@@ -2965,14 +2866,9 @@ function N.guild(name, v)
     "<table width='100%%' cellspacing='0' cellpadding='1' style='font-size:10pt; color:#dddddd;'>" ..
     "<tr><td style='%s'>Str</td><td align='right'>%s</td><td width='16'></td><td style='%s'>Int</td><td align='right'>%s</td></tr>" ..
     "<tr><td style='%s'>Dex</td><td align='right'>%s</td><td></td><td style='%s'>Con</td><td align='right'>%s</td></tr>" ..
-    "</table>" ..
-    -- last, so its varying wrap moves nothing above it
-    "<table width='100%%' cellspacing='0' cellpadding='1' style='font-size:10pt;'>" ..
-    "<tr><td style='%s'>Stack</td><td>%s</td></tr>" ..
     "</table>",
     H, tick, H, gph,
-    H, stat("str"), H, stat("int"), H, stat("dex"), H, stat("con"),
-    H, stack_icons(st, g.stack_size)))
+    H, stat("str"), H, stat("int"), H, stat("dex"), H, stat("con")))
 end
 
 -- A buff as a tag: lit while on, amber while it is about to wear off, dim when off.
@@ -4041,7 +3937,7 @@ HELP.sections = {
     { "nanny banner [on|off|clock [off]]", "the room banner at the top",
       "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them, and a right-click offers to delete it from the map, when the map learned it wrong. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. At the right end, the game's clock with a picture of the sun at dawn, by day and at dusk, and of the moon in its phase at night. 'nanny banner clock' runs the clock through the day and the moon's phases to show the pictures; 'nanny banner clock night half moon, waning' holds one, 'nanny banner clock off' goes back to the game's time. On from the start." },
     { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
-      "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the penalty, the wasp, a card per stat with the guild's change to it and the harvest's share in blue, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a gauge as tall as HP; under it for the Strigoi a row with the rotation (click it as on the guild pane) and guild points per combat beat, for anyone else the session so far: experience gained, per hour, and the time since it was first seen. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. The strip from the start." },
+      "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, and on hover your race, gold, quest points and stats; HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the wasp and guild points per combat beat, a card per stat with the guild's change to it, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a gauge as tall as HP; under it for the Strigoi a row with the rotation (click it as on the guild pane) and experience per hour this session, for anyone else the session so far: experience gained, per hour, and the time since it was first seen. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. The strip from the start." },
     { "nanny complete [on|off|forget [all]]", "Tab words for the room you are in",
       "Tab on the command line completes the word you are typing from the game's recent text; this puts the room's own words first. They are: exits the room has besides the compass ones, and with the mapper those it does not list but your map knows, whole ('cl' and Tab gives 'climb mountain'); the monsters your map has seen there; the words of the room's description; and what your exa, look at, search and read answered there, which the room keeps for your next visit, with the thing you looked at. The room's words that fit what you are typing show in a small box at the bottom right of the text, just above the input line, exits first; after exa, look at, search, get and the like with nothing typed yet, it lists the room's things, what looking found first. Mudlet's own Tab goes through them in an order of its own. Common words such as 'there' and 'obvious' are never offered. Bare, whether it is on and the words for this room. 'forget' clears what looking found here, 'forget all' everywhere. On from the start." },
     { "nanny click [on|off]", "clickable exits and monsters",
@@ -4077,10 +3973,7 @@ HELP.sections = {
     { "nanny delight [hide|show|forget]", "the turkish delight's cooldown and heal",
       "The Cooldowns card shows a bar for the turkish delight once you have eaten it: its cooldown, learned from when the game refuses a bite and when one works, and how much a bite would heal now. Each bite's heal is read off your HP and SP, which it raises alike; when both end up full it is only a floor. A bite heals more the longer you waited, so the guess comes from the bites you have had. Nothing is ever eaten for you. Bare, what has been learned and the last bites. 'hide' and 'show' the bar, 'forget' wipes it all." },
     { "nanny icons [dark|emoji]", "the cooldown icons",
-      "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: dark symbols, or emoji." },
-    { "nanny stack [chips|icons]", "how the Strigoi stack is shown",
-      "How the guild pane shows your stack: each power by a short name on a tinted ground (chips), or as icons." },
-  } },
+      "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: dark symbols, or emoji." },  } },
   { title = "The package", rows = {
     { "nanny help [command or word]", "this list; a command in full, or a search",
       "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do), 'nanny help game' (the toggles in the game) and 'nanny help xml' (the game's xml mode and your colours)." },
@@ -4385,16 +4278,6 @@ function N.cmd(arg)
       say(path == "" and "back to the built-in copy from the next start." or
           ("loading from " .. path .. "; 'nanny reload' now."))
     end
-  elseif verb == "stack" then
-    if rest ~= "chips" and rest ~= "icons" then
-      say("stack: " .. N.stackStyle .. ". 'nanny stack chips' or 'nanny stack icons' to switch.")
-      return
-    end
-    N.stackStyle = rest
-    local fh = io.open(stack_file(), "w")
-    if fh then fh:write(rest) ; fh:close() end
-    if N.guildName == "Strigoi" then N.guild("Guild.Strigoi", {}) end
-    say("stack: " .. rest .. ".")
   elseif verb == "icons" then
     if rest ~= "emoji" and rest ~= "dark" then
       say("icons: " .. N.iconSet .. ". 'nanny icons emoji' or 'nanny icons dark' to switch.")

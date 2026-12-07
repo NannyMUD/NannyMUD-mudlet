@@ -49,6 +49,7 @@ local sent = {}
 send = function(c) sent[#sent + 1] = c end
 dofile(HERE .. "banner.lua")
 dofile(HERE .. "strip.lua")
+dofile(HERE .. "foresee.lua")
 local S = N.strip
 
 local fail, checks = 0, 0
@@ -139,14 +140,21 @@ has(S.sess.text, "mythos</span> <span style='color:#b8a6e6;'>20</span> <span sty
 eq(N.guildName, nil, "...no guild pane either")
 N.stripG.Cthulhu = nil
 
-gmcp.Guild = { Strigoi = { level = 56, form = "human", penalty = 40, points = 1500, next = 500, base = 1000,
-  stack = {}, stack_size = 6, wasp = { out = 1, hp = 90, maxhp = 120, level = 8 } } }
+-- the level costs as 'foresee' printed them
+N.foresee.cost[56], N.foresee.cost[57] = 1000, 2000
+gmcp.Guild = { Strigoi = { level = 56, form = "human", points = 1500, wasp = { out = 1, hp = 75 },
+  str = "normal", dex = "normal", con = "normal", int = "normal" } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
 eq(S.mid.shown, true, "a guild: its column shows")
 has(S.mid.text, "L56 &#183; human", "...level and form")
-has(S.mid.text, "penalty 40%", "...the penalty")
-has(S.mid.text, "wasp 90/120", "...the wasp")
-eq(S.mid.text:find("0/6", 1, true), nil, "...but not the stack")
+has(S.mid.text, "wasp 75%", "...the wasp")
+local cols = S.wh[1] - (S.rose and S.rose_w() or 0)
+eq(S.mid.w < math.floor(cols * S.MID_MAX), true, "...in a column no wider than its lines want")
+eq(S.mid.w >= S.mid_need(S.mid.text), true, "...yet wide enough for them")
+eq(S.mid.w, math.max(S.MID_MIN_PX, S.mid_step(S.mid_need(S.mid.text))), "...however wide the strip")
+eq(S.foe.x, S.mid.x + S.mid.w + S.GAP, "...the foe's column takes the rest")
+eq(S.mid_need("<div style='font-size:9pt;'><div>abc</div><div><table><tr><td width='70'></td></tr></table></div></div>"),
+  98, "the width guess: the widest line, its cells and fixed widths")
 local sess = S.sess
 eq(sess.shown, false, "a Strigoi: the session row steps aside")
 S.sess = nil                       -- a Strigoi from the start never made the session row
@@ -163,7 +171,7 @@ local oldTimer = tempTimer
 tempTimer = function(_, f) later = f ; return 1 end
 N.pana_head() ; N.pana_inv("Eight")
 later()
-has(S.mid.text, "<b>8</b> panaceum", "the inventory's count shows by the penalty")
+has(S.mid.text, "<b>8</b> panaceum", "the inventory's count shows by the wasp")
 N.pana_made()
 has(S.mid.text, "<b>9</b> panaceum", "...one more when a blow makes one")
 has(S.mid.text, "#ffd850", "...the chip flashing gold")
@@ -193,15 +201,16 @@ has(S.mid.text, "<b>STR</b> 0", "a card per stat, unchanged ones too")
 eq(S.harv == nil or not S.harv.shown, true, "no harvest: no harvest line or bar")
 eq(S.mid.text:find("harvest", 1, true), nil, "...nor its text")
 
--- a harvest: the stat cards carry its share, a line and a thin bar count it down
+-- a harvest: a line and a thin bar count it down
 N.sbuffs.learned.harvest = { 100 }
-gmcp.Guild.Strigoi = { str = -2, dex = 3, temp = { dex = 1 } }
+gmcp.Guild.Strigoi = { str = "hindered", dex = "enhanced" }
 N.harvest_line("fills you")
+N.harvest_line(nil, "You look lighter, your movements silent like the shadows!")
 N.on_event(nil, "gmcp.Guild.Strigoi")
-has(S.mid.text, "<b>STR</b> -2", "a guild loss on its card")
+has(S.mid.text, "<b>STR</b> &#8722;1", "a guild loss on its card")
 has(S.mid.text, "#4a1c1c", "...in red")
-has(S.mid.text, "<b>DEX</b> +3 <span style='color:#6fb8e0;'>(+1)</span>", "a gain, the harvest's share in blue")
-has(S.mid.text, "<b>harvest</b> Dex +1 &#183; 1:40", "the harvest: what it gave and the time left")
+has(S.mid.text, "<b>DEX</b> +", "a gain on its card")
+has(S.mid.text, "<b>harvest</b> Dex &#183; 1:40", "the harvest: what it gave and the time left")
 has(S.mid.text, "<td width='70' bgcolor='#2f6f9a'></td>", "...a bar in the line, full at the start")
 eq(S.mid.text:find("#1c2e3c", 1, true), nil, "...with nothing yet worn off")
 eq(S.harv == nil or not S.harv.shown, true, "...and no widget under the text")
@@ -216,13 +225,24 @@ N.harvest_line("fades")
 eq(S.mid.text:find("2f6f9a", 1, true), nil, "the harvest fades: the bar goes")
 eq(S.mid.text:find("harvest", 1, true), nil, "...and its line")
 
--- the Strigoi's row under the foe: the rotation and guild points per combat beat
+-- the Strigoi's row under the foe: the rotation and experience per hour
 eq(S.rot and S.rot.shown, true, "a Strigoi gets a row under the foe")
 eq(S.foe.h, S.hp.h, "...and the foe gauge gives up its second row for it")
 has(S.rot.text, "Rotation: none set", "the rotation's line")
-gmcp.Guild.Strigoi = { soultick = { guild_points = 12000, combat_hb = 10, hb = 100 } }
+gmcp.Guild.Strigoi = { soultick = { total = 12000, per_heartbeat = 10, per_combat_heartbeat = 1200 } }
+local savedEpoch, savedX0, savedT0, savedExp = getEpoch, N.xp0, N.xpT0, N.st.exp
+getEpoch = function() return 3600 end
+N.xp0, N.xpT0, N.st.exp = 1000, 0, 51000
 N.on_event(nil, "gmcp.Guild.Strigoi")
-has(S.rot.text, "1,200 gp/beat", "guild points per combat beat")
+has(S.mid.text, "1,200 gp/beat", "guild points per combat beat, in the guild's column")
+eq(S.rot.text:find("gp/beat", 1, true), nil, "...not under the foe")
+has(S.rot.text, "50k XP/hr", "under the foe: experience per hour this session")
+getEpoch, N.xp0, N.xpT0, N.st.exp = savedEpoch, savedX0, savedT0, savedExp
+-- what the score card had: on hover over the name
+local savedSt = N.st
+N.st = { name = "Testchar", race = "elf", gold = 12345, qp = 40, str = 20, dex = 18, con = 21, int = 19 }
+eq(S.name_tip(), "elf\nGold 12,345\nQP 40\nStr 20  Dex 18  Con 21  Int 19", "the name's tooltip: race, gold, QP, stats")
+N.st = savedSt
 N.rot.saved.variants.test, N.rot.saved.current = { "claw", "drain" }, "test"
 N.rot_draw()
 has(S.rot.text, "next: claw", "...the next power once a list is set")

@@ -14,6 +14,7 @@ K.FPS = 30
 K.SHARDS, K.STARS = 14, 12
 K.STAR_PT, K.STAR_XP = { 3.5, 6.5 }, { 10, 1e6 }   -- star size, pt, from the smallest gain to the largest
 K.POP_AT, K.BURST_AT = 0.2, 0.95      -- s: the XP text pops up, then bursts into stars
+K.SHADOW = 2                          -- px: the XP text's shadow, down and right
 K.GOLD, K.WHITE = { 255, 200, 60 }, { 255, 255, 235 }
 K.SHARD_COL = { { 255, 210, 80 }, { 255, 160, 40 }, { 255, 245, 210 }, { 230, 120, 40 } }
 
@@ -57,7 +58,8 @@ function K.fight_html(plain)
   local f = K.fight or K.pend
   local n = K.fight and K.fight.n or (K.pend and K.pend.fight)
   if n and n > 0 then
-    return plain and (plus(n) .. " XP") or ("<span style='color:#e0b64a;'>" .. plus(n) .. " XP</span>")
+    -- pale cyan: stands out from the foe's gold gauge and from its dark empty part alike
+    return plain and (plus(n) .. " XP") or ("<span style='color:#aee9ff;'>" .. plus(n) .. " XP</span>")
   end
   local l = not f and K.lastFight
   if not l then return "" end
@@ -171,6 +173,11 @@ local function label(key, box)
 end
 
 local function show(l, on) pcall(function() if on then l:show() else l:hide() end end) end
+-- in front of whatever the strip raised since: its timer bars raise themselves as they redraw
+function K.on_top()
+  if not K.anim then return end
+  for _, l in pairs(K.w or {}) do pcall(function() l:raise() end) end
+end
 local function hide_all() for _, l in pairs(K.w or {}) do show(l, false) end end
 
 -- placed and shown, cut at the parent's top and left: Mudlet takes a negative position as one
@@ -253,7 +260,7 @@ function K.play(name, gain)
   end
   local box = st.box
   local a = { t0 = now(), st = st, name = name, gain = gain, shards = {}, len = 1.6 }
-  for _, k in ipairs({ "glow", "flash", "text", "xp" }) do label(k, box) end
+  for _, k in ipairs({ "glow", "flash", "text", "xpsh", "xp" }) do label(k, box) end
   for i = 1, K.SHARDS do
     local s = { l = label("s" .. i, box) }
     s.x = st.foe.x + math.random() * st.foe.w
@@ -269,7 +276,7 @@ function K.play(name, gain)
   if gain then plan_xp(a) end
   K.anim = a
   hide_all()
-  for _, l in pairs(K.w) do pcall(function() l:raise() end) end
+  K.on_top()
   K.frame()
   if type(tempTimer) == "function" then
     K.timer = tempTimer(1 / K.FPS, function() K.frame() end, true)
@@ -303,13 +310,20 @@ local function draw_xp(a, t)
   local al = 1
   if a.stars then al = 1 - clamp01((t - K.BURST_AT) / 0.12)
   else al = 1 - clamp01((t - 1.0) / 0.5) end
-  if xt <= 0 or al <= 0 then show(w, false) return end
+  if xt <= 0 or al <= 0 then show(w, false) ; show(K.w.xpsh, false) return end
   local pt = xt < 0.12 and 7 + 10 * ease_out(xt / 0.12) or 17 - 5 * ease_out((xt - 0.12) / 0.15)
   local y = a.sy - (a.stars and 0 or 24 * ease_out((t - 0.8) / 0.8))
-  w:setStyleSheet("background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignRight | AlignVCenter';")
-  w:echo(string.format("<span style='color:%s; font-size:%dpt; font-weight:bold;'>%s</span>",
-    rgba({ 150, 240, 120 }, al), math.floor(pt + 0.5), a.txt))
+  local css = "background-color: rgba(0,0,0,0); qproperty-alignment: 'AlignRight | AlignVCenter';"
+  local html = "<span style='color:%s; font-size:%dpt; font-weight:bold;'>%s</span>"
+  -- a dark copy behind it, a little down and right: readable on the gold gauge and flash
+  local sh = K.w.xpsh
+  sh:setStyleSheet(css)
+  sh:echo(string.format(html, rgba({ 0, 0, 0 }, 0.85 * al), math.floor(pt + 0.5), a.txt))
+  put(sh, a.sx + K.SHADOW, math.max(y, 0) + K.SHADOW, a.lw, a.lh)
+  w:setStyleSheet(css)
+  w:echo(string.format(html, rgba({ 150, 240, 120 }, al), math.floor(pt + 0.5), a.txt))
   put(w, a.sx, math.max(y, 0), a.lw, a.lh)
+  pcall(function() w:raise() end)
 end
 
 local function draw_stars(a, t)

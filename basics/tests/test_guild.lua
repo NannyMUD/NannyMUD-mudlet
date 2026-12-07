@@ -16,11 +16,10 @@ yajl = { to_string = function(t) return "{...}" end }
 local HERE = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "../"
 dofile(HERE .. "border.lua")
 dofile(HERE .. "nannybasics.lua")
+dofile(HERE .. "foresee.lua")
 local N = NannyBasics
 local default_dark = N.iconSet == "dark"
-local default_chips = N.stackStyle == "chips"
 N.iconSet = "emoji"   -- the emoji checks below; the dark set is tested on its own
-N.stackStyle = "icons"   -- likewise the icon stack; chips are tested on their own
 
 -- record what the pane widgets are given
 local rec = {}
@@ -32,29 +31,27 @@ local function recorder(name)
     return function() return t end
   end })
 end
-N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("pen"), recorder("wasp"), recorder("txt")
+N.gHead, N.gGp, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("wasp"), recorder("txt")
 
--- the markup of an icon in its fixed slot: on a bar, and in the stack
+-- the markup of an icon in its fixed slot on a bar
 local function bar(icon, text)
   return "<table cellspacing='0' cellpadding='0'><tr><td width='24' align='center'>" .. icon ..
     "</td><td>&nbsp;" .. text .. "</td></tr></table>"
 end
-local function slot(inner) return "<td width='30' align='center'>" .. inner .. "</td>" end
-local function sub(n) return "<sub style='color:#e0b64a; font-weight:bold;'>" .. n .. "</sub>" end
 
 local fails = 0
 local function check(ok, msg) print((ok and "ok   " or "FAIL ") .. msg) ; if not ok then fails = fails + 1 end end
 
 check(MudletBorders.where("nanny:guild") == nil, "no guild data yet: guild pane parked")
 check(default_dark, "the dark icons are the default")
-check(default_chips, "the stack as chips is the default")
 
 N.on_event(nil, "gmcp.Guild.Strigoi")   -- gmcp table empty: v is nil, must not error
+-- the level costs as 'foresee' printed them
+N.foresee.cost[56], N.foresee.cost[57] = 121000000, 129000000
 gmcp.Guild = { Strigoi = {
-  str = 0, stack_size = 6, soultick = { hb = 466, guild_points = 0, combat_hb = 1 }, active = { "wasp" },
-  temp = {}, form = "human", penalty = 0, next = 19588066, stack = {}, con = 0, int = 0,
-  wasp = { maxhp = 120, level = 8, hp = 120, out = 1 }, dex = 0, points = 121862337, level = 56,
-  damage = { "hand-to-hand", "default" } } }
+  soultick = { total = 0, per_heartbeat = 0, per_combat_heartbeat = 0 }, form = "human",
+  str = "normal", dex = "normal", con = "normal", int = "normal",
+  wasp = { hp = 100, out = 1 }, points = 121862337, level = 56 } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
 
 check(N.guildName == "Strigoi", "guild name taken from the package")
@@ -64,84 +61,38 @@ for _, id in ipairs({ "nanny:guild", "nanny:channels" }) do c2[#c2 + 1] = Mudlet
 check(c2[1] and c2[2] and c2[1].y < c2[2].y, "guild sits above chat in c2")
 check(MudletBorders.slots["nanny:guild"].title == "Strigoi", "strip titled Strigoi")
 print("  head: " .. tostring(rec.head))
-check(rec.gp and rec.gp[2] == 121862337 + 19588066, "GP bar max = points + next (" .. tostring(rec.gp and rec.gp[3]) .. ")")
-check(rec.pen and rec.pen[3] == "Penalty  0%", "penalty label " .. tostring(rec.pen and rec.pen[3]))
-check(rec.wasp and rec.wasp[3] == "Wasp L8  120/120", "wasp label " .. tostring(rec.wasp and rec.wasp[3]))
+check(rec.head:find("<b>Level 56</b> &#183; human", 1, true), "header: level and form")
+check(rec.gp and rec.gp[1] == 862337 and rec.gp[2] == 8000000,
+  "GP bar within the level, at the costs foresee printed (" .. tostring(rec.gp and rec.gp[3]) .. ")")
+check(rec.wasp and rec.wasp[3] == "Wasp  100%", "wasp label " .. tostring(rec.wasp and rec.wasp[3]))
 print("  txt: " .. tostring(rec.txt))
-check(rec.txt and rec.txt:find("<td>0/6 &#183;&nbsp;</td><td>empty</td>", 1, true), "stack 0/6 empty")
-check(rec.txt and rec.txt:find(">Str</td><td align='right'>?</td>", 1, true), "no stat changes, no base: plain ?")
-check(not rec.txt:find("#6fb8e0", 1, true), "empty temp: no harvest parenthesis")
+check(not rec.txt:find("Stack", 1, true), "no stack row")
+check(rec.txt:find(">Str</td><td align='right'><span style='color:#8a8496;'>0</span>", 1, true), "normal, no base: 0")
 
--- a later message with penalty, a stack, a stat change, a harvest gain, wasp gone
-gmcp.Guild.Strigoi = { penalty = 40, stack = { "claw", "drain" }, str = 2, con = -1,
-  int = 3, wasp = { out = 0, hp = 0, maxhp = 120, level = 8 }, temp = { int = 3 } }
+gmcp.Guild.Strigoi = { wasp = { out = 0, hp = 0 } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.pen[3] == "Penalty  40%" and N.gPenCol == "#b03030", "penalty 40% turns red")
 check(rec.wasp[3] == "Wasp: not out", "wasp not out")
-check(rec.txt:find("<td>2/6 &#183;&nbsp;</td><td>&nbsp;claw&nbsp;</td>" ..
-  slot("<span style='font-size:13pt;'>🩸</span>"), 1, true),
-  "stack: claw as text (no icon), drain as its icon in a slot")
-gmcp.Guild.Strigoi = { stack = { "acidic touch two", "shadow leeches of essence" } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.txt:find(slot("<span style='font-size:13pt;'>🧪</span>" .. sub(2)) ..
-  slot("<span style='font-size:13pt;'>🪱</span>" .. sub(2)), 1, true),
-  "variants sharing an icon carry their number")
--- the dark set: tinted glyphs, asking for the plain form of the skull
-N.iconSet = "dark"
-gmcp.Guild.Strigoi = { stack = { "skullburst", "acidic touch one" } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.txt:find(slot("<span style='font-size:14pt; color:#d8cfb8;'>☠\239\184\142</span>") ..
-  slot("<span style='font-size:14pt; color:#8aa83a;'>⁂\239\184\142</span>" .. sub(1)), 1, true),
-  "dark set: skull in bone, acid in rot, the number kept")
-N.iconSet = "emoji"
--- the stack as chips: short names on a ground in the power's colour group
-N.stackStyle = "chips"
-gmcp.Guild.Strigoi = { stack = { "bane", "acidic touch one", "shadow leeches of essence", "claw" } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-local function chip(ground, s)
-  return "<span style='background-color:" .. ground .. "; color:#e6dcc8;'>&nbsp;" .. s .. "&nbsp;</span>"
-end
-check(rec.txt:find(">Stack</td><td>4/6 &#183; " .. chip("#34421a", "bane") .. " " .. chip("#34421a", "acid 1") ..
-  " " .. chip("#3b2a55", "leech ess") .. " " .. chip("#333333", "claw") .. "</td>", 1, true),
-  "chips: bane and acid in rot, the leech in bruise, an unknown name plain")
-gmcp.Guild.Strigoi = { stack = { "extra combat damage", "a very long name nobody knows" } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.txt:find("2/6 &#183; " .. chip("#5a1818", "+dmg") .. " " .. chip("#333333", "a very long n…"), 1, true),
-  "extra combat damage as +dmg in blood; an unknown long name cut at 14")
-N.stackStyle = "icons"
-gmcp.Guild.Strigoi = { stack = { "claw", "drain" } }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.txt:find(">Int</td><td align='right'>? <span style='color:#6fb8e0;'>(+3)</span>", 1, true),
-  "harvest-only change: no guild parenthesis, harvest in its own colour")
-check(rec.txt:find("? <span style='color:#70c070;'>(+2)</span>", 1, true), "no base stats yet: ? and the change")
-
--- base stats arrive: totals with the guild's change in parentheses, and the pane refreshes
+-- base stats arrive: the base, then the guild's change in the game's words, and the pane refreshes
 gmcp.Char = { Status = { str = 20, con = 20, int = 18, dex = 20 } }
+gmcp.Guild.Strigoi = { str = "enhanced", con = "hindered" }
+N.on_event(nil, "gmcp.Guild.Strigoi")
 N.on_event(nil, "gmcp.Char.Status")
-check(rec.txt:find("22 <span style='color:#70c070;'>(+2)</span>", 1, true)
-  and rec.txt:find("19 <span style='color:#d06060;'>(-1)</span>", 1, true)
-  and rec.txt:find(">Int</td><td align='right'>21 <span style='color:#6fb8e0;'>(+3)</span>", 1, true),
-  "totals: base + change")
+check(rec.txt:find(">Str</td><td align='right'>20 <span style='color:#a8e0a0;'>+2</span>", 1, true)
+  and rec.txt:find(">Con</td><td align='right'>20 <span style='color:#f0a8a0;'>&#8722;1</span>", 1, true),
+  "base and the change")
+check(rec.gp[3]:find("121,862,337", 1, true), "merged: GP kept from the first message")
 
--- the live shape: int 9 of which 3 from harvest -> total base+9, (+6) guild, (+3) harvest
-gmcp.Guild.Strigoi = { int = 9, temp = { int = 3 } }
+-- the bar fills within the level; the label counts the whole
+gmcp.Guild.Strigoi = { points = 121920430 }
 N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.txt:find(">Int</td><td align='right'>27 <span style='color:#70c070;'>(+6)</span> " ..
-  "<span style='color:#6fb8e0;'>(+3)</span>", 1, true), "Int 27 (+6) (+3)")
-check(rec.gp[3]:find("141,450,403", 1, true), "merged: GP total kept from the first message")
-
--- base (the level's starting GP) makes the bar fill within the level; the label stays cumulative
-gmcp.Guild.Strigoi = { points = 121920430, base = 118958126, next = 7894907 }
-N.on_event(nil, "gmcp.Guild.Strigoi")
-check(rec.gp[1] == 121920430 - 118958126 and rec.gp[2] == 121920430 + 7894907 - 118958126,
-  "GP bar fills within the level")
-check(rec.gp[3] == "GP  121,920,430 / 129,815,337", "GP label cumulative " .. tostring(rec.gp[3]))
+check(rec.gp[1] == 920430 and rec.gp[2] == 8000000, "GP bar fills within the level")
+check(rec.gp[3] == "GP 121,920,430 / 129,000,000 for level 57", "GP label cumulative " .. tostring(rec.gp[3]))
 
 -- cooldowns: a length is learned from when a name comes and goes; the wasp and the
 -- *_cast_timestamp twins are not cooldowns
 local clock = 1000
 getEpoch = function() return clock end
-gmcp.Guild.Strigoi = { temp = {} }       -- the harvest from above wears off
+gmcp.Guild.Strigoi = { active = {} }      -- the session's first cooldown message
 N.on_event(nil, "gmcp.Guild.Strigoi")
 N.sbuffs.learned.harvest = nil
 local cdRec = {}
@@ -273,11 +224,11 @@ local function tracker()
   function o:resize(_, h) o.h = h end
   return o
 end
-N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = tracker(), tracker(), tracker(), tracker(), tracker()
+N.gHead, N.gGp, N.gWasp, N.gTxt = tracker(), tracker(), tracker(), tracker()
 local fit = N.comps.guild.fit
-fit(400, 70)                                   -- room for about three gauge rows only
+fit(400, 50)                                   -- room for about two gauge rows only
 local spill = false
-for _, w in ipairs({ N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt }) do
+for _, w in ipairs({ N.gHead, N.gGp, N.gWasp, N.gTxt }) do
   if not w.hidden and w.y + w.h > 70 then spill = true end
 end
 check(not spill, "squeezed guild pane: nothing visible crosses its bottom edge")
@@ -286,7 +237,7 @@ fit(400, 400)
 check(not N.gWasp.hidden and not N.gTxt.hidden and N.gTxt.y + N.gTxt.h == 400, "given room again, all rows return and text fills to the bottom")
 
 -- soultick as the game shows it: total, per beat, per combat beat (rounded down)
-N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("pen"), recorder("wasp"), recorder("txt")
+N.gHead, N.gGp, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("wasp"), recorder("txt")
 gmcp.Guild.Strigoi = { soultick = { guild_points = 89472, hb = 3728, combat_hb = 360 } }
 N.on_event(nil, "gmcp.Guild.Strigoi")
 check(rec.txt:find("89,472 gp &#183; 24 per beat &#183; 248 per combat beat", 1, true),
@@ -318,7 +269,6 @@ check(N.harvest_stat("The essence of the dead fades.") == nil, "the fade names n
 check(rec.txt:find("<span style='color:#8a8496;'>0</span>", 1, true), "normal: 0")
 check(select(1, N.stat_word("dazzling")) == "dazzling", "a word off the scale shows as itself")
 check(rec.wasp[1] == 100 and rec.wasp[2] == 100 and rec.wasp[3] == "Wasp  100%", "wasp health in percent")
-check(rec.pen[3] == "Penalty: not sent", "no penalty sent: said so, not 0%")
 gmcp.Guild.Strigoi = { soultick = { guild_points = 300, hb = 1800, combat_hb = 0 } }
 
 -- the score card: paragon level from (exp + needexp - baseexp), the live payload of plvl 20
@@ -377,7 +327,7 @@ N.on_event(nil, "gmcp.Char.Status")
 check(rec.stXp[3] == "NP  59,000 / 60,000", "a merged message uses the learned target, not a stale need")
 
 -- the druid pane, from live payloads: a pet, fireflies on, barkskin on
-N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("pen"), recorder("wasp"), recorder("txt")
+N.gHead, N.gGp, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("wasp"), recorder("txt")
 local petRec = {}
 N.gPetRows[1] = setmetatable({}, { __index = function(t, k)
   if k == "setValue" then return function(_, v, m, s) petRec = { v, m, s } end end
@@ -626,7 +576,7 @@ gmcp.Char.Status = { level = 19, exp = 21781524, baseexp = 431524, needexp = 143
 N.st = { level = 19, exp = 21781524, baseexp = 431524, needexp = 1431524, name = "Testchar" }
 -- a reload restyles the kept widgets: give it stubs, not the recorders
 N.stTitle, N.stXp, N.stTxt, N.hp, N.sp, N.foe = any, any, any, any, any, any
-N.gHead, N.gGp, N.gPen, N.gWasp, N.gTxt = any, any, any, any, any
+N.gHead, N.gGp, N.gWasp, N.gTxt = any, any, any, any
 dofile(HERE .. "nannybasics.lua")
 check(gmcp.Char.Status.needexp == nil and N.st.needexp == nil and N.st.exp == 21781524, "reload: stale need fields dropped, the rest kept")
 check(N.lv.testchar.para == 21, "...and nothing learned from them")

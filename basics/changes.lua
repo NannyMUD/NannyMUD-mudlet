@@ -5,6 +5,11 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
+    { "The kill burst's experience text has a dark shadow, and the fight's experience at the right end of the foe's gauge is pale cyan instead of gold, so both read on the gold gauge of a healthy foe.", "nanny help fx" },
+    { "The kill burst stays in front of the timer bars along the foot of the foe's gauge; before, a bar that redrew during the burst covered SLAIN.", "nanny help fx" },
+    { "Strigoi: the strip shows experience per hour again, in the row under the foe; guild points per beat move to the guild's column beside the wasp. Hover your name in the strip for your race, gold, quest points and stats, which only the score card showed.", "nanny help vitals" },
+    { "The strip's guild column is as wide as its lines need, no longer a fixed share; the foe's column gets the rest.", "nanny help vitals" },
+    { "Strigoi: the guild pane drops what the game no longer sends: the penalty gauge and the stack row ('nanny stack' is gone with it). Its GP bar fills toward the next guild level again, at the costs 'foresee' prints, as the strip's does.", nil },
     { "With the mapper, right-click a purple exit (one your map learned that the room does not list) on the banner or the rose to delete it from the map, as 'mapdeledge' does.", "nanny help banner" },
     { "The banner's clock shows a small picture in place of the emoji: the sun rising in the morning, the sun by day, the sun setting in the evening, and at night the moon in its true phase. 'nanny banner clock' runs it through the day and the moon's phases to show them.", "nanny help banner" },
     { "The kill burst no longer shows a gold bar far to the right of the strip as its stars land: the XP bar's glow, which starts just left of the bar, was taken as placed from the right edge.", "nanny help fx" },

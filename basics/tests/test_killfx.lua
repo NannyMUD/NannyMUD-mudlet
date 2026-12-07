@@ -14,6 +14,7 @@ yajl = { to_string = function() return "{...}" end }
 os.remove(getMudletHomeDir() .. "/nanny_fx.txt")
 
 local made = {}
+raises = 0
 local function widget(o)
   local w = { o = o, shown = true, px = 0, py = 0, pw = 100, ph = 20 }
   setmetatable(w, { __index = function() return function() end end })
@@ -24,6 +25,7 @@ local function widget(o)
   function w:show() self.shown = true end
   function w:hide() self.shown = false end
   function w:setStyleSheet(s) self.css = s end
+  function w:raise() raises = raises + 1 ; self.z = raises end
   function w:get_x() return self.px end
   function w:get_y() return self.py end
   function w:get_width() return self.pw end
@@ -148,6 +150,7 @@ eq(K.fight_html(true), "", "a new fight: nothing yet")
 clock = clock + 2 ; gain(1200)
 eq(K.fight_html(true), "+1,200 XP", "the fight so far")
 eq(K.fight_html():find("+1,200 XP", 1, true) ~= nil, true, "...as rich text too")
+eq(K.fight_html():find("#aee9ff", 1, true) ~= nil, true, "...in pale cyan, readable on the gold gauge")
 clock = clock + 2 ; ev("Char.Foe", {})
 clock = clock + 0.2 ; gain(800)
 eq(K.fight_html(true), "+2,000 XP", "the kill's chunk counts to the fight")
@@ -209,10 +212,14 @@ N.strip = S
 N.xpProg = { cur = 50, need = 100 }
 K.play("the gloop", 1234)
 eq(made.NannyKill1_flash.x, 400, "strip: the flash where the layout put the foe gauge")
+local timerBar = widget({}) ; timerBar:raise()
+N.strip.tmBars = { wither = timerBar }
+K.on_top()
+eq(made.NannyKill1_text.z > timerBar.z, true, "SLAIN in front of a timer bar that raised itself during the burst")
 local aim = true
 for _, s in ipairs(K.anim.stars) do if s.x1 ~= 102 then aim = false end end
 eq(aim, true, "every star aims at the end of the fill")
-local sawStar, sawGlow, xpGone, negative = false, false, nil, nil
+local sawStar, sawGlow, xpGone, negative, sawShadow = false, false, nil, nil, false
 ok, err = true, nil
 for i = 1, 120 do
   clock = clock + 0.03
@@ -223,6 +230,8 @@ for i = 1, 120 do
     if not made.NannyKill1_xp.shown then xpGone = true end
   end
   if made.NannyKill1_glow and made.NannyKill1_glow.shown then sawGlow = true end
+  local xpl, shl = made.NannyKill1_xp, made.NannyKill1_xpsh
+  if xpl and xpl.shown and shl and shl.shown and (xpl.z or 0) > (shl.z or 0) and shl.x == xpl.x + K.SHADOW then sawShadow = true end
   for nm, l in pairs(made) do
     if nm:find("^NannyKill1_") and l.shown and ((l.x or 0) < 0 or (l.y or 0) < 0) then negative = nm end
   end
@@ -233,6 +242,8 @@ eq(ok, true, "strip frames run: " .. tostring(err))
 eq(sawStar, true, "stars fly")
 eq(xpGone, true, "the text is gone once the stars fly")
 eq(sawGlow, true, "the XP bar glows")
+eq(sawShadow, true, "the XP text has a dark shadow behind it, a little to the right")
+eq(made.NannyKill1_xpsh.shown, false, "...hidden at the end")
 eq(K.anim, nil, "strip burst over")
 eq(restored >= 1, true, "the XP bar put back")
 eq(made.NannyKill1_glow.shown, false, "glow hidden at the end")

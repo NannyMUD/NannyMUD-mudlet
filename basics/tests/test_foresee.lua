@@ -83,9 +83,6 @@ N.gd = { points = 160000000 }
 done, whole, tip = S.guild_progress()
 eq(done, 0, "no level: empty")
 eq(tip, "GP 160,000,000", "...the points on hover")
-N.gd = { level = 58, points = 147677369, next = 100, base = 147677000 }
-done, whole = S.guild_progress()
-eq(done, 369, "the game's 'next' wins when it is sent")
 
 print(string.format("foresee: %d checks, %d failed", checks, fail))
 os.exit(fail == 0 and 0 or 1)

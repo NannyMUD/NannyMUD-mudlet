@@ -108,9 +108,8 @@ end
 function S.guild_progress()
   local g, name = N.gd or {}, N.guildName
   if name == "Strigoi" then
-    local pts, nx, base = tonumber(g.points), tonumber(g.next), tonumber(g.base) or 0
-    if pts and nx then return pts - base, pts + nx - base, "GP " .. commas(pts) .. " / " .. commas(pts + nx) end
-    -- the game no longer sends 'next': the level costs 'foresee' printed
+    local pts = tonumber(g.points)
+    -- the level costs, as 'foresee' prints them
     if type(N.foresee) == "table" then
       local done, whole, tip = N.foresee.progress(g.level, pts)
       if done then return done, whole, tip end
@@ -132,32 +131,16 @@ local function count_minions(state)
   return n
 end
 
-local function penalty_html(p)
-  local col = p < 30 and "#70c070" or (p < 60 and "#e0a030" or "#e05050")
-  return string.format("<span style='color:%s;'>penalty %d%%</span>", col, p)
-end
-
--- the guild's change to each stat as a card: green up, red down, the harvest's share in blue
+-- the guild's change to each stat as a card, in the game's words: green up, red down
 S.STATS = { "str", "dex", "con", "int" }
 function S.stat_cards(g)
-  local temp = type(g.temp) == "table" and g.temp or {}
   local out = {}
   for _, k in ipairs(S.STATS) do
     local word, wcol, step
     if N.stat_word then word, wcol, step = N.stat_word(g[k]) end
-    if word then
-      local bg = (step > 0 and "#1e3a1e") or (step < 0 and "#4a1c1c") or "#1c1a22"
-      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px; white-space:nowrap;'><b>%s</b> %s</td>",
-        bg, wcol, k:upper(), word)
-    else
-      local d, t = tonumber(g[k]) or 0, tonumber(temp[k]) or 0
-      local fg, bg = "#8a8496", "#1c1a22"
-      if d > 0 then fg, bg = "#a8e0a0", "#1e3a1e" elseif d < 0 then fg, bg = "#f0a8a0", "#4a1c1c" end
-      local num = d == 0 and "0" or string.format("%+d", d)
-      local h = t ~= 0 and string.format(" <span style='color:#6fb8e0;'>(%+d)</span>", t) or ""
-      out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px; white-space:nowrap;'><b>%s</b> %s%s</td>",
-        bg, fg, k:upper(), num, h)
-    end
+    local bg = (step or 0) > 0 and "#1e3a1e" or (step or 0) < 0 and "#4a1c1c" or "#1c1a22"
+    out[#out + 1] = string.format("<td bgcolor='%s' style='color:%s; padding: 0 3px; white-space:nowrap;'><b>%s</b> %s</td>",
+      bg, wcol or "#8a8496", k:upper(), word or "?")
   end
   -- a cell each, so a card never breaks across lines
   return "<table cellspacing='2' cellpadding='0' style='font-size:8pt;'><tr>" .. table.concat(out) .. "</tr></table>"
@@ -170,14 +153,9 @@ function S.harvest_text(g)
   if not N.harvest_left then return nil end
   local left, len = N.harvest_left()
   if left == nil then return nil end
-  local temp, gains = type(g.temp) == "table" and g.temp or {}, {}
-  for _, k in ipairs(S.STATS) do
-    local t = tonumber(temp[k]) or 0
-    if t ~= 0 then gains[#gains + 1] = string.format("%s%s %+d", k:sub(1, 1):upper(), k:sub(2), t) end
-  end
-  -- the game no longer sends the bonus: the stats its lines named
-  local run = N.sbuffs and N.sbuffs.on.harvest
-  if #gains == 0 and run and type(run.stats) == "table" then
+  -- what it gave: the stats its lines named
+  local gains, run = {}, N.sbuffs and N.sbuffs.on.harvest
+  if run and type(run.stats) == "table" then
     for _, s in ipairs(run.stats) do gains[#gains + 1] = s end
   end
   local when = (left == false and "learning") or (left < 0 and (mmss(-left) .. " over")) or mmss(left)
@@ -211,13 +189,12 @@ function S.guild_html()
   elseif name == "Strigoi" then
     lines[1] = string.format("<b>Strigoi</b> %s&#183; L%s &#183; %s</span>", grey, esc(g.level or "?"), esc(g.form or "?"))
     local bits = {}
-    if tonumber(g.penalty) then bits[1] = penalty_html(tonumber(g.penalty)) end
     local w = type(g.wasp) == "table" and g.wasp
-    if w and tonumber(w.out) == 1 then
-      bits[#bits + 1] = "wasp " .. esc(w.hp or "?") .. (w.maxhp and ("/" .. esc(w.maxhp)) or "%")
-    end
+    if w and tonumber(w.out) == 1 then bits[#bits + 1] = "wasp " .. esc(w.hp or "?") .. "%" end
     local pana = N.pana_html and N.pana_html()
     if pana then bits[#bits + 1] = pana end
+    local per = S.gp_per_beat()
+    if per then bits[#bits + 1] = "<span style='color:#b8a6e6;'>" .. commas(per) .. " gp/beat</span>" end
     lines[2] = table.concat(bits, " &#183; ")
     lines[3] = S.stat_cards(g)
     local h = S.harvest_text(g)
@@ -427,10 +404,44 @@ end
 
 function S.draw_combat()
   if not (S.rot and S.combatShown) then return end
-  local per = S.gp_per_beat()
+  -- the session's experience per hour; guild points per beat are in the guild's column
+  local rate = N.xp_session and select(3, N.xp_session())
   S.rot:echo(two_sided("<span style='font-weight:normal;'>" .. (N.rot_html and N.rot_html() or "") .. "</span>",
-    per and ("<span style='color:#b8a6e6;'>" .. commas(per) .. " gp/beat</span>") or "", 9))
+    rate and ("<span style='color:#b8a6e6;'>" .. rate:gsub("/hr$", "") .. " XP/hr</span>") or "", 9))
 end
+
+-- what the score card had beyond the strip, on hover over the name
+function S.name_tip()
+  local st = N.st or {}
+  local out = {}
+  if st.race then out[#out + 1] = tostring(st.race) end
+  if st.gold then out[#out + 1] = "Gold " .. commas(st.gold) end
+  if st.qp then out[#out + 1] = "QP " .. commas(st.qp) end
+  local stats = {}
+  for _, k in ipairs({ "str", "dex", "con", "int" }) do
+    if st[k] then stats[#stats + 1] = k:sub(1, 1):upper() .. k:sub(2) .. " " .. tostring(st[k]) end
+  end
+  if #stats > 0 then out[#out + 1] = table.concat(stats, "  ") end
+  return table.concat(out, "\n")
+end
+
+-- the width the middle column's widest line wants, guessed from its text, cells and fixed widths
+S.MID_MIN_PX, S.MID_MAX, S.MID_STEP = 220, 0.30, 30   -- px, share of the strip, px
+function S.mid_need(html)
+  local widest = 0
+  local body = tostring(html or ""):match("^<div[^>]*><div>(.*)</div></div>$") or tostring(html or "")
+  for line in (body .. "</div><div>"):gmatch("(.-)</div><div>") do
+    local fixed = 0
+    for px in line:gmatch("width='(%d+)'") do fixed = fixed + tonumber(px) end
+    local cells = select(2, line:gsub("<td", ""))
+    local text = line:gsub("<[^>]*>", ""):gsub("&#?%w+;", "x")
+    local chars = select(2, text:gsub("[^\128-\191]", ""))
+    widest = math.max(widest, math.floor(chars * 7.2) + cells * 8 + fixed)
+  end
+  return widest + 20   -- the column's padding and borders
+end
+-- in steps, so a line a little longer or shorter does not move the columns
+function S.mid_step(px) return math.ceil(px / S.MID_STEP) * S.MID_STEP end
 
 -- lay the strip out in a w x h pane
 function S.fit(w, h)
@@ -441,7 +452,12 @@ function S.fit(w, h)
   local rosew = S.rose and S.rose_w() or 0
   local cols = w - rosew
   local lw = math.floor(cols * (guild and 0.37 or 0.5))
-  local mw = guild and math.floor(cols * 0.30) or 0
+  -- the middle column as wide as its widest line wants, at least MID_MIN_PX, at most a share of the strip
+  local mw = 0
+  if guild then
+    local want = S.midNeed and S.mid_step(S.midNeed) or cols
+    mw = math.floor(math.min(cols * S.MID_MAX, math.max(S.MID_MIN_PX, want)))
+  end
   local rw = cols - lw - mw
   if S.rose then
     local ch = math.floor((h - 2 * gap - 4) / 3)
@@ -758,6 +774,8 @@ function S.draw_enrage()
     live[b.key] = true
   end
   for k, l in pairs(S.tmBars) do if not live[k] then vis(l, false) end end
+  -- a kill's burst stays in front of them
+  if type(N.killfx) == "table" and N.killfx.on_top then N.killfx.on_top() end
 end
 
 -- draw every part from the data the main file keeps
@@ -775,6 +793,7 @@ function S.draw()
   else
     S.name:echo("")
   end
+  pcall(function() S.name:setToolTip(S.name_tip()) end)
   S.draw_hp()
   S.draw_session()
   local xp = N.xpProg
@@ -798,7 +817,13 @@ function S.draw()
     S.midShown = S.has_mid()
     S.fit(S.wh[1], S.wh[2])
   end
-  S.mid:echo(S.guild_html())
+  local midHtml = S.guild_html()
+  local need = S.mid_need(midHtml)
+  if S.mid_step(need) ~= (S.midNeed and S.mid_step(S.midNeed)) and S.wh then
+    S.midNeed = need
+    S.fit(S.wh[1], S.wh[2])
+  end
+  S.mid:echo(midHtml)
   S.draw_harvest()
   S.draw_combat()
   S.draw_foe()
