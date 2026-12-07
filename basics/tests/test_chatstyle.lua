@@ -309,11 +309,16 @@ os.remove(HOME .. "/nanny_chathtml.txt")
 N.webOn = nil
 getLabelSizeHint = false              -- a Mudlet that cannot measure a label, until said otherwise
 dofile(HERE .. "chatweb.lua")
-eq(N.webOn, false, "html is off from the start")
-eq(rawget(N.tabs["@Dana"], "web"), nil, "...and no tab has a label")
-N.cmd("chat html on")
+eq(N.webOn, true, "html is on from the start")
 local dana = N.tabs["@Dana"]
-eq(dana.web ~= nil and dana.web.shown, true, "html on: each tab gets its label")
+eq(dana.web ~= nil and dana.web.shown, true, "...each tab has its label")
+N.cmd("chat html off")
+eq(dana.web.shown, false, "'off' hides the labels")
+N.webOn = nil
+dofile(HERE .. "chatweb.lua")
+eq(N.webOn, false, "...and stays off after a restart")
+N.cmd("chat html on")
+eq(dana.web.shown, true, "'on' brings them back")
 N.select("@Dana")
 out[dana.web.name] = ""
 N.channel({ channel = "tell", talker = "Dana", text = "Dana tells you: a <b>bold</b> claim & more" })
@@ -448,6 +453,16 @@ N.cmd("chat all party on")
 N.channel({ channel = "party", talker = "Bob", text = "Bob says: back" })
 has(out[all.con.name], "back", "'nanny chat all party on' brings it back")
 echoPopup = nil
+
+-- the profiler: wraps, times, lists
+dofile(HERE .. "profile.lua")
+said = ""
+N.cmd("profile on")
+N.channel({ channel = "party", talker = "Bob", text = "Bob says: timed" })
+N.cmd("profile")
+has(said, "channel ", "'nanny profile' lists what was timed")
+has(said, "total ms", "...with its times")
+N.cmd("profile off")
 
 print(string.format("%d checks, %d failed", checks, fails))
 os.exit(fails == 0 and 0 or 1)

@@ -3681,6 +3681,8 @@ HELP.sections = {
     { "nanny show <pane>", "bring a closed pane back",
       "Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar." },
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
+    { "nanny profile [on|off]", "where the time goes while you walk",
+      "'on' starts timing what NannyBasics does: the banner, the strip, the Tab words, the chat, the xml mode and the layout of the panes. Walk or speedwalk, then bare 'nanny profile' lists each with its calls, total, average and longest time in milliseconds, the most costly first; a row includes what it calls. 'off' stops. With the mapper, its phases of each move are listed too, as map.*, map.total being a move's whole." },
     { "nanny chat", "how the chat pane works",
       "The chat pane lists the channels down the left, each with a count of the messages you have not seen (none for what is in sight: everything under All, your own lines), and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. See 'nanny chat tell', 'nanny chat cmd', 'nanny chat font' and 'nanny chat split'." },
     { "nanny chat tell <name>", "a conversation with one player",
@@ -3689,8 +3691,8 @@ HELP.sections = {
       "What you type in a chat tab's own input line goes out with the tab's command in front: 'say' in the say tab, 'shout' in the shout tab, for the clubs' lines their own commands ('Ex' for the explorers, 'TC' for treasure), and for a line it does not know the word in its tag, so the [AS] tab sends 'AS <text>'. It also learns from use: talk on a line once from the main input ('combat hi') and when your words come back on the line, that command is kept, also for answering tells that came through the line. Where it is still wrong, 'nanny chat cmd <tab> <command>' sets it; 'off' takes the line away. Bare 'nanny chat cmd <tab>' says what it sends now, and bare 'nanny chat cmd' lists every command learned or set, to pass on for the package's list. Remembered across restarts." },
     { "nanny chat font <name>|default", "the chat's font",
       "The chat sets its messages in a clean monospace font, the first you have of Cascadia Mono, JetBrains Mono and Consolas, and its channel list and box in the system's own (Segoe UI on Windows). 'nanny chat font <name>' picks another for the messages, any case, and names close ones when it finds none; 'default' goes back. Mudlet sets console text in cells of one width, so a font that is not monospace looks broken up there. Remembered across restarts." },
-    { "nanny chat html [on|off]", "the chat's messages drawn as html (experiment)",
-      "An experiment: the messages are drawn as html, in the system's font with a little space between messages. The mouse wheel steps back through older ones and forward again; there is no scrollbar. Press and drag to mark text, down to a letter; the release copies it, and across several messages each comes as a line with the time and who said it. A click clears the mark. A right-click copies what is shown or all the tab keeps, or shows the console, where Mudlet's own right-click menu copies what you select there, until a click on a tab. 'off' shows the console again, which kept every message meanwhile. Remembered across restarts." },
+    { "nanny chat html [on|off]", "the chat's messages drawn as html, or in the console",
+      "The messages are drawn as html, in the system's font with a little space between messages; links in them open. The mouse wheel steps back through older ones and forward again; there is no scrollbar. Press and drag to mark text, down to a letter; the release copies it, and across several messages each comes as a line with the time and who said it. A click clears the mark. A right-click copies what is shown or all the tab keeps, or shows the console, where Mudlet's own right-click menu copies what you select there, until a click on a tab. 'off' shows the plain console instead, which keeps every message all the while; 'on' goes back. On from the start; remembered across restarts." },
     { "nanny chat filter [del <n>]", "what the chat hides",
       "Right-click a message for a menu: copy it, or hide it and every one like it (the same words from the same speaker, any numbers in them) in All, in its own tab, or in both; a click on a message copies it. A notice, a line on a channel nobody says ('Experience points divided.'), also offers to hide every notice on that channel. Right-click a channel in the list to leave it out of All ('nanny chat all <channel> off|on' does the same) or hide its notices. Hidden messages leave the tabs at once and are not counted unread. Bare, 'nanny chat filter' lists what is hidden, numbered; 'del <n>' takes one away, and what comes after shows again. In the html view a right-click offers the newest messages shown to pick from. Remembered across restarts." },
     { "nanny chat split|join <tab>", "a chat tab in a pane of its own, or back",
@@ -3916,6 +3918,8 @@ function N.cmd(arg)
     N.log_toggle()
   elseif verb == "help" then
     N.help(rest)
+  elseif verb == "profile" and N.prof_cmd then
+    N.prof_cmd(rest, say)
   elseif verb == "chat" then
     local how, word = rest:match("^(%a+)%s+(.+)$")
     local name
@@ -4173,7 +4177,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

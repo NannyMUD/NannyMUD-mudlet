@@ -4535,9 +4535,9 @@ end
 -- it, while terrain and recenter run every single time. This times the phases and
 -- names the one that actually cost, instead of leaving it to inference.
 --
--- `mapprofile on` then walk; each move over elro.profMin ms prints its breakdown.
--- Off by default and free when off: one `if` per phase.
-elro.profMin = elro.profMin or 0        -- ms; only report a move at least this slow
+-- `mapprofile on` then walk; bare `mapprofile` sums the phases over the moves. With a number,
+-- each move at least that slow also prints its breakdown. Free when off: one `if` per phase.
+-- elro.profMin: ms; nil prints no move by itself
 
 local function pf_now()
   -- getEpoch/os.clock: whichever this build has. Milliseconds either way.
@@ -4555,21 +4555,68 @@ local function pf(name)
   end
 end
 
+-- one move's phases into the sums: per phase { n, sum, max }; graph is what the phases leave
+elro.PROF_PHASES = { "total", "graph", "terr", "csdirty", "guess", "dirty", "view" }
+function elro.prof_add(p)
+  local s = elro._profSum or {}
+  elro._profSum = s
+  local acc = 0
+  for _, k in ipairs({ "terr", "csdirty", "guess", "dirty", "view" }) do acc = acc + (p[k] or 0) end
+  local vals = { total = p.total or 0, graph = (p.total or 0) - acc }
+  for _, k in ipairs({ "terr", "csdirty", "guess", "dirty", "view" }) do vals[k] = p[k] end
+  for k, v in pairs(vals) do
+    if v then
+      local r = s[k] or { n = 0, sum = 0, max = 0 }
+      s[k] = r
+      r.n, r.sum = r.n + 1, r.sum + v
+      if v > r.max then r.max = v end
+    end
+  end
+end
+
+-- the sums as rows, in phase order: { phase, n, sum, max }
+function elro.prof_rows()
+  local out = {}
+  for _, k in ipairs(elro.PROF_PHASES) do
+    local r = (elro._profSum or {})[k]
+    if r then out[#out + 1] = { k, r.n, r.sum, r.max } end
+  end
+  return out
+end
+
+-- on, cleared; off
+function elro.prof_set(on)
+  elro.profOn = on and true or false
+  if on then elro._profSum = {} end
+end
+
 -- mapprofile [on|off|<ms>]
 function elro.cmd_profile(arg)
   arg = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if arg == "off" then
-    elro.profOn = false
+    elro.prof_set(false)
     cecho("\n<green>[elro]: onRoom profiling off.\n<reset>") return
   end
+  if arg == "" then
+    local rows = elro.prof_rows()
+    if #rows == 0 then
+      cecho("\n<green>[elro]: nothing timed yet. 'mapprofile on', walk, then 'mapprofile'.\n<reset>") return
+    end
+    local out = { string.format("  %-8s %6s %9s %8s %8s", "phase", "moves", "total ms", "each ms", "max ms") }
+    for _, r in ipairs(rows) do
+      out[#out + 1] = string.format("  %-8s %6d %9.1f %8.2f %8.1f", r[1], r[2], r[3], r[3] / r[2], r[4])
+    end
+    cecho("\n<green>[elro]: onRoom time per phase:\n<reset>" .. table.concat(out, "\n") .. "\n") return
+  end
   local ms = tonumber(arg)
-  if ms then elro.profMin = ms end
-  elro.profOn = true
+  elro.profMin = ms
+  elro.prof_set(true)
   cecho(string.format(
-    "\n<green>[elro]: onRoom profiling ON -- reporting moves over %gms.\n" ..
+    "\n<green>[elro]: onRoom profiling ON%s; bare 'mapprofile' sums the moves.\n" ..
     "  Phases: graph (exits/areas), terr (colour+glyph), guess (the loop-closure and\n" ..
     "  room-on-edge scan, only when the graph CHANGED), dirty (relayout trigger),\n" ..
-    "  view (centerview). 'mapprofile off' to stop.\n<reset>", elro.profMin))
+    "  view (centerview). 'mapprofile off' to stop.\n<reset>",
+    ms and string.format(", printing moves over %gms", ms) or ""))
 end
 
 -- A new connection starts with no command in flight.
@@ -5432,7 +5479,8 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
   if _pfTotal then
     _pfTotal()
     local p = elro._prof or {}
-    if (p.total or 0) >= (elro.profMin or 0) then
+    elro.prof_add(p)
+    if elro.profMin and (p.total or 0) >= elro.profMin then
       local parts = {}
       for _, k in ipairs({ "terr", "csdirty", "guess", "dirty", "view" }) do
         if p[k] and p[k] > 0 then parts[#parts + 1] = string.format("%s %.1f", k, p[k]) end

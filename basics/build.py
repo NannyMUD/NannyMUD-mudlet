@@ -67,7 +67,7 @@ lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte wit
       '-- the command each line talks with (see chatcmds.lua)\n' \
       '_ = (function()\n' + chatcmds + '\nend)()\n\n' + body
 # modules that use the body's NannyBasics, after it; in development the body reads them itself
-for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua'):
+for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua', 'profile.lua'):
     mod = open(os.path.join(here, name), encoding='utf-8').read()
     lua += '\n\n-- see %s\n_ = (function()\n%s\nend)()\n' % (name, mod)
 

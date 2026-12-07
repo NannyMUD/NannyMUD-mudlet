@@ -11,7 +11,8 @@ N.WEB_STEP = 3                -- messages a notch of the mouse wheel steps back 
 function N.web_file() return getMudletHomeDir() .. "/nanny_chathtml.txt" end
 if N.webOn == nil then
   local fh = io.open(N.web_file(), "r")
-  N.webOn = fh and fh:read("*l") == "on" or false
+  -- on from the start; only a saved 'off' turns it off
+  N.webOn = not (fh and fh:read("*l") == "off")
   if fh then fh:close() end
 end
 

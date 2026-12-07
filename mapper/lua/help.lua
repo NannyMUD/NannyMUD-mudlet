@@ -143,7 +143,7 @@ H.advanced = {
   } },
   { title = "Diagnostics", rows = {
     { "mapprofile [on|off|ms]", "time each phase of a move",
-      "Time the phases of each move (graph, terrain, guess, relayout, view) and print those over <ms>; for finding what a slow move is doing." },
+      "Time the phases of each move (graph, terrain, guess, relayout, view). 'on' starts and clears the sums; bare 'mapprofile' lists each phase over the moves since, with its total, average and longest time; a number also prints each move at least that many ms slow, for finding what a slow move is doing. 'nanny profile' lists these too, beside NannyBasics' own." },
     { "mapecho [on|off]", "report when a relayout finishes",
       "Report when a relayout finishes: time, frames, the solver's profile. Off by default, and then no relayout prints anything." },
     { "mapoff [id]", "what is recorded about exits leaving the map",

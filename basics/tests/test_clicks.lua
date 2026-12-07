@@ -130,9 +130,11 @@ eq(made.NBB_bg.css:find("#0f3d1e", 1, true) ~= nil, true, "the forest background
 -- a smaller room: the extra buttons and chips go away
 gmcp.Room.Info = { num = 6, name = "A cave", area = "darkwood", environment = "cave", terrain = { "cave" },
   exits = { out = 5 } }
+slotted = nil
 handlers["gmcp.Room.Info"]()
-slotted.spec.cb(0, 0, 800, 48)
-eq(made.NBB_exit1.text, "out", "a word exit keeps its word")
+eq(slotted, nil, "a new room of the same height leaves the panes' layout alone")
+eq(made.NBB_exit1.text, "out", "...and redraws the banner by itself: a word exit keeps its word")
+slotted = { id = "nanny:banner", spec = { cb = function(...) B.fit(select(3, ...)) end } }
 eq(made.NBB_exit2.shown, false, "the buttons left over are hidden")
 eq(made.NBB_chip1.shown, false, "...and the chips")
 eq(made.NBB_bg.css:find("#16161b", 1, true) ~= nil, true, "the cave background")

@@ -232,6 +232,7 @@ end
 
 -- ---- the hint: what Tab would offer for the word being typed, above the input line ----
 C.HINT_MAX, C.HINT_DT = 16, 0.2
+C.HINT_FROM = 2                -- letters typed before the hint offers words
 -- a line that ends in one of these wants a thing next: the hint lists the room's things
 C.NOUN_VERBS = { "^exa%a*%s+$", "^look%s+at%s+$", "^l%s+at%s+$", "^look%s+in%s+$", "^search%s+$",
   "^read%s+$", "^get%s+$", "^take%s+$", "^open%s+$", "^push%s+$", "^pull%s+$", "^touch%s+$",
@@ -247,7 +248,7 @@ function C.matches(text)
   end
   if #out == 0 then
     local part = text:match("([%w_\128-\255]+)$")
-    if not part then return nil end
+    if not part or #low:gsub("%s", "") < C.HINT_FROM then return nil end
     part = part:lower()
     for _, w in ipairs(C.order) do
       if #w > #part and w:sub(1, #part):lower() == part and w:sub(#part + 1, #part + 1):match("[%w_\128-\255]") then

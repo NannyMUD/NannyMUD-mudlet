@@ -705,7 +705,8 @@ function B.room_info(v)
     end
   end
   draw_title()
-  B.slot()
+  -- a new room only redraws the banner; the panes are laid out again only for a new height
+  if B.slotH == B.height() and B.w then pcall(B.fit, B.w, B.h) else B.slot() end
 end
 
 function B.height() return B.thin() and B.THIN_H or B.H end
@@ -718,12 +719,14 @@ end
 
 function B.slot()
   if type(MudletBorders) ~= "table" then return end
+  B.slotH = nil
   if not B.on then
     if B.box then pcall(function() B.box:hide() end) end
     MudletBorders.park("nanny:banner")
     return
   end
   if not B.box then return end
+  B.slotH = B.height()
   -- alone on the top edge, a height dragged there for another pane once would stretch the strip
   local alone = true
   for id in pairs(MudletBorders.slots or {}) do

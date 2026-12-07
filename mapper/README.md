@@ -201,7 +201,7 @@ Shaping the map by hand, mazes, diagnostics and tuning; `maphelp advanced` in Mu
 
 ### Diagnostics
 
-- **`mapprofile [on|off|ms]`** Time the phases of each move (graph, terrain, guess, relayout, view) and print those over <ms>; for finding what a slow move is doing.
+- **`mapprofile [on|off|ms]`** Time the phases of each move (graph, terrain, guess, relayout, view). 'on' starts and clears the sums; bare 'mapprofile' lists each phase over the moves since, with its total, average and longest time; a number also prints each move at least that many ms slow, for finding what a slow move is doing. 'nanny profile' lists these too, beside NannyBasics' own.
 - **`mapecho [on|off]`** Report when a relayout finishes: time, frames, the solver's profile. Off by default, and then no relayout prints anything.
 - **`mapoff [id]`** What is recorded for a room about exits that leave the map: the record, the stubs, the lines.
 - **`mapstrict [on|off]`** Draw an exit only when the game reports the command you sent, and ignore a known room reported under another area. For a guild that rewrites what you see; following a party leader then draws no exits. Off by default.

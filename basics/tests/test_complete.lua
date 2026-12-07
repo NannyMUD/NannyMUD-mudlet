@@ -147,6 +147,8 @@ function getSpecialExitsSwap(id) return id == 7 and { ["climb mountain"] = 8 } o
 arrive(7, {})
 game("A clearing with a cliff.")
 prompt()
+typed = "c" ; C.peek()
+eq(hint, false, "one letter typed: no hint yet")
 typed = "cl" ; C.peek()
 eq(hint, "climb mountain,clearing,cliff", "the room's words that start with what is typed, exits first")
 typed = "climb m" ; C.peek()
