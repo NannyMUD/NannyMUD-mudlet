@@ -189,6 +189,24 @@ local function draw_title()
     r.num and r.num > 0 and ("<span style='color: rgba(255,255,255,0.45);'> &#183; " .. r.num .. "</span>") or ""))
 end
 
+-- the settings cog in the far right corner; returns the x left of it
+B.COG_W = 22
+B.COG_CSS = "QLabel { background-color: rgba(0,0,0,0); color: rgba(255,255,255,0.55); font-size: 13pt;"
+  .. " qproperty-alignment: AlignCenter; border-radius: 4px; }"
+  .. " QLabel:hover { background-color: rgba(255,255,255,0.16); color: #ffffff; }"
+function B.fit_cog(x, h)
+  if not B.cog then
+    B.cog = Geyser.Label:new({ name = "NBB_cog", x = 0, y = 0, width = B.COG_W, height = B.COG_W }, B.box)
+    B.cog:setStyleSheet(B.COG_CSS)
+    B.cog:echo("⚙")
+    B.cog:setClickCallback(function() if N.settings then N.settings.open() end end)
+    pcall(function() B.cog:setToolTip("Settings") end)
+    pcall(function() B.cog:setCursor("PointingHand") end)
+  end
+  B.cog:move(x - B.COG_W, math.floor((h - B.COG_W) / 2)) ; B.cog:resize(B.COG_W, B.COG_W) ; B.cog:show()
+  return x - B.COG_W - 6
+end
+
 -- lay the strip out in a w x h box: the title on the left, then chips and exit buttons right-aligned
 function B.fit(w, h)
   if not B.box then return end
@@ -199,6 +217,7 @@ function B.fit(w, h)
   local thin = B.thin()
   if thin then exits = {} end
   draw_title()
+  x = B.fit_cog(x, h)
   -- the clock is always there, so it holds the right edge and the rest fills in from it
   x = B.fit_clock(x, h, thin)
   B.rose_cells, B.captions = B.rose_cells or {}, B.captions or {}

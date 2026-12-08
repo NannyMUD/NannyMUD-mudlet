@@ -4,6 +4,14 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### NannyBasics
+
+- A settings window: the cog at the banner's right end opens it, as does 'Settings…' in any pane's right-click menu or 'nanny settings'. Every choice is a click, and it is kept at once. (`nanny help settings`)
+- Sounds, off until you turn them on: for tells, and for each channel you pick one for (also from the tab's right-click menu). Six come with the package; 'speak it' reads the alert aloud, and your own files go in nanny_sounds. (`nanny help sound`)
+- Party alerts: a member low on health, or left behind for a few seconds, can sound, colour their name in the party pane and put a line in the main window. (`nanny help settings`)
+
 ## 0.11.8 (2026-12-07)
 
 ### NannyBasics

@@ -154,6 +154,16 @@ end
 -- the title strip each pane is dragged by; vitals is a plain bar along the bottom
 N.TITLE = { channels = "Chat", status = "Score", party = "Party", log = "GMCP log", cooldowns = "Cooldowns" }
 
+-- a pane's right-click items ahead of the layout's own
+function N.pane_menu(nm)
+  local items = {}
+  if nm == "party" then
+    items[1] = { "Party alerts…", function() if N.settings then N.settings.open("party") end end }
+  end
+  items[#items + 1] = { "Settings…", function() if N.settings then N.settings.open() end end }
+  return items
+end
+
 -- Register every component as a slot in its cell. channels, status and party are always shown;
 -- the GMCP log toggles, and the guild pane waits for its guild's first message. Sizes come from
 -- the cell the pane is in NOW (it may have been dragged to another edge); the coordinator stacks
@@ -175,7 +185,7 @@ function N.relayout()
         local cross, hint = slot_spec(nm, MudletBorders.where(id) or
           MudletBorders.parked_cell(id) or N.place[nm])
         MudletBorders.slot("nanny:" .. nm, {
-          cell = N.place[nm], cross = cross, hint = hint, order = 10 + i,
+          cell = N.place[nm], cross = cross, hint = hint, order = 10 + i, menu = N.pane_menu(nm),
           title = (nm == "guild" and N.guildName) or N.TITLE[nm],
           cb = function(x, y, w, h)
             pcall(function() c.box:show() ; c.box:move(x, y) ; c.box:resize(w, h) end)
@@ -1055,6 +1065,7 @@ function N.tab_press(name, ev)
       local items = { { "Own pane", function() N.chat_split(name) end } }
       if dm_of(name) then items[#items + 1] = { "Close", function() N.dm_close(name) end } end
       for _, it in ipairs(N.filter_tab_items and N.filter_tab_items(name) or {}) do items[#items + 1] = it end
+      for _, it in ipairs(N.alerts and N.alerts.tab_items(name) or {}) do items[#items + 1] = it end
       MudletBorders.popup(items)
     end
     return
@@ -1284,9 +1295,12 @@ function N.channel(v)
   if own == ch and ch ~= "tell" then N.chat_learn(ch, talker, text) end
   -- what you said yourself is never news
   local mine = v.echo or N.chat_parts(ch, talker, text).me
+  local hidden
   for _, name in ipairs({ "All", own }) do
-    if not (N.chat_hidden and N.chat_hidden(name, ch, talker, text)) then N.chat_take(name, own, ch, talker, text, tag, via, v, at, secs, mine) end
+    hidden = N.chat_hidden and N.chat_hidden(name, ch, talker, text)
+    if not hidden then N.chat_take(name, own, ch, talker, text, tag, via, v, at, secs, mine) end
   end
+  if type(N.alerts) == "table" and N.alerts.chat then pcall(N.alerts.chat, ch, own, talker, text, mine, hidden) end
   -- a tell of your own brings its conversation to the front; one to you only opens it
   if own ~= ch and text:sub(1, 4) == "You " and N.current ~= own and not N.split[own] then
     N.select(own)
@@ -1621,12 +1635,13 @@ local function party_dims()
   return nameH, gH, nameH + gH + math.floor(lh * 0.35)
 end
 
+N.PARTY_NAME_CSS = "color: #cfcfcf; font-weight: bold; font-size: 9pt;"
 local function party_row(i)
   if N.partyRows[i] then return N.partyRows[i] end
   local nameH, gH = party_dims()
   local r = {}
   r.name = Geyser.Label:new({ name = "NPartyName" .. i, x = 0, y = 0, width = "100%", height = nameH }, N.partyBox)
-  r.name:setStyleSheet("background-color: rgba(0,0,0,0); color: #cfcfcf; font-weight: bold; font-size: 9pt;")
+  r.name:setStyleSheet("background-color: rgba(0,0,0,0); " .. N.PARTY_NAME_CSS)
   r.hp = Geyser.Gauge:new({ name = "NPartyHp" .. i, x = 0, y = 0, width = "49%", height = gH }, N.partyBox)
   r.sp = Geyser.Gauge:new({ name = "NPartySp" .. i, x = "51%", y = 0, width = "49%", height = gH }, N.partyBox)
   r.hp.front:setStyleSheet("background-color: #b03030; border-radius: 2px;")
@@ -1674,6 +1689,7 @@ function N.party(v)
     local r = N.partyRows[i]
     pcall(function() r.name:hide() ; r.hp:hide() ; r.sp:hide() end)
   end
+  if type(N.alerts) == "table" and N.alerts.party then pcall(N.alerts.party, ms) end
 end
 
 -- ================= guild: Guild.<Name> ============================================
@@ -3935,7 +3951,7 @@ HELP.sections = {
   } },
   { title = "Screen", rows = {
     { "nanny banner [on|off|clock [off]]", "the room banner at the top",
-      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them, and a right-click offers to delete it from the map, when the map learned it wrong. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. At the right end, the game's clock with a picture of the sun at dawn, by day and at dusk, and of the moon in its phase at night. 'nanny banner clock' runs the clock through the day and the moon's phases to show the pictures; 'nanny banner clock night half moon, waning' holds one, 'nanny banner clock off' goes back to the game's time. On from the start." },
+      "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them, and a right-click offers to delete it from the map, when the map learned it wrong. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. At the right end, a cog that opens the settings ('nanny settings'), and the game's clock with a picture of the sun at dawn, by day and at dusk, and of the moon in its phase at night. 'nanny banner clock' runs the clock through the day and the moon's phases to show the pictures; 'nanny banner clock night half moon, waning' holds one, 'nanny banner clock off' goes back to the game's time. On from the start." },
     { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
       "'classic' is the foe's gauge over HP and SP side by side. 'strip' is three columns: you (name, level and guild with the body gauges beside them, and on hover your race, gold, quest points and stats; HP and SP, a thin bar for your progress to the next level and one for your guild's), your guild (what it is doing now: for the Strigoi the wasp and guild points per combat beat, a card per stat with the guild's change to it, and while a harvest is on, what it gave and a thin bar counting it down), and the foe's name and health on a gauge as tall as HP; under it for the Strigoi a row with the rotation (click it as on the guild pane) and experience per hour this session, for anyone else the session so far: experience gained and per hour, and on hover the time since it was first seen. Hover a thin bar for its figures. A hit leaves a pale ghost on the HP or foe gauge, from the new level to the old, which then drains away, and the change shows by the figures, summed while hits come close together. 'rose on' adds the room's exits to the strip's right end as a compass rose you click to walk, coloured as on the banner, with up, down and others beside it, a blue caption naming the area for each exit that leaves it and a purple one for each special exit ('enter', or with the mapper one the room does not list but your map knows, such as 'enter tent'), in a space of its own so the strip does not shift from room to room; on from the start, 'rose off' takes it away. In both styles a yellow tick on the HP gauge marks where your wimpy makes you flee, learned whenever you type 'wimpy', 'score' or 'toggle'. Bare, the style in use. The strip from the start." },
     { "nanny complete [on|off|forget [all]]", "Tab words for the room you are in",
@@ -3944,6 +3960,12 @@ HELP.sections = {
       "Each way on the exits line is a link that walks there. In the game's xml mode a monster is one too: a left click runs the first command of its menu, a right click shows the whole menu ('nanny menu'). On from the start." },
     { "nanny menu [monster <command>, ... | default]", "what clicking a monster offers",
       "Bare, the menus. 'nanny menu monster look at $, kill $, consider $' sets the monster menu: the first command is the left click, $ is the monster, and a command without $ gets it at the end. 'default' goes back to look and kill." },
+  } },
+  { title = "Settings and alerts", rows = {
+    { "nanny settings [party]", "the settings window",
+      "A window of its own for the sounds and the party alerts, each choice a click: [✓] turns one on or off, ‹ and › step through the sounds, ▶ plays one, [−] and [+] change a number. The cog at the banner's right end opens it, and so does 'Settings…' in the right-click menu of any pane's strip; close it when done. Each change is kept at once. 'party' puts the party alerts first, as 'Party alerts…' in the party pane's menu does. The party alerts: a member under a share of their health (30% from the start) warns once, and again only after they climb well above it; a member who is no longer in your room after a few seconds (3 from the start, as a follower arrives a beat after the leader) is left behind, unless they never follow. Each can sound, colour the member's name in the party pane while it lasts (red for low, amber for behind) and put a line in the main window." },
+    { "nanny sound [on|off|test <name>]", "sounds for tells, channels and the party",
+      "Off from the start. Once on, tells sound; a channel sounds only once you pick a sound for it, in the settings or from its tab's right-click menu ('Sound: ▸', which also turns sounds on). The sounds: ping, chime, bell, knock, alarm and drop, which come with the package; 'speak it', which has Mudlet read the alert aloud ('Tell from Bob'); and your own .wav, .mp3 and .ogg files, put in the folder nanny_sounds in your profile's folder. The same alert sounds at most once every two seconds, and nothing sounds for your own messages or for ones the chat hides. Bare, the settings window." },
   } },
   { title = "The game's data", rows = {
     { "nanny", "what has arrived from the game",
@@ -4411,7 +4433,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
