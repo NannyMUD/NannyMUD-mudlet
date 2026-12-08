@@ -21,6 +21,7 @@ dofile(HERE .. "border.lua")
 dofile(HERE .. "nannybasics.lua")
 local N = NannyBasics
 local T = N.tome
+N.iconSet = "dark"   -- the dark glyphs below; the art set is tested at the end
 
 local fails = 0
 local function check(ok, msg) print((ok and "ok   " or "FAIL ") .. msg) ; if not ok then fails = fails + 1 end end
@@ -130,11 +131,11 @@ local seen
 N.cRows[1] = setmetatable({ cdText = false, cdCol = false, setValue = function(_, _, _, t) seen = t end }, { __index = any })
 T.spells.slow, T.on.slow = { lo = 50, hi = 53 }, clock - 51
 N.draw_cooldowns()
-check(seen:find("slow  2s", 1, true) ~= nil, "limits within five seconds: a countdown to the upper one: " .. tostring(seen))
+check(seen:find("&nbsp;slow<", 1, true) and seen:find(">2s&nbsp;", 1, true) ~= nil, "limits within five seconds: a countdown to the upper one: " .. tostring(seen))
 check(seen:find(N.TOME_DARK.slow, 1, true) ~= nil, "...with the spell's icon")
 T.spells.slow, T.on.slow = { lo = 50, hi = 70 }, clock - 60
 N.draw_cooldowns()
-check(seen:find("slow  maybe, sure in 10s", 1, true) ~= nil, "limits far apart: maybe: " .. tostring(seen))
+check(seen:find("maybe, sure in 10s", 1, true) ~= nil, "limits far apart: maybe: " .. tostring(seen))
 N.iconSet = "emoji"
 N.cRows[1].cdText = false
 N.draw_cooldowns()
@@ -219,6 +220,17 @@ T.spells.curse, T.on.curse, T.stored = nil, nil, nil
 N.cmd("tome forget slow")
 check(T.spells.slow == nil and T.on.slow == nil, "forget removes a bar")
 check(not N.cd_wanted(), "nothing left: the card hides again")
+
+-- the art set: a picture per spell from the package's folder, found by any word of the name
+N.iconSet, N.SRC, N.ARTDIR = "art", HERE .. "nannybasics.lua", nil
+local pic = N.art_icon("thunder", true)
+check(pic and pic:find("/art/spells/storm_16.png", 1, true), "art: thunder is the storm picture " .. tostring(pic))
+check((N.art_icon("deafening thunder", true) or ""):find("storm_16", 1, true), "...by any word of its name")
+check((N.art_icon("shadow_curse") or ""):find("vortex_16", 1, true), "a power by its first word")
+check(N.art_icon("no such spell", true) == nil, "no picture: nil, so the glyph is used")
+N.iconSet = "dark"
+check(N.art_icon("thunder", true) == nil, "outside the art set: no picture")
+N.SRC, N.ARTDIR = nil, nil
 
 print(fails == 0 and "ALL PASS" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

@@ -272,6 +272,14 @@ local function gauge_style(g, front, back)
 end
 N.gauge_style = gauge_style
 
+-- a colour t of the way from a to b, both #rrggbb
+local function hex_mix(a, b, t)
+  local function c(h, i) return tonumber(h:sub(i, i + 1), 16) or 0 end
+  local out = "#"
+  for i = 2, 6, 2 do out = out .. string.format("%02x", math.floor(c(a, i) + (c(b, i) - c(a, i)) * t + 0.5)) end
+  return out
+end
+
 -- the vitals in the style chosen (strip.lua), drawn again after any of their data changes
 local function restyle() if type(N.strip) == "table" and N.strip.draw then pcall(N.strip.draw) end end
 
@@ -1629,30 +1637,68 @@ N.partyRows = N.partyRows or {}
 
 -- row metrics from the font: a name line over a line of HP/SP gauges, so rows are not cramped on
 -- a high-DPI display. Returns the name height, gauge height, and the full row pitch.
+-- returns the name height, gauge height, fullness bar height and the full row pitch
 local function party_dims()
   local lh = N.lh()
-  local nameH, gH = math.floor(lh * 1.05), math.floor(lh)
-  return nameH, gH, nameH + gH + math.floor(lh * 0.35)
+  local nameH, gH, satH = math.floor(lh * 1.2), math.floor(lh * 1.05), math.max(3, math.floor(lh * 0.22))
+  return nameH, gH, satH, nameH + gH + 2 + satH + math.floor(lh * 0.5)
 end
 
-N.PARTY_NAME_CSS = "color: #cfcfcf; font-weight: bold; font-size: 9pt;"
+N.PARTY_NAME_CSS = "color: #e6e0f0; font-size: 9pt; padding-left: 3px;"
+local function party_gauge_css(g, front, back)
+  g.front:setStyleSheet(string.format("background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 %s, stop:1 %s);"
+    .. " border-radius: 3px;", hex_mix(front, "#ffffff", 0.15), front))
+  g.back:setStyleSheet("background-color: " .. back .. "; border-radius: 3px;")
+  g.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 5px;")
+end
 local function party_row(i)
   if N.partyRows[i] then return N.partyRows[i] end
-  local nameH, gH = party_dims()
+  local nameH, gH, satH = party_dims()
   local r = {}
   r.name = Geyser.Label:new({ name = "NPartyName" .. i, x = 0, y = 0, width = "100%", height = nameH }, N.partyBox)
   r.name:setStyleSheet("background-color: rgba(0,0,0,0); " .. N.PARTY_NAME_CSS)
   r.hp = Geyser.Gauge:new({ name = "NPartyHp" .. i, x = 0, y = 0, width = "49%", height = gH }, N.partyBox)
   r.sp = Geyser.Gauge:new({ name = "NPartySp" .. i, x = "51%", y = 0, width = "49%", height = gH }, N.partyBox)
-  r.hp.front:setStyleSheet("background-color: #b03030; border-radius: 2px;")
-  r.hp.back:setStyleSheet("background-color: #3a1414; border-radius: 2px;")
-  r.sp.front:setStyleSheet("background-color: #3050b0; border-radius: 2px;")
-  r.sp.back:setStyleSheet("background-color: #141c3a; border-radius: 2px;")
-  for _, gg in ipairs({ r.hp, r.sp }) do
-    gg.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 4px;")
-  end
+  r.sat = Geyser.Gauge:new({ name = "NPartySat" .. i, x = 0, y = 0, width = "100%", height = satH }, N.partyBox)
+  party_gauge_css(r.hp, "#b03030", "#3a1414")
+  party_gauge_css(r.sp, "#3050b0", "#141c3a")
+  r.sat.front:setStyleSheet("background-color: #b08a3a; border-radius: 1px;")
+  r.sat.back:setStyleSheet("background-color: #241c10; border-radius: 1px;")
+  r.sat.text:setStyleSheet("background-color: rgba(0,0,0,0);")
   N.partyRows[i] = r
   return r
+end
+
+-- the name line's hover: what each part of it means
+function N.party_name_tip(m)
+  local lines = {}
+  if tonumber(m.leader) == 1 then lines[#lines + 1] = "★ the party's leader" end
+  if tonumber(m.level) then lines[#lines + 1] = "L" .. m.level .. ": level " .. m.level end
+  if tonumber(m.shares) then lines[#lines + 1] = m.shares .. " shares of the party's experience" end
+  if tonumber(m.money) == 1 then lines[#lines + 1] = "$: shares money ('party share')" end
+  if tonumber(m.sat) then lines[#lines + 1] = "Full: " .. m.sat .. "% (the thin bar)" end
+  return table.concat(lines, "<br>")
+end
+
+-- a member's name line: leader's star, name, level, shares and money share; their state on the right
+function N.party_name_html(m)
+  local leader = tonumber(m.leader) == 1
+  local left = (leader and "<span style='color:#e0b64a;'>★</span>&nbsp;" or "")
+    .. "<b>" .. tostring(m.name or "?"):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;") .. "</b>"
+  local info = {}
+  if tonumber(m.level) then info[#info + 1] = "L" .. m.level end
+  local sh = tonumber(m.shares)
+  if sh then info[#info + 1] = sh .. (sh == 1 and " share" or " shares") end
+  if tonumber(m.money) == 1 then info[#info + 1] = "<span style='color:#e0b64a;'>$</span>" end
+  if #info > 0 then
+    left = left .. "&nbsp;&nbsp;<span style='color:#9a93b0; font-size:8pt;'>" .. table.concat(info, " · ") .. "</span>"
+  end
+  local tags = {}
+  if tonumber(m.never) == 1 then tags[#tags + 1] = "<span style='color:#c07a7a;'>never follows</span>"
+  elseif tonumber(m.following) == 1 and not leader then tags[#tags + 1] = "<span style='color:#8fb0d8;'>following</span>" end
+  if tonumber(m.here) ~= 1 then tags[#tags + 1] = "<span style='color:#f0a040;'>away</span>" end
+  return "<table width='100%' cellspacing='0' cellpadding='0'><tr><td>" .. left .. "</td><td align='right'"
+    .. " style='font-size:8pt;'>" .. table.concat(tags, " · ") .. "&nbsp;</td></tr></table>"
 end
 
 local function build_party(box) N.partyBox = box end
@@ -1662,7 +1708,7 @@ function N.party(v)
   local ms = type(v.members) == "table" and v.members or {}
   -- out of a party the game sends an empty map, which Mudlet merges over the last members
   v.members, v.name = nil, nil
-  local nameH, gH, prow = party_dims()
+  local nameH, gH, satH, prow = party_dims()
   for i, m in ipairs(ms) do
     local r = party_row(i)
     local base = (i - 1) * prow
@@ -1670,24 +1716,29 @@ function N.party(v)
       r.name:move(0, base) ; r.name:resize("100%", nameH) ; r.name:show()
       r.hp:move(0, base + nameH) ; r.hp:resize("49%", gH) ; r.hp:show()
       r.sp:move("51%", base + nameH) ; r.sp:resize("49%", gH) ; r.sp:show()
+      if r.sat then r.sat:move(0, base + nameH + gH + 2) ; r.sat:resize("100%", satH) ; r.sat:show() end
     end)
-    local nm = tostring(m.name or "?") .. (tonumber(m.leader) == 1 and "  (leader)" or "")
-    if tonumber(m.never) == 1 then nm = nm .. "  (never follows)"
-    elseif tonumber(m.following) == 1 and tonumber(m.leader) ~= 1 then nm = nm .. "  (follows)" end
-    if tonumber(m.here) ~= 1 then nm = nm .. "  (away)" end
-    r.name:echo(nm)
+    r.name:echo(N.party_name_html(m))
+    pcall(function() r.name:setToolTip(N.party_name_tip(m)) end)
     local function setg(gg, pct, cur, max, lbl)
       local p = tonumber(pct)
       if not p and tonumber(cur) and tonumber(max) and tonumber(max) > 0 then p = 100 * cur / max end
       p = p and math.max(0, math.min(100, p)) or 0
-      gg:setValue(p, 100, lbl .. " " .. tostring(cur or "?"))
+      local figures = tostring(cur or "?") .. (tonumber(max) and (" / " .. max) or "")
+      gg:setValue(p, 100, "<table width='100%' cellspacing='0' cellpadding='0' style='font-size:8pt;'><tr><td><b>"
+        .. lbl .. "</b></td><td align='right'><b>" .. figures .. "</b>&nbsp;</td></tr></table>")
     end
     setg(r.hp, m.hppct, m.hp, m.maxhp, "HP")
     setg(r.sp, m.sppct, m.sp, m.maxsp, "SP")
+    if r.sat then
+      local sat = tonumber(m.sat)
+      r.sat:setValue(sat and math.max(0, math.min(100, sat)) or 0, 100, "")
+      pcall(function() r.sat.text:setToolTip(sat and ("Full: " .. sat .. "%") or "Fullness not sent") end)
+    end
   end
   for i = #ms + 1, #N.partyRows do
     local r = N.partyRows[i]
-    pcall(function() r.name:hide() ; r.hp:hide() ; r.sp:hide() end)
+    pcall(function() r.name:hide() ; r.hp:hide() ; r.sp:hide() ; if r.sat then r.sat:hide() end end)
   end
   if type(N.alerts) == "table" and N.alerts.party then pcall(N.alerts.party, ms) end
 end
@@ -1811,19 +1862,76 @@ N.STRIGOI_DARK = {
 -- U+FE0E asks for the plain glyph where a font also has a coloured emoji for it (the skull)
 local TEXT_FORM = "\239\184\142"
 
--- which set: "dark" (the default) or "emoji", kept in the profile directory
+-- The art set: a painted picture per power, tome spell and the delight, from art/spells
+N.SPELL_ART = {
+  -- Strigoi powers and buffs
+  drain = "blooddrop", hemal = "blooddrop", foresee = "orb", mark = "eye", evaluate = "eye",
+  prescience = "eye", soultick = "hourglass", timewrap = "hourglass", morph = "portal",
+  bane = "thornwhip", phantom = "ghosthand", phantom_claws = "ghosthand", phantom_wraith = "ghosthand",
+  phantom_rend = "swords", phantom_vitalash = "bleedheart", revivus = "phoenix", graveveil = "moonshield",
+  shift = "cycle", harvest = "scythe", purge = "flask", acidic = "flask", shadow = "vortex",
+  umbra = "eclipse", wasp = "wasp", wither = "bonehand", vex = "bolt", vex_of_the_mighty = "fist",
+  vex_of_the_storm = "storm", vex_of_the_sage = "book", vex_of_the_steadfast = "anchor",
+  vex_of_the_unbroken = "fist", ["vex_of_the_sharp-eyed"] = "eye", rejuvenate = "goldheart",
+  skullburst = "skull", neutrino = "atom", soulstrike = "starburst", wildbound = "dragon",
+  wildbound_razorwind = "boot", wildbound_stoneform = "fist", wildbound_ghostveil = "ghosthand",
+  wildbound_ironmaw = "dragon", soulhail = "snowflake", embrace = "raven", extra_combat_damage = "swords",
+  -- tome spells, by any word of their names
+  fireball = "fireball", farflung = "fireball", fearful = "skull", fear = "skull", sword = "swords",
+  instant = "swords", sensitive = "eye", combat = "swords", fury = "swords", heal = "cross",
+  others = "cross", stamina = "boot", unnatural = "boot", water = "anchor", breathing = "anchor",
+  illusion = "figures", multiplicative = "figures", delay = "hourglass", red = "hourglass",
+  midas = "grail", golden = "grail", touch = "grail", curse = "demon", slow = "web", thunder = "storm",
+  deafening = "storm", control = "keys", amplifier = "starburst", damage = "starburst",
+  duplicator = "figures", hastiness = "boot", haste = "boot", ice = "icehand", arrow = "icehand",
+  iron = "fist", fist = "fist", lightning = "bolt", mastery = "keys", rain = "storm", targeted = "storm",
+  thunderbolt = "bolt",
+  delight = "delight",
+}
+N.ART_PX = 16
+
+-- the folder the pictures are in: beside a source copy in use, else where the package unpacked
+function N.spell_art_dir()
+  if N.ARTDIR ~= nil then return N.ARTDIR or nil end
+  local dirs = {}
+  local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
+  if src then dirs[#dirs + 1] = src .. "/art/spells" end
+  dirs[#dirs + 1] = getMudletHomeDir() .. "/NannyBasics/art/spells"
+  for _, d in ipairs(dirs) do
+    local fh = io.open(d .. "/bolt_" .. N.ART_PX .. ".png", "rb")
+    if fh then fh:close() ; N.ARTDIR = d:gsub("\\", "/") ; return N.ARTDIR end
+  end
+  N.ARTDIR = false
+end
+
+-- which set: "art" (the default), "dark" or "emoji", kept in the profile directory
 local function icons_file() return getMudletHomeDir() .. "/nanny_icons.txt" end
+local ICON_SETS = { art = true, dark = true, emoji = true }
 if not N.iconSet then
   local fh = io.open(icons_file(), "r")
-  N.iconSet = fh and fh:read("*l") or "dark"
+  N.iconSet = fh and fh:read("*l") or "art"
   if fh then fh:close() end
-  if N.iconSet ~= "emoji" then N.iconSet = "dark" end
+  if not ICON_SETS[N.iconSet] then N.iconSet = "art" end
 end
 
 local function lookup(t, name)
   local k = tostring(name):lower():gsub("%s+", "_")
   return t[k] or t[k:match("^[^_]+")]
 end
+
+-- the picture for a name as an image tag, or nil outside the art set or without one
+function N.art_icon(name, words)
+  if N.iconSet ~= "art" then return nil end
+  local dir = N.spell_art_dir()
+  if not dir then return nil end
+  local pic = lookup(N.SPELL_ART, name)
+  if not pic and words then
+    for w in tostring(name):lower():gmatch("%a+") do if N.SPELL_ART[w] then pic = N.SPELL_ART[w] ; break end end
+  end
+  if not pic then return nil end
+  return string.format("<img src='%s/%s_%d.png' width='%d' height='%d' align='middle'>", dir, pic, N.ART_PX, N.ART_PX, N.ART_PX)
+end
+
 local function power_icon(name)
   if N.iconSet == "dark" then
     local d = lookup(N.STRIGOI_DARK, name)
@@ -1833,6 +1941,8 @@ local function power_icon(name)
 end
 -- An icon as HTML for a bar: a dark glyph in bone, since its tint can vanish into the bar's colour
 local function icon_html(name)
+  local art = N.art_icon(name)
+  if art then return art end
   local icon, tint = power_icon(name)
   if not icon then return nil end
   return tint and ("<span style='color:" .. BONE .. ";'>" .. icon .. "</span>") or icon
@@ -2090,6 +2200,19 @@ local function slotted(icon, text)
   return "<table cellspacing='0' cellpadding='0'><tr><td width='" .. SLOT_W ..
     "' align='center'>" .. icon .. "</td><td>&nbsp;" .. text .. "</td></tr></table>"
 end
+
+-- a cooldown row's text: icon and name on the left, the state on the right in its colour
+local function cd_status_colour(status)
+  if status == "ready" then return "#8fdc8f" end
+  if status:find("^maybe") or status:find("over$") then return "#f0c060" end
+  if status:find("learning") then return "#a8a2c0" end
+  return "#ffffff"
+end
+function N.cd_text(icon, name, status)
+  return "<table width='100%' cellspacing='0' cellpadding='0'><tr><td>" .. slotted(icon, name) ..
+    "</td><td align='right' style='color:" .. cd_status_colour(status) .. ";'>" .. status .. "&nbsp;&nbsp;</td></tr></table>"
+end
+local cd_text = N.cd_text
 
 -- ================= tome spells ====================================================
 -- The game never says when a chanted spell can be chanted again, so each length is bracketed
@@ -2546,6 +2669,8 @@ N.TOME_DARK = {
   rain = "⁞", targeted = "⁞", thunderbolt = "☇",
 }
 local function tome_icon(w)
+  local art = N.art_icon(w, true)
+  if art then return art end
   local k = tostring(w):lower()
   local t = N.iconSet == "dark" and N.TOME_DARK or N.TOME_ICONS
   local icon = t[k]
@@ -2564,8 +2689,8 @@ local function tome_bar(w, now)
   local e, lo, hi, g = on and now - on, s.lo or 0, s.hi, "#16182a"
   if hi and hi > TOME_HI_MAX then hi = nil end      -- learned before that limit; tells nothing
   local icon = tome_icon(w)
-  local function label(t) return slotted(icon, w .. "  " .. t) end
-  if not on or (hi and e >= hi) then return 1, 1, label("ready"), "#3a8f3a", g end
+  local function label(t) return cd_text(icon, w, t) end
+  if not on or (hi and e >= hi) then return 1, 1, label("ready"), "#3a8f3a", g, true end
   local sure = hi and hi - lo <= TOME_TIGHT and hi or lo
   if e < sure then return e, hi or lo, label(math.ceil(sure - e) .. "s"), "#4a5a9a", g end
   if hi then return e, hi, label("maybe, sure in " .. math.ceil(hi - e) .. "s"), "#b07a20", g end
@@ -2578,13 +2703,13 @@ local function strigoi_bar(k, now)
   local icon, dark = icon_html(k), N.iconSet == "dark"
   local label, ground = k:gsub("_", " "), dark and "#140e1a" or "#16182a"
   local running = dark and "#3b2a55" or "#4a5a9a"
-  if not on then return 1, 1, slotted(icon, label .. "  ready"), dark and "#6e1c1c" or "#3a8f3a", ground end
+  if not on then return 1, 1, cd_text(icon, label, "ready"), dark and "#6e1c1c" or "#3a8f3a", ground, true end
   if len then
     local left = math.ceil(on.t + len - now)
-    if left < 0 then return len, len, slotted(icon, label .. "  " .. -left .. "s over"), running, ground end
-    return len - left, len, slotted(icon, label .. "  " .. left .. "s"), running, ground
+    if left < 0 then return len, len, cd_text(icon, label, -left .. "s over"), running, ground end
+    return len - left, len, cd_text(icon, label, left .. "s"), running, ground
   end
-  return 0, 1, slotted(icon, label .. "  " .. math.floor(now - on.t) .. "s, learning"), running, ground
+  return 0, 1, cd_text(icon, label, math.floor(now - on.t) .. "s, learning"), running, ground
 end
 
 -- a Strigoi buff: empties as it wears off once its length is learned, counts up until then
@@ -2594,21 +2719,23 @@ local function sbuff_bar(k, now)
   if len then
     local left = math.ceil(run.t + len - now)
     -- still on past what was learned: the length varies, so say by how much
-    if left < 0 then return 0, len, slotted(icon, k .. " bonus  " .. -left .. "s over"), col, ground end
-    return left, len, slotted(icon, k .. " bonus  " .. left .. "s"), col, ground
+    if left < 0 then return 0, len, cd_text(icon, k .. " bonus", -left .. "s over"), col, ground end
+    return left, len, cd_text(icon, k .. " bonus", left .. "s"), col, ground
   end
   -- counting up only from a start that was seen
-  local up = run.clean and ("  " .. math.floor(now - run.t) .. "s, learning") or "  on"
-  return 1, 1, slotted(icon, k .. " bonus" .. up), col, ground
+  local up = run.clean and (math.floor(now - run.t) .. "s, learning") or "on"
+  return 1, 1, cd_text(icon, k .. " bonus", up), col, ground
 end
 
 -- the turkish delight: its cooldown like a tome spell's, then the heal a bite now would give
 local function delight_bar(now)
   local e, lo, hi, g = now - DL.last, DL.lo or 0, DL.hi, "#1e1612"
-  local icon = N.iconSet == "dark" and ("<span style='color:" .. BONE .. ";'>❦" .. TEXT_FORM .. "</span>") or "🍬"
+  local icon = N.art_icon("delight")
+    or N.iconSet == "dark" and ("<span style='color:" .. BONE .. ";'>❦" .. TEXT_FORM .. "</span>") or "🍬"
   local heal = heal_text(N.delight_guess(e))
-  local function label(t) return slotted(icon, "delight  " .. t .. (heal and ("  heals " .. heal) or "")) end
-  if hi and e >= hi then return 1, 1, label("ready"), "#3a8f3a", g end
+  local name = "delight" .. (heal and ("  <span style='color:#c8b8a0;'>heals " .. heal .. "</span>") or "")
+  local function label(t) return cd_text(icon, name, t) end
+  if hi and e >= hi then return 1, 1, label("ready"), "#3a8f3a", g, true end
   local sure = hi and hi - lo <= TOME_TIGHT and hi or lo
   if e < sure then return e, sure, label(dur(sure - e)), "#8a5a3a", g end
   if hi then return e, hi, label("maybe, sure in " .. dur(hi - e)), "#b07a20", g end
@@ -2623,9 +2750,33 @@ local function cd_row(i)
   return g
 end
 
-local function cd_set(g, v, max, text, col, ground)
+-- running: a glossy fill; ready: a calm tint of its colour with a bright edge, the eye kept for what runs
+local function cd_style(g, col, ground, ready, flash)
+  local front
+  if ready and not flash then
+    front = string.format("background-color: %s; border-left: 3px solid %s; border-radius: 3px;",
+      hex_mix(ground, col, 0.28), hex_mix(col, "#ffffff", 0.35))
+  else
+    front = string.format("background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 %s, stop:1 %s);"
+      .. " border-radius: 3px;", hex_mix(col, "#ffffff", flash and 0.45 or 0.18), col)
+  end
+  g.front:setStyleSheet(front)
+  g.back:setStyleSheet("background-color: " .. ground .. "; border-radius: 3px;")
+  g.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 4px; font-weight: bold;")
+end
+
+local function cd_set(g, v, max, text, col, ground, ready)
   if text ~= g.cdText then g.cdText = text ; g:setValue(v, math.max(max, 1), text) end
-  if col ~= g.cdCol then g.cdCol = col ; gauge_style(g, col, ground) end
+  local look = col .. (ready and ":ready" or "")
+  if look == g.cdCol then return end
+  local was = g.cdCol
+  g.cdCol = look
+  -- a row that was running flashes once as it comes ready
+  local flash = ready and type(was) == "string" and not was:find(":ready", 1, true)
+  cd_style(g, col, ground, ready, flash)
+  if flash and type(tempTimer) == "function" then
+    tempTimer(0.7, function() if g.cdCol == look then pcall(cd_style, g, col, ground, true) end end)
+  end
 end
 
 -- A bar per cooldown, filling as it recharges: full when ready.
@@ -2640,7 +2791,8 @@ function N.draw_cooldowns()
   if delight_shown() then n = n + 1 ; group[n] = 4 ; cd_set(cd_row(n), delight_bar(now)) end
   N.cdGroup = group
   local stored = TM.stored == "?" and "a spell" or TM.stored
-  local head = "Stored: " .. (stored and ("<b>" .. esc(stored) .. "</b>") or "nothing")
+  local head = "<span style='color:#e0b64a; font-size:8pt; font-weight:bold;'>STORED</span>&nbsp;&nbsp;"
+    .. (stored and ("<b>" .. esc(stored) .. "</b>") or "<span style='color:#7a7490;'>nothing</span>")
   if head ~= N.tHead then N.tHead = head ; N.tStored:echo(head) end
   local shape = n .. tostring(tome_used()) .. table.concat(group)
   if shape ~= N.cdShape then N.cdShape, N.cdShown = shape, n ; N.relayout() end
@@ -2648,7 +2800,7 @@ end
 
 local function build_cooldowns(box)
   N.tStored = Geyser.Label:new({ name = "NannyTomeStored", x = 0, y = 0, width = "100%", height = 10 }, box)
-  N.tStored:setStyleSheet("background-color: #16131f; color: #e6e0f0; padding-left: 6px; "
+  N.tStored:setStyleSheet("background-color: #16131f; color: #e6e0f0; padding-left: 6px; border-radius: 3px; "
     .. "qproperty-alignment: 'AlignLeft | AlignVCenter';")
 end
 
@@ -3994,8 +4146,8 @@ HELP.sections = {
       "When your foe leaves the fight and your experience rises at that moment, it was a kill. Each hit gives experience too, so the kill's is only what came as the foe left and in the second and a half after: the foe's gauge flashes white to gold, shards fly off it, SLAIN swells over it with the foe's name, and the experience gained pops up by it; in the strip style it bursts into stars that fly to your XP bar, which glows as they land; the more experience, the bigger the stars. A fight that ends any other way, such as fleeing, gets nothing. At the right end of the foe's gauge, in the strip, the experience the fight has given so far counts up, the kill's included; once it is over it stays, grey, as the last fight's until the next one gives some. 'kill off' and 'kill on' turn it off and on. 'trace on' prints each experience gain, the foe leaving, and what was counted as the kill beside the whole fight's, until 'trace off' or the next start. 'test' plays it once, 'test 50000' as for that much experience. Bare, whether it is on. On from the start." },
     { "nanny delight [hide|show|forget]", "the turkish delight's cooldown and heal",
       "The Cooldowns card shows a bar for the turkish delight once you have eaten it: its cooldown, learned from when the game refuses a bite and when one works, and how much a bite would heal now. Each bite's heal is read off your HP and SP, which it raises alike; when both end up full it is only a floor. A bite heals more the longer you waited, so the guess comes from the bites you have had. Nothing is ever eaten for you. Bare, what has been learned and the last bites. 'hide' and 'show' the bar, 'forget' wipes it all." },
-    { "nanny icons [dark|emoji]", "the cooldown icons",
-      "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: dark symbols, or emoji." },  } },
+    { "nanny icons [art|dark|emoji]", "the cooldown icons",
+      "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: painted pictures (art, the default), dark symbols, or emoji. A spell with no picture of its own keeps its emoji." },  } },
   { title = "The package", rows = {
     { "nanny help [command or word]", "this list; a command in full, or a search",
       "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do), 'nanny help game' (the toggles in the game) and 'nanny help xml' (the game's xml mode and your colours)." },
@@ -4301,10 +4453,11 @@ function N.cmd(arg)
           ("loading from " .. path .. "; 'nanny reload' now."))
     end
   elseif verb == "icons" then
-    if rest ~= "emoji" and rest ~= "dark" then
-      say("icons: " .. N.iconSet .. ". 'nanny icons emoji' or 'nanny icons dark' to switch.")
+    if not ICON_SETS[rest] then
+      say("icons: " .. N.iconSet .. ". 'nanny icons art', 'nanny icons dark' or 'nanny icons emoji' to switch.")
       return
     end
+    if rest == "art" then N.ARTDIR = nil end
     N.iconSet = rest
     local fh = io.open(icons_file(), "w")
     if fh then fh:write(rest) ; fh:close() end

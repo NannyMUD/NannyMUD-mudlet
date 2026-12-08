@@ -18,7 +18,7 @@ dofile(HERE .. "border.lua")
 dofile(HERE .. "nannybasics.lua")
 dofile(HERE .. "foresee.lua")
 local N = NannyBasics
-local default_dark = N.iconSet == "dark"
+local default_art = N.iconSet == "art"
 N.iconSet = "emoji"   -- the emoji checks below; the dark set is tested on its own
 
 -- record what the pane widgets are given
@@ -33,17 +33,17 @@ local function recorder(name)
 end
 N.gHead, N.gGp, N.gWasp, N.gTxt = recorder("head"), recorder("gp"), recorder("wasp"), recorder("txt")
 
--- the markup of an icon in its fixed slot on a bar
+-- the markup of a cooldown row: "name  state" split into its two sides
 local function bar(icon, text)
-  return "<table cellspacing='0' cellpadding='0'><tr><td width='24' align='center'>" .. icon ..
-    "</td><td>&nbsp;" .. text .. "</td></tr></table>"
+  local name, status = text:match("^(.-)  (.*)$")
+  return N.cd_text(icon, name, status)
 end
 
 local fails = 0
 local function check(ok, msg) print((ok and "ok   " or "FAIL ") .. msg) ; if not ok then fails = fails + 1 end end
 
 check(MudletBorders.where("nanny:guild") == nil, "no guild data yet: guild pane parked")
-check(default_dark, "the dark icons are the default")
+check(default_art, "the art icons are the default")
 
 N.on_event(nil, "gmcp.Guild.Strigoi")   -- gmcp table empty: v is nil, must not error
 -- the level costs as 'foresee' printed them
@@ -629,12 +629,15 @@ check(N.sbuffs.learned.harvest == nil, "cd forget: the harvest's length dropped,
 
 -- the party as Party.Info: gauges from hp and maxhp, an empty map clears the members
 N.partyBox = any
-N.partyRows = { { name = recorder("pName"), hp = recorder("pHp"), sp = recorder("pSp") } }
-gmcp.Party = { Info = { name = "UNNAMED", members = { { name = "Bob", level = 12, hp = 50, maxhp = 200,
-  sp = 30, maxsp = 60, leader = 1, following = 0, never = 0, here = 1 } } } }
+N.partyRows = { { name = recorder("pName"), hp = recorder("pHp"), sp = recorder("pSp"), sat = recorder("pSat") } }
+gmcp.Party = { Info = { name = "UNNAMED", members = { { name = "Bob", level = 12, shares = 2, money = 1, sat = 40,
+  hp = 50, maxhp = 200, sp = 30, maxsp = 60, leader = 1, following = 0, never = 0, here = 0 } } } }
 N.on_event(nil, "gmcp.Party.Info")
-check(rec.pName == "Bob  (leader)", "Party.Info: a member's row")
-check(rec.pHp[1] == 25 and rec.pHp[3] == "HP 50", "HP gauge from hp and maxhp")
+check(rec.pName:find("★", 1, true) and rec.pName:find("<b>Bob</b>", 1, true), "Party.Info: the leader's star and name")
+check(rec.pName:find("L12 · 2 shares", 1, true) and rec.pName:find("$", 1, true), "...level, shares and the money share")
+check(rec.pName:find(">away<", 1, true) and not rec.pName:find("following", 1, true), "...away; a leader is not following")
+check(rec.pHp[1] == 25 and rec.pHp[3]:find("50 / 200", 1, true), "HP gauge from hp and maxhp, figures on the right")
+check(rec.pSat[1] == 40, "fullness bar from sat")
 check(rec.pSp[1] == 50, "SP gauge from sp and maxsp")
 check(gmcp.Party.Info.members == nil, "members cleared after reading, so an empty map shows no party")
 check(table.concat(N.WANT, ","):find("Party 1", 1, true), "Party asked for")
