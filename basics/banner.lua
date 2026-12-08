@@ -207,6 +207,55 @@ function B.fit_cog(x, h)
   return x - B.COG_W - 6
 end
 
+-- ---- the network latency, Mudlet's own measure from a command to the game's reply ----
+local function ping_file() return home() .. "/nanny_banner_ping.txt" end
+if B.ping_on == nil then
+  local fh = io.open(ping_file(), "r")
+  B.ping_on = fh and fh:read("*l") == "on" or false
+  if fh then fh:close() end
+end
+
+B.PING_W = 62
+-- seconds to the words and colour shown; nil before anything is measured
+function B.ping_text(s)
+  if type(s) ~= "number" or s <= 0 then return "<span style='color: rgba(255,255,255,0.40);'>· ms</span>" end
+  local c = s < 0.15 and "#8fe08f" or s < 0.5 and "#f0d060" or "#ff7a6a"
+  local t = s < 1 and string.format("%d ms", math.floor(s * 1000 + 0.5)) or string.format("%.1f s", s)
+  return string.format("<span style='color: %s;'>%s</span>", c, t)
+end
+
+local function latency()
+  if type(getNetworkLatency) ~= "function" then return nil end
+  local ok, s = pcall(getNetworkLatency)
+  return ok and s or nil
+end
+
+function B.ping_tick()
+  if B.pinglabel and B.ping_on then B.pinglabel:echo(B.ping_text(latency())) end
+end
+
+function B.ping_timer()
+  if B.pingTimer then pcall(killTimer, B.pingTimer) ; B.pingTimer = nil end
+  if B.ping_on and type(tempTimer) == "function" then B.pingTimer = tempTimer(2, B.ping_tick, true) end
+end
+
+-- place the latency ending at x; returns where the space left of it ends
+function B.fit_ping(x, h)
+  if not B.ping_on then
+    if B.pinglabel then B.pinglabel:hide() end
+    return x
+  end
+  if not B.pinglabel then
+    B.pinglabel = Geyser.Label:new({ name = "NBB_ping", x = 0, y = 0, width = B.PING_W, height = 20 }, B.box)
+    B.pinglabel:setStyleSheet("QLabel{ background-color: rgba(0,0,0,0.25); border-radius: 4px;"
+      .. " font-size: 9pt; qproperty-alignment: AlignCenter; }")
+    pcall(function() B.pinglabel:setToolTip("Network latency: the time from a command to the game's reply") end)
+  end
+  B.pinglabel:move(x - B.PING_W, math.floor((h - 20) / 2)) ; B.pinglabel:resize(B.PING_W, 20) ; B.pinglabel:show()
+  B.pinglabel:echo(B.ping_text(latency()))
+  return x - B.PING_W - 8
+end
+
 -- lay the strip out in a w x h box: the title on the left, then chips and exit buttons right-aligned
 function B.fit(w, h)
   if not B.box then return end
@@ -218,6 +267,7 @@ function B.fit(w, h)
   if thin then exits = {} end
   draw_title()
   x = B.fit_cog(x, h)
+  x = B.fit_ping(x, h)
   -- the clock is always there, so it holds the right edge and the rest fills in from it
   x = B.fit_clock(x, h, thin)
   B.rose_cells, B.captions = B.rose_cells or {}, B.captions or {}
@@ -687,6 +737,17 @@ function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local clock = rest:match("^clock%s*(.*)$")
   if clock then return B.clock_cmd(clock) end
+  local ping = rest:match("^ping%s*(.*)$")
+  if ping then
+    if ping == "on" or ping == "off" then
+      B.ping_on = ping == "on"
+      local fh = io.open(ping_file(), "w")
+      if fh then fh:write(ping) ; fh:close() end
+      B.ping_timer()
+      if B.w then pcall(B.fit, B.w, B.h) end
+    end
+    return say("the banner's latency is " .. (B.ping_on and "on" or "off") .. ". 'nanny banner ping on|off'.")
+  end
   if rest == "on" or rest == "off" then
     B.on = rest == "on"
     local fh = io.open(file(), "w")
@@ -713,5 +774,6 @@ for _, k in ipairs({ "pic", "dip", "shade" }) do
   if B[k] then pcall(function() B[k]:hide() end) ; B[k] = nil end
 end
 if B.cur then B.cur = { c = B.cur.c or B.DEFAULT, edge = B.cur.edge } end
+B.ping_timer()
 if type(gmcp) == "table" and gmcp.Nanny and gmcp.Nanny.Time then B.time = gmcp.Nanny.Time end
 if type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info then B.room_info(gmcp.Room.Info) end

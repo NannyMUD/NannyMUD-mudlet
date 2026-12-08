@@ -30,8 +30,13 @@ Geyser = setmetatable({ Container = { new = function(_, o) return widget(o) end 
 
 -- the command line's suggestions and blacklist, and the triggers and handlers made
 local sugg, black, handlers, lineFn, promptFn = {}, {}, {}, nil, nil
-function addCmdLineSuggestion(w) sugg[w] = true end
-function removeCmdLineSuggestion(w) sugg[w] = nil end
+-- and the order they were added in, as an ordering Mudlet offers them to Tab
+local suggOrder = {}
+function addCmdLineSuggestion(w) sugg[w] = true ; suggOrder[#suggOrder + 1] = w end
+function removeCmdLineSuggestion(w)
+  sugg[w] = nil
+  for i = #suggOrder, 1, -1 do if suggOrder[i] == w then table.remove(suggOrder, i) end end
+end
 function addCmdLineBlacklist(w) black[w] = true end
 function registerAnonymousEventHandler(ev, f) handlers[ev] = f ; return ev end
 function killAnonymousEventHandler() end
@@ -202,6 +207,33 @@ function getCommandSeparator() return "" end
 C.refresh()
 eq(sugg["move rocks"], true, "no separator: each command alone")
 eq(sugg.sqgp, true, "...both of them")
+
+-- Tab's order: the hint's, special exits first
+local cmdLine = ""
+function getCmdLine() return cmdLine end
+function getCommandSeparator() return ";" end
+local function tabWords(part)
+  local out = {}
+  for _, w in ipairs(suggOrder) do if w:sub(1, #part) == part and #w > #part then out[#out + 1] = w end end
+  return out
+end
+-- the case seen live: 'mo' with a special exit "move rocks;sqgp" and a monster "mobat" in the room
+C.on = true
+elro.mobs.rows = function(id) return id == 9 and { { "A mobat", 1 } } or {} end
+mudlet = { supports = { orderedCmdLineSuggestions = true } }
+C.offered = nil
+arrive(9, {})
+cmdLine = "mo" ; C.peek()
+eq(C.matches("mo")[1], "move rocks;sqgp", "the hint shows the special exit first")
+eq(table.concat(tabWords("mo"), ","), table.concat(C.matches("mo"), ","), "ordered Mudlet: Tab offers the hint's words in its order")
+mudlet = { supports = {} }
+C.offered = nil
+cmdLine = "mob" ; C.peek()
+cmdLine = "mo" ; C.peek()
+eq(table.concat(suggOrder, ","), "move rocks;sqgp", "stock Mudlet: while a word is typed, only the hint's first match is offered")
+cmdLine = "" ; C.peek()
+eq(sugg.mobat and sugg["move rocks;sqgp"], true, "...and every word again once nothing is typed")
+mudlet = nil
 
 os.remove(getMudletHomeDir() .. "/nanny_complete.txt")
 os.remove(getMudletHomeDir() .. "/nanny_complete_rooms.txt")

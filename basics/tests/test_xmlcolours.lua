@@ -69,6 +69,26 @@ local c = C.rgb("boldgreen")
 eq(c and c[4] == nil and c[2] == 255, true, "boldgreen: the bright green, not a bold font")
 eq(C.rgb("default"), nil, "'default' leaves the colour alone")
 
+-- colours of the player's own, over the game's
+local saidLast
+cecho = function(s) saidLast = s end
+eq(C.rgb("tomato")[2], 99, "a Mudlet colour name")
+eq(C.rgb("#ffb040")[3], 64, "a hex colour")
+eq(C.rgb("nosuchcolour"), nil, "an unknown name is no colour")
+C.cmd("colour monster tomato")
+eq(C.of("monster")[1], "tomato", "the client colour wins over the game's")
+C.cmd("colour say - on #102030")
+eq(C.of("say")[1], "yellow", "'-' keeps the game's text colour...")
+eq(C.of("say")[2], "#102030", "...under a background of the player's")
+C.cmd("colour exit #00ff00")
+eq(C.of("exit")[1], "#00ff00", "a class the game has no colour for takes the client's")
+C.cmd("colour monster nosuchcolour")
+eq(C.of("monster")[1], "tomato", "a bad colour changes nothing")
+eq(saidLast:find("not a colour", 1, true) ~= nil, true, "...and says so")
+C.cmd("colour monster reset")
+eq(C.of("monster")[1], "boldgreen", "reset: the game's colour again")
+C.opts.own = nil
+
 -- a class is painted once its tags are cut
 push("A <monster>troll</monster> is here.") ; NannyXml.strip()
 eq(buf[1].t, "A troll is here.", "the tags are cut")

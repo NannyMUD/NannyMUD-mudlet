@@ -149,17 +149,37 @@ end
 
 -- the suggestions put to the command line: what this room wants, less what it no longer does
 C.added, C.order = C.added or {}, C.order or {}
+
+-- a Mudlet that offers suggestions to Tab in the order they were added; others offer them in no set order
+local function ordered()
+  return type(mudlet) == "table" and type(mudlet.supports) == "table" and mudlet.supports.orderedCmdLineSuggestions == true
+end
+
+-- the command line's suggestions from here become exactly these, added in this order
+function C.offer(words)
+  local key = table.concat(words, "\n")
+  if key == C.offered then return end
+  C.offered = key
+  for w in pairs(C.added) do pcall(removeCmdLineSuggestion, w) end
+  C.added = {}
+  for _, w in ipairs(words) do
+    if not C.added[w] then pcall(addCmdLineSuggestion, w) ; C.added[w] = true end
+  end
+end
+
+-- Tab offers the room's words in the hint's order, special exits first. Where Mudlet cannot keep an
+-- order, only the hint's first match is offered while a word is typed, so the first Tab gives it.
+function C.offer_for(text)
+  if not able() then return end
+  if ordered() then return C.offer(C.order) end
+  local m = C.on and text and C.matches(text)
+  C.offer(m and { m[1] } or C.order)
+end
+
 function C.refresh()
   if not able() then return end
   C.order = C.on and C.wanted(C.num) or {}
-  local want = {}
-  for _, w in ipairs(C.order) do want[w] = true end
-  for w in pairs(C.added) do
-    if not want[w] then pcall(removeCmdLineSuggestion, w) ; C.added[w] = nil end
-  end
-  for w in pairs(want) do
-    if not C.added[w] then pcall(addCmdLineSuggestion, w) ; C.added[w] = true end
-  end
+  C.offer_for(nil)
   C.lastLine = nil
 end
 
@@ -325,6 +345,7 @@ function C.peek()
   if text == C.lastLine then return end
   C.lastLine = text
   C.set_hint(C.on and C.matches(text) or nil)
+  C.offer_for(text)
 end
 
 

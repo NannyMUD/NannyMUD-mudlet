@@ -59,6 +59,16 @@ C.GAME = { danger = { "red" }, danger_raw = { "magenta" } }
 
 function C.of(class)
   if not C.set then C.load() end
+  -- a colour the player gave the class in the client wins; a part left out comes from the game
+  local own = C.opts.own and C.opts.own[class]
+  if own then
+    local game = C.game_of(class) or {}
+    return { own[1] or game[1], own[2] or game[2] }
+  end
+  return C.game_of(class)
+end
+
+function C.game_of(class)
   if next(C.set) then return C.set[class] or C.GAME[class] end
   local d = C.opts.defaults
   if d == true or (d == nil and not C.opts.empty) then return C.defaults[class] end
@@ -85,6 +95,15 @@ function C.rgb(name)
   local ct = type(color_table) == "table"
     and color_table["ansi_" .. (bold and "light_" or "") .. base] or nil
   local c = ct or (bold and LIGHT or BASE)[base]
+  -- a colour of the player's own: "#rrggbb" or any of Mudlet's colour names ("gold", "orange_red")
+  if not c then
+    local r, g, b = name:match("^#(%x%x)(%x%x)(%x%x)$")
+    if r then
+      c = { tonumber(r, 16), tonumber(g, 16), tonumber(b, 16) }
+    elseif type(color_table) == "table" then
+      c = color_table[name]
+    end
+  end
   if not c then return nil end
   -- "boldred" is the terminal's bright red, as the game's own colours show it, not a bold font
   return { c[1], c[2], c[3] }
@@ -129,7 +148,43 @@ function C.cmd(arg)
   local h = arg:match("^hits%s+(%a+)$")
   local d = arg:match("^defaults%s+(%a+)$")
   local nb = arg:match("^numbers%s+(%a+)$")
-  if arg == "classes" then
+  local oc, orest = arg:match("^colou?r%s+([%w_]+)%s*(.*)$")
+  if arg == "colours" or arg == "colors" then
+    if not C.set then C.load() end
+    local names = {}
+    for class in pairs(C.opts.own or {}) do names[#names + 1] = class end
+    table.sort(names)
+    if #names == 0 then
+      say("no colours of your own yet. 'nanny xml colour <class> <colour> [on <colour>]', a colour being"
+          .. " any Mudlet colour name (showColors() lists them) or #rrggbb.")
+    end
+    for _, class in ipairs(names) do
+      local own = C.opts.own[class]
+      say(string.format("%s: %s%s", class, own[1] or "the game's", own[2] and (" on " .. own[2]) or ""))
+    end
+  elseif oc then
+    if not C.set then C.load() end
+    C.opts.own = C.opts.own or {}
+    if orest == "reset" or orest == "" then
+      C.opts.own[oc] = nil
+      C.save()
+      say(oc .. " is back to the game's colour.")
+      return
+    end
+    local fg, bg = orest:match("^(%S+)%s+on%s+(%S+)$")
+    if not fg then fg = orest:match("^(%S+)$") ; bg = nil end
+    if fg == "-" then fg = nil end
+    if (fg and not C.rgb(fg)) or (bg and not C.rgb(bg)) or (not fg and not bg) then
+      say("'" .. orest .. "' is not a colour here: a Mudlet colour name (showColors() lists them) or #rrggbb,"
+          .. " optionally followed by 'on <colour>' for the background ('-' keeps the game's text colour).")
+      return
+    end
+    C.opts.own[oc] = { fg, bg }
+    C.save()
+    say(oc .. " is now " .. (fg or "the game's colour") .. (bg and (" on " .. bg) or "")
+        .. ((C.defaults[oc] or C.set[oc] or C.GAME[oc]) and "" or " (not a class with a colour yet: 'nanny xml classes' shows them as they pass)")
+        .. ". 'nanny xml colour " .. oc .. " reset' undoes it.")
+  elseif arg == "classes" then
     C.showClasses = not C.showClasses
     say(C.showClasses and "each tagged line is followed by its classes and their colours. 'nanny xml classes' again stops."
         or "classes no longer shown.")
