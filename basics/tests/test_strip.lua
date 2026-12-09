@@ -199,8 +199,15 @@ eq(S.gxp.shown, true, "...and the guild bar")
 eq(S.gxp.v, 500, "...counting GP within the level")
 eq(S.gxp.m, 1000, "...against what the level takes")
 has(S.mid.text, "<b>STR</b> 0", "a card per stat, unchanged ones too")
-eq(S.harv == nil or not S.harv.shown, true, "no harvest: no harvest line or bar")
-eq(S.mid.text:find("harvest", 1, true), nil, "...nor its text")
+eq(S.harv == nil or not S.harv.shown, true, "no harvest: no harvest bar")
+has(S.mid.text, "<b>harvest</b> &#183; not on", "...but at L56 a line saying none is on")
+eq(S.alertKind, "missing", "...and the column pulses")
+N.gd.level = 15
+S.draw()
+eq(S.mid.text:find("harvest", 1, true), nil, "below L16, where there is no harvest yet: no line")
+eq(S.alertKind, nil, "...and no pulse")
+eq(S.mid.css, S.mid_css(), "...the column's own look back")
+N.gd.level = 56
 
 -- a harvest: a line and a thin bar count it down
 N.sbuffs.learned.harvest = { 100 }
@@ -219,12 +226,23 @@ N.sbuffs.on.harvest.t = N.sbuffs.on.harvest.t - 40
 S.draw()
 has(S.mid.text, "1:00", "...counting down")
 has(S.mid.text, "<td width='42' bgcolor='#2f6f9a'></td><td width='28' bgcolor='#1c2e3c'>", "...and emptying")
+eq(S.alertKind, nil, "a minute left: no pulse yet")
+N.sbuffs.on.harvest.t = N.sbuffs.on.harvest.t - 1
+S.draw()
+eq(S.alertKind, "ending", "...under a minute: the ending pulse")
+eq(S.mid.css, S.mid_css(), "...which leaves the column's own look alone")
+S.alertT0 = getEpoch() - S.ALERT_PERIOD / 2
+S.alert_frame()
+has(S.mid.text, "color:#ffbe46;'><b>harvest</b>", "...at its height the line is amber")
+has(S.mid.text, "bgcolor='#ffbe46'", "...and so is its bar")
 N.sbuffs.learned.harvest = nil
 S.draw()
 has(S.mid.text, "learning", "a length not learned yet says so")
+eq(S.alertKind, nil, "...and nothing pulses, the time left being unknown")
 N.harvest_line("fades")
 eq(S.mid.text:find("2f6f9a", 1, true), nil, "the harvest fades: the bar goes")
-eq(S.mid.text:find("harvest", 1, true), nil, "...and its line")
+has(S.mid.text, "<b>harvest</b> &#183; not on", "...and its line says none is on")
+eq(S.alertKind, "missing", "...pulsing")
 
 -- the Strigoi's row under the foe: the rotation and experience per hour
 eq(S.rot and S.rot.shown, true, "a Strigoi gets a row under the foe")
@@ -524,7 +542,7 @@ has(oh, "</div><div><b>The Ones</b>", "...the superguild on a line of its own")
 has(oh, "linked with</span> Bob", "...with the link")
 N.gd, N.guildName = { level = 56, form = "human", penalty = 0, temp = {} }, "Strigoi"
 local sh = S.guild_html()
-eq(select(2, sh:gsub("<div>", "")), 3, "a Strigoi: no line of its own, so the harvest still fits")
+eq(select(2, sh:gsub("<div>", "")), 4, "a Strigoi: no line of its own, so the harvest's line still fits")
 has(sh, "&#183;</span> <b>Ones:</b> <span style='color:#70c070;'>Bob</span></div>", "...the short form at the end of the first line")
 N.stripG.Ones = nil
 

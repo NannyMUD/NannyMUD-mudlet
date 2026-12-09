@@ -49,14 +49,60 @@ local function thin_style(g, front, back)
   g.text:setStyleSheet("background-color: rgba(0,0,0,0);")
 end
 
+function S.mid_css()
+  return "background-color: #121018; color: #d0d0d0; padding: 3px 6px; "
+    .. "border-left: 1px solid #2a2436; border-right: 1px solid #2a2436; "
+    .. "qproperty-alignment: 'AlignLeft | AlignTop'; qproperty-wordWrap: true;"
+end
+
+-- ================= harvest warning ================================================
+-- A Strigoi from the level harvest comes at is warned while none is on, and in its last minute.
+-- Not while its length is still being learned: the time left is unknown then.
+S.HARVEST_LEVEL, S.HARVEST_WARN = 16, 60
+function S.harvest_alert()
+  if N.guildName ~= "Strigoi" or not N.harvest_left then return nil end
+  local lvl = tonumber(N.gd and N.gd.level)
+  if not lvl or lvl < S.HARVEST_LEVEL then return nil end
+  local left = N.harvest_left()
+  if left == nil then return "missing" end
+  if left ~= false and left < S.HARVEST_WARN then return "ending" end
+  return nil
+end
+
+-- Only the harvest's line pulses: its text and bar toward amber in the last minute, and the
+-- red "not on" while none is. S.alertK is how far into the pulse, 0 to 1.
+S.ALERT_PERIOD, S.ALERT_DT = 1.2, 0.08
+S.alertK = 0
+local function mix(a, b, k)
+  return string.format("#%02x%02x%02x", math.floor(a[1] + (b[1] - a[1]) * k + 0.5),
+    math.floor(a[2] + (b[2] - a[2]) * k + 0.5), math.floor(a[3] + (b[3] - a[3]) * k + 0.5))
+end
+function S.pulse(from, to) return mix(from, to, S.alertKind and S.alertK or 0) end
+
+function S.alert_frame()
+  if not S.alertKind or not S.mid then return end
+  S.alertK = 0.5 - 0.5 * math.cos(2 * math.pi * (getEpoch() - (S.alertT0 or 0)) / S.ALERT_PERIOD)
+  S.mid:echo(S.guild_html())
+end
+
+-- the pulse runs only while a warning stands, on a timer of its own
+function S.alert_update()
+  local kind = S.style == "strip" and S.midShown and S.harvest_alert() or nil
+  if kind == S.alertKind then return end
+  S.alertKind, S.alertT0, S.alertK = kind, getEpoch(), 0
+  if S.alertTimer then pcall(killTimer, S.alertTimer) ; S.alertTimer = nil end
+  if kind then S.alertTimer = tempTimer(S.ALERT_DT, S.alert_frame, true) end
+end
+-- a reload starts with no pulse running
+if S.alertTimer then pcall(killTimer, S.alertTimer) ; S.alertTimer = nil end
+S.alertKind = nil
+
 function S.restyle()
   if not S.box then return end
   local gs = N.gauge_style or thin_style
   S.bg:setStyleSheet("background-color: #0d0d11;")
   S.name:setStyleSheet("background-color: rgba(0,0,0,0); color: #e6e0f0; padding-left: 4px;")
-  S.mid:setStyleSheet("background-color: #121018; color: #d0d0d0; padding: 3px 6px; "
-    .. "border-left: 1px solid #2a2436; border-right: 1px solid #2a2436; "
-    .. "qproperty-alignment: 'AlignLeft | AlignTop'; qproperty-wordWrap: true;")
+  S.mid:setStyleSheet(S.mid_css())
   S.foeName:setStyleSheet("background-color: rgba(0,0,0,0); color: #e6e0f0; padding-left: 4px;")
   gs(S.hp, "#b03030", "#3a1414")
   gs(S.sp, "#3050b0", "#141c3a")
@@ -163,12 +209,14 @@ function S.harvest_text(g)
   local share = (left == false) and 1 or math.max(0, math.min(left / math.max(len, 1), 1))
   local W = S.HARV_W
   local fill = math.floor(W * share + 0.5)
-  local cells = (fill > 0 and string.format("<td width='%d' bgcolor='#2f6f9a'></td>", fill) or "")
+  -- in its last minute the line pulses toward amber
+  local amber = { 255, 190, 70 }
+  local cells = (fill > 0 and string.format("<td width='%d' bgcolor='%s'></td>", fill, S.pulse({ 0x2f, 0x6f, 0x9a }, amber)) or "")
     .. (fill < W and string.format("<td width='%d' bgcolor='#1c2e3c'></td>", W - fill) or "")
-  return string.format("<table cellspacing='0' cellpadding='0'><tr><td style='color:#6fb8e0;'><b>harvest</b> %s"
+  return string.format("<table cellspacing='0' cellpadding='0'><tr><td style='color:%s;'><b>harvest</b> %s"
     .. " &#183; %s&nbsp;&nbsp;</td><td valign='middle'><table cellspacing='0' cellpadding='0' height='5' "
     .. "style='font-size:2pt;'><tr>%s</tr></table></td></tr></table>",
-    #gains > 0 and table.concat(gains, " ") or "", when, cells)
+    S.pulse({ 0x6f, 0xb8, 0xe0 }, amber), #gains > 0 and table.concat(gains, " ") or "", when, cells)
 end
 S.HARV_W = 70
 
@@ -198,7 +246,10 @@ function S.guild_html()
     lines[2] = table.concat(bits, " &#183; ")
     lines[3] = S.stat_cards(g)
     local h = S.harvest_text(g)
-    if h then lines[4] = h end
+    if h then lines[4] = h
+    elseif S.harvest_alert() == "missing" then
+      lines[4] = "<span style='color:" .. S.pulse({ 0x7a, 0x30, 0x3a }, { 255, 96, 112 }) .. ";'><b>harvest</b> &#183; not on</span>"
+    end
   elseif name == "Druid" then
     lines[1] = string.format("<b>Druid</b> %s%s&#183; %s</span>", grey,
       g.level ~= nil and ("&#183; L" .. esc(g.level) .. " ") or "", esc(g.tree or "?"))
@@ -826,6 +877,7 @@ function S.draw()
     S.fit(S.wh[1], S.wh[2])
   end
   S.mid:echo(midHtml)
+  S.alert_update()
   S.draw_harvest()
   S.draw_combat()
   S.draw_foe()
