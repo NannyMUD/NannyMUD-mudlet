@@ -4102,6 +4102,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
+    { "nanny glow [off|on|<0 to 2>]", "a soft glow on tabs and headers",
+      "On a Mudlet that can make labels glow, the panel's small labels (the chat tabs, the pane headers, the banner, the timers) glow softly in their own colours, to match a main window drawn with bloom. 'nanny glow 1' is stronger, 'nanny glow off' turns it off; it starts at 0.5. On any other Mudlet the command only says it cannot." },
     { "nanny banner [on|off|clock [off]|ping on|off]", "the room banner at the top",
       "A strip at the top of the main window for the room you are in: the area, the room's name and number in a colour for the kind of place, an icon for a healing, holy, unholy or shop room, and the exits. The compass exits form a rose, with a caption beside it naming the area for each one that leaves it; up, down and the rest are buttons beside it. A gold exit leads to a room your map does not have yet, a blue one into another area. With the mapper, an exit the room does not list but your map has learned ('enter tent', 'climb mountain') shows in purple; a click sends its command, or each of them, and a right-click offers to delete it from the map, when the map learned it wrong. With the mapper, an icon also shows the room's notes and one the monsters seen there (hover to read them). While the vitals strip shows the compass rose ('nanny vitals rose on') the banner is a single thin line without exits, and each icon also says what it stands for: the first note, the first monster seen. At the right end, a cog that opens the settings ('nanny settings'), and the game's clock with a picture of the sun at dawn, by day and at dusk, and of the moon in its phase at night. 'nanny banner clock' runs the clock through the day and the moon's phases to show the pictures; 'nanny banner clock night half moon, waning' holds one, 'nanny banner clock off' goes back to the game's time. 'nanny banner ping on' adds the network latency beside the clock, Mudlet's own measure from a command to the game's reply, for when Mudlet's corner display is hidden; 'ping off' takes it away. The banner is on from the start, the latency off." },
     { "nanny vitals [classic|strip|rose on|off]", "how HP, SP and the foe are shown",
@@ -4414,6 +4416,8 @@ function N.cmd(arg)
     N.news(rest)
   elseif verb == "xml" then
     if N.colours and N.colours.cmd then N.colours.cmd(rest) else say("xml colours are not loaded.") end
+  elseif verb == "glow" then
+    if N.glow and N.glow.cmd then N.glow.cmd(rest) else say("the glow is not loaded.") end
   elseif verb == "rot" then
     N.rot_cmd(rest)
   elseif verb == "tome" then
@@ -4586,7 +4590,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
