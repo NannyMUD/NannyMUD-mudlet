@@ -9,10 +9,11 @@ local G = N.glow
 -- labels that glow, by name; a large label never does, as it would redraw all it holds
 G.NAMES = { "^NBB_title", "^NBB_clock", "^NBB_ping", "^NBB_cog", "^NBB_exit", "^NBB_chip", "^NBB_cap",
   "^NChatTab_", "^NannyChatDmHead", "^NannyChatChanHead", "^NannyStTitle", "^NannyGuildHead",
-  "^NannyGuildRot", "^NannyTomeStored", "^NPartyName", "^NannyStrip", "^MB_" }
-G.SKIP = { "^MB_ov_", "^MB_menu" }
+  "^NannyGuildRot", "^NannyTomeStored", "^NPartyName", "^NannyStrip", "^MB_",
+  "^NannyCd%d+_text$", "^NannyGuildBark_text$" }
+G.SKIP = { "^MB_ov_", "^MB_menu", "_back$", "_front$" }
 G.MAX_AREA = 60000
-G.DEFAULT = 0.5
+G.DEFAULT = 0.7
 
 local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
 
@@ -51,7 +52,9 @@ function G.apply()
     for _, w in pairs(list or {}) do
       if type(w) == "table" and type(w.name) == "string" and not seen[w] then
         seen[w] = true
-        if w.type == "label" and wanted(w.name) then
+        -- a gauge's own labels carry the gauge's type, so a label is told by what it can do
+        local label = w.type == "label" or (type(w.setStyleSheet) == "function" and type(w.setValue) ~= "function")
+        if label and wanted(w.name) then
           local level = area(w) <= G.MAX_AREA and G.level or 0
           if pcall(setLabelGlow, w.name, level) and level > 0 then count = count + 1 end
         end
