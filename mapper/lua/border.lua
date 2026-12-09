@@ -21,7 +21,7 @@
 -- A slot's spec may also carry menu (extra right-click items) and on_drop. Raise REV with every
 -- change; a break needs a new global name.
 
-local REV = 7
+local REV = 9
 MudletBorders = MudletBorders or {}
 local B = MudletBorders
 if (B.REV or 0) > REV then return B end
@@ -734,7 +734,7 @@ function B.drag_move()
     local o = OPP[e]
     local other = want_thick(o)
     local keep = other == 0 and 0 or (B.ovrW[o] and other or B.MIN)
-    local cap = math.min(math.floor(((e == "left" or e == "right") and W or H) * 0.6), room_for(e) - keep)
+    local cap = room_for(e) - keep
     B.ovrW[e] = math.max(B.MIN, math.min(v, cap))
   elseif d.kind == "split" then
     local along = (d.dir == "v") and (my - d.sy) or (mx - d.sx)
@@ -893,7 +893,13 @@ function B.slot(id, spec)
   s.title = spec.title
   s.on_hide = spec.on_hide
   s.menu, s.on_drop = spec.menu, spec.on_drop
+  s.shut = spec.shut
   if spec.cb then s.cb = spec.cb end
+  -- shut: closed until the player opens it, the first time it is ever placed and after a reset
+  if spec.shut and B.cellOf[id] == nil and B.parkedAt[id] == nil and not B.closed[id] then
+    B.closed[id] = true
+    save_soon()
+  end
   if B.closed[id] then
     if spec.cell ~= nil then s.defCell = spec.cell end
     if B.cellOf[id] then B.parkedAt[id] = B.cellOf[id] ; B.cellOf[id] = nil end
@@ -977,8 +983,8 @@ function B.set_hint(id, hint)
   B.apply()
 end
 
--- restore the default layout: the default tree, no dragged sizes, closed panes open again, and
--- each pane back in its owner's default cell.
+-- restore the default layout: the default tree, no dragged sizes, closed panes open again (but
+-- those closed by default), and each pane back in its owner's default cell.
 function B.reset()
   B.tree = default_tree() ; reindex()
   B.ovr, B.nsz, B.ovrW, B.ordOvr = {}, {}, {}, {}
@@ -989,7 +995,10 @@ function B.reset()
   end
   B.closed = {}
   for id, s in pairs(B.slots) do
-    if s.defCell and B.cellOf[id] then B.cellOf[id] = s.defCell
+    if s.shut then
+      B.closed[id], B.cellOf[id], B.parkedAt[id] = true, nil, s.defCell
+      if s.on_hide then pcall(s.on_hide) end
+    elseif s.defCell and B.cellOf[id] then B.cellOf[id] = s.defCell
     elseif s.defCell then B.parkedAt[id] = s.defCell end
   end
   save_state() ; B.apply()

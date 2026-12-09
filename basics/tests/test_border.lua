@@ -154,7 +154,8 @@ local eb = B.hmeta["edge:right"]
 check(eb ~= nil, "right panel has an edge bar")
 MX, MY = W - B.total("right") - 4, H / 2 ; B.drag_start("edge:right")
 MX = -500 ; B.drag_move() ; B.drag_end()
-check(B.total("right") == math.floor(W * 0.6), "edge bar dragged outside stops at its cap (" .. B.total("right") .. ")")
+check(B.total("right") > math.floor(W * 0.6), "edge bar dragged outside goes past 60% (" .. B.total("right") .. ")")
+check(W - B.total("right") >= math.floor(W * B.TEXT_MIN), "...but leaves the text its least share")
 
 -- 12. a pane dropped on the empty left edge with the right panel dragged wide: the left takes
 -- what is left, the text keeps its minimum, and the left's own bar is on screen
@@ -272,5 +273,22 @@ MudletBorders = nil ; dofile(HERE .. "border.lua") ; B = MudletBorders
 check(not B.claim_screen("NannyBasics") and not B.claim_screen("ElrohirMapper") and #raised == n,
   "after a restart neither package asks again, so 'baseui show' sticks")
 BaseUI = nil ; raiseEvent = nil
+
+-- shut: a pane never placed starts closed; one a layout already placed stays; reset closes it
+B.slot("nanny:shutnew", { cell="c1", cross=0.45, title="New", cb=cb, order=16, shut=true })
+check(B.is_closed("nanny:shutnew") and B.where("nanny:shutnew") == nil, "a shut pane never placed starts closed")
+local had = B.where("nanny:status")
+B.slot("nanny:status", { cell="c1", cross=0.45, hint=180, title="Score", cb=cb, order=13, shut=true })
+check(had ~= nil and B.where("nanny:status") == had and not B.is_closed("nanny:status"),
+  "a shut pane the layout already placed stays where it was")
+B.open("nanny:shutnew")
+B.slot("nanny:shutnew", { cell="c1", cross=0.45, title="New", cb=cb, order=16, shut=true })
+check(not B.is_closed("nanny:shutnew") and B.where("nanny:shutnew") == "c1", "an opened shut pane stays open")
+B.reset()
+check(B.is_closed("nanny:status") and B.is_closed("nanny:shutnew") and B.where("nanny:status") == nil,
+  "reset closes the shut panes")
+check(not B.is_closed("nanny:party") and B.where("nanny:party") == "c1", "reset leaves the others open")
+B.open("nanny:status")
+check(B.where("nanny:status") == "c1", "the pane menu opens a shut pane in its default cell")
 
 print(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

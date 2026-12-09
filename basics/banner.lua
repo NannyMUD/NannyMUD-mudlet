@@ -164,11 +164,46 @@ end
 
 local function esc(s) return (tostring(s or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
 
--- thin when the vitals strip shows the rose: the exits are there, so the banner is one line
-B.THIN_H = 30
-function B.thin()
+-- the parts that can be left out; the room's name always shows, and the latency has its own file
+local function parts_file() return home() .. "/nanny_banner_parts.lua" end
+if B.parts == nil then
+  B.parts = {}
+  if type(table.load) == "function" then pcall(table.load, parts_file(), B.parts) end
+end
+B.PART_NAMES = { time = "clock", ping = "latency", chips = "terrain chips", buttons = "exit buttons" }
+-- on from the start, but for the exit buttons: while the strip has the rose they would repeat it
+function B.part_on(p)
+  if p == "ping" then return B.ping_on and true or false end
+  if p == "buttons" then return B.parts.buttons == true end
+  return B.parts[p] ~= false
+end
+
+-- the vitals strip has the rose, and with it the room's exits
+function B.strip_rose()
   local S = N.strip
   return type(S) == "table" and S.rose and S.style == "strip" or false
+end
+
+-- where the compass rose is: "strip", "banner" or "off"
+function B.rose_where()
+  if B.strip_rose() then return "strip" end
+  return B.parts.rose ~= false and "banner" or "off"
+end
+
+-- put the rose in one place, or none; the strip's own choice is its file, the banner's is here
+function B.set_rose(where)
+  B.parts.rose = where == "banner"
+  if type(table.save) == "function" then pcall(table.save, parts_file(), B.parts) end
+  local S = N.strip
+  if type(S) == "table" and S.set_card then S.set_card("rose", where == "strip") end
+  if where == "strip" and type(S) == "table" and S.style ~= "strip" and S.cmd then S.cmd("strip") end
+  B.relayout()
+end
+
+-- thin, one line, unless the banner draws the rose
+B.THIN_H = 30
+function B.thin()
+  return B.rose_where() ~= "banner"
 end
 
 local function draw_title()
@@ -264,12 +299,13 @@ function B.fit(w, h)
   local x = w - 8
   local exits = r.exits_sorted or {}
   local thin = B.thin()
-  if thin then exits = {} end
+  -- one line: every exit as a button, if wanted; tall, the rose and the rest beside it
+  if thin and not B.part_on("buttons") then exits = {} end
   draw_title()
   x = B.fit_cog(x, h)
   x = B.fit_ping(x, h)
-  -- the clock is always there, so it holds the right edge and the rest fills in from it
-  x = B.fit_clock(x, h, thin)
+  -- the clock holds the right edge and the rest fills in from it
+  if B.part_on("time") then x = B.fit_clock(x, h, thin) elseif B.clock then B.clock:hide() end
   B.rose_cells, B.captions = B.rose_cells or {}, B.captions or {}
   if h >= 66 and not thin then
     local cw, ch = 30, math.floor((h - 10) / 3)
@@ -344,7 +380,7 @@ function B.fit(w, h)
   end
   for i = #exits + 1, #B.exits do B.exits[i]:hide() end
   x = x - 10
-  local terr = r.chips or {}
+  local terr = B.part_on("chips") and r.chips or {}
   for i = #terr, 1, -1 do
     local l = pool(B.chips, "NBB_chip", i)
     -- thin, the line has room to say what the icon stands for
@@ -732,21 +768,44 @@ function B.slot()
   })
 end
 
--- nanny banner [on|off|clock ...]
+-- a part on or off, kept, and the banner laid out again (a new height if the rose came or went)
+function B.set_part(p, on)
+  if p == "ping" then
+    B.ping_on = on
+    local fh = io.open(ping_file(), "w")
+    if fh then fh:write(on and "on" or "off") ; fh:close() end
+    B.ping_timer()
+  else
+    B.parts[p] = on
+    if type(table.save) == "function" then pcall(table.save, parts_file(), B.parts) end
+  end
+  if B.slotH ~= B.height() then B.relayout() elseif B.w then pcall(B.fit, B.w, B.h) end
+end
+
+-- nanny rose [strip|banner|off]
+B.ROSE_WORDS = { strip = "in the strip", banner = "in the banner", off = "nowhere" }
+function B.rose_cmd(rest)
+  rest = (rest or ""):lower():gsub("%s+", "")
+  if B.ROSE_WORDS[rest] then B.set_rose(rest) end
+  say("the compass rose is " .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny rose strip|banner|off'.")
+end
+
+-- nanny banner [on|off|time|ping|chips|buttons on|off|rose ...|clock ...]
 function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local clock = rest:match("^clock%s*(.*)$")
   if clock then return B.clock_cmd(clock) end
-  local ping = rest:match("^ping%s*(.*)$")
-  if ping then
-    if ping == "on" or ping == "off" then
-      B.ping_on = ping == "on"
-      local fh = io.open(ping_file(), "w")
-      if fh then fh:write(ping) ; fh:close() end
-      B.ping_timer()
-      if B.w then pcall(B.fit, B.w, B.h) end
-    end
-    return say("the banner's latency is " .. (B.ping_on and "on" or "off") .. ". 'nanny banner ping on|off'.")
+  local rose = rest:match("^rose%s*(%a*)$")
+  if rose then
+    if rose == "on" then rose = "banner" elseif rose == "off" and B.rose_where() == "banner" then rose = "off"
+    elseif rose == "off" then rose = "" end
+    return B.rose_cmd(rose)
+  end
+  local p, v = rest:match("^(%a+)%s*(%a*)$")
+  if B.PART_NAMES[p] then
+    if v == "on" or v == "off" then B.set_part(p, v == "on") end
+    return say("the banner's " .. B.PART_NAMES[p] .. " " .. (p == "buttons" and "are" or "is") .. " " .. (B.part_on(p) and "on" or "off")
+      .. ". 'nanny banner " .. p .. " on|off'.")
   end
   if rest == "on" or rest == "off" then
     B.on = rest == "on"
@@ -754,12 +813,16 @@ function B.cmd(rest)
     if fh then fh:write(rest) ; fh:close() end
     if B.on then B.room_info(type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info) else B.slot() end
   else
-    say("the room banner is " .. (B.on and "on" or "off") .. ". 'nanny banner on|off'.")
+    local parts = {}
+    for _, k in ipairs({ "time", "ping", "chips", "buttons" }) do parts[#parts + 1] = k .. " " .. (B.part_on(k) and "on" or "off") end
+    say("the room banner is " .. (B.on and "on" or "off") .. "; " .. table.concat(parts, ", ") .. "; the compass rose "
+      .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny banner on|off', 'nanny banner time|ping|chips|buttons on|off', 'nanny rose strip|banner|off'.")
   end
 end
 
 N.verbs = N.verbs or {}
 N.verbs.banner = B.cmd
+N.verbs.rose = B.rose_cmd
 
 if B.handler then killAnonymousEventHandler(B.handler) end
 B.handler = registerAnonymousEventHandler("gmcp.Room.Info", function()

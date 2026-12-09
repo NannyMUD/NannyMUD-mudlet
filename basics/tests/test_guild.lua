@@ -55,7 +55,9 @@ gmcp.Guild = { Strigoi = {
 N.on_event(nil, "gmcp.Guild.Strigoi")
 
 check(N.guildName == "Strigoi", "guild name taken from the package")
-check(MudletBorders.where("nanny:guild") == "c2", "guild pane placed in c2 on first message")
+check(MudletBorders.is_closed("nanny:guild"), "a new player's guild pane starts closed")
+MudletBorders.open("nanny:guild")
+check(MudletBorders.where("nanny:guild") == "c2", "opened, the guild pane goes in c2")
 local c2 = {}
 for _, id in ipairs({ "nanny:guild", "nanny:channels" }) do c2[#c2 + 1] = MudletBorders.byId[id] end
 check(c2[1] and c2[2] and c2[1].y < c2[2].y, "guild sits above chat in c2")

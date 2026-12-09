@@ -138,6 +138,45 @@ eq(#timers, 0, "one who never follows is never behind")
 party({ name = "Carl", hppct = 90, here = 0 })
 eq(#timers, 0, "first seen away: marked, no warning")
 eq(A.st.Carl.away, true, "but marked")
+
+-- party: a hit leaves a ghost on the HP bar, which drains after its hold
+reset() ; timers = {} ; A.fx = {} ; A.ghostTimer = nil
+local shown = {}
+local function row(i)
+  local r = { hp = { text = widget() } }
+  N.partyRows[i] = r
+  return r
+end
+local rowBob = row(1)
+Geyser.Label.new = function(_, cons)
+  local l = widget()
+  l.show = function() shown[cons.name] = true end
+  l.hide = function() shown[cons.name] = false end
+  return l
+end
+party({ name = "Bob", hppct = 80, here = 1 })
+eq(A.fx.Bob.top, nil, "first seen: no ghost")
+party({ name = "Bob", hppct = 50, here = 1 })
+eq(A.fx.Bob.top, 0.8, "a loss: the ghost reaches the old level")
+eq(shown.NPartyGhost1, true, "and is shown on the member's row")
+eq(rowBob.ghost ~= nil, true, "a label made for it")
+eq(#timers, 1, "a timer drains it")
+A.ghosts_tick()
+eq(A.fx.Bob.top, 0.8, "held at first")
+clock = clock + 1
+for _ = 1, 20 do A.ghosts_tick() end
+eq(A.fx.Bob.top, nil, "then drained away")
+eq(shown.NPartyGhost1, false, "and hidden")
+eq(A.ghostTimer, nil, "the timer stops")
+party({ name = "Bob", hppct = 30, here = 1 })
+party({ name = "Bob", hppct = 60, here = 1 })
+eq(A.fx.Bob.top, nil, "healed past the ghost: gone")
+party({ name = "Bob", hppct = 40, here = 1 })
+A.cfg.ghosts = false ; A.ghosts_draw()
+eq(shown.NPartyGhost1, false, "turned off: hidden")
+A.cfg.ghosts = true
+party({ name = "Carl", hppct = 90, here = 1 })
+eq(A.fx.Bob, nil, "a member who left is forgotten")
 party()
 eq(next(A.st), nil, "out of the party: forgotten")
 

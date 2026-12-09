@@ -6,7 +6,7 @@ local N = NannyBasics
 N.settings = N.settings or {}
 local S = N.settings
 
-S.W, S.H = 560, 520
+S.W, S.H = 600, 820
 S.COL = 16   -- the width of a row's name
 
 local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
@@ -136,7 +136,59 @@ function S.draw_party()
     number(c.away.secs, " s", function(v) c.away.secs = v ; A.save() end, 1, 1, 30)
   end)
   txt("   <grey>A member who never follows is never left behind.\n")
+  txt("   ") ; check(c.ghosts, "Show damage on their HP bars", function()
+    c.ghosts = not c.ghosts ; A.save() ; A.ghosts_draw()
+  end, "what a hit took stays pale on the bar for a moment, then drains away") ; txt("\n")
   if not c.on then txt("   <grey>Sounds are off; the marks and lines still show.\n") end
+end
+
+-- the vitals strip's cards; yours always shows
+function S.draw_strip()
+  local V = N.strip
+  if type(V) ~= "table" or not V.set_card then return end
+  txt("\n<orange> STRIP\n")
+  local rows = {
+    { "guild", "Guild card", "what your guild is doing: its level, points, buffs and the harvest" },
+    { "foe", "Foe card", "the foe's health, the fight's experience and the running timers" },
+  }
+  for _, r in ipairs(rows) do
+    txt("   ") ; check(V.card_on(r[1]), r[2], function() V.set_card(r[1], not V.card_on(r[1])) ; S.redraw() end, r[3])
+    txt("\n")
+  end
+  txt("   <grey>Your own card, with HP and SP, always shows. A card left out gives its room to the others.\n")
+  if V.style ~= "strip" then txt("   <grey>These are for the strip style: 'nanny vitals strip'.\n") end
+end
+
+-- the room banner's parts; the room's name always shows
+function S.draw_banner()
+  local B = N.banner
+  if type(B) ~= "table" or not B.set_part then return end
+  txt("\n<orange> BANNER\n")
+  local rows = {
+    { "time", "Clock", "the game's time of day, its weekday and the moon" },
+    { "ping", "Latency", "the time from a command to the game's reply" },
+    { "chips", "Terrain chips", "an icon for each special kind of ground, and the mapper's notes" },
+    { "buttons", "Exit buttons", "every way out of the room as a button on the banner's line, also while the rose is elsewhere" },
+  }
+  for _, r in ipairs(rows) do
+    txt("   ") ; check(B.part_on(r[1]), r[2], function() B.set_part(r[1], not B.part_on(r[1])) ; S.redraw() end, r[3])
+    txt("\n")
+  end
+end
+
+-- the compass rose in one place: the strip, the banner, or none
+function S.draw_rose()
+  local B = N.banner
+  if type(B) ~= "table" or not B.set_rose then return end
+  txt("\n<orange> COMPASS ROSE\n")
+  txt("   <grey>The room's exits as a compass you click, with up, down and the others beside it.\n   ")
+  local where = B.rose_where()
+  for _, w in ipairs({ "strip", "banner", "off" }) do
+    local label = w == "off" and "Nowhere" or ("In the " .. w)
+    link(where == w and "<green>(•)" or "<grey>( )", function() B.set_rose(w) ; S.redraw() end, B.ROSE_WORDS[w])
+    link((where == w and "<white> " or "<grey> ") .. label .. "   ", function() B.set_rose(w) ; S.redraw() end, B.ROSE_WORDS[w])
+  end
+  txt("\n")
 end
 
 function S.redraw()
@@ -145,6 +197,9 @@ function S.redraw()
     S.con:clear()
     if S.first == "party" then S.draw_party() ; S.draw_sound()
     else S.draw_sound() ; S.draw_party() end
+    S.draw_strip()
+    S.draw_rose()
+    S.draw_banner()
     txt("\n ")
     link("<cyan>[close]", S.close, "close this window")
     txt("\n")

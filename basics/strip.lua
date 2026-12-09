@@ -28,6 +28,17 @@ if S.rose == nil then
 end
 S.CELL, S.EXTRA_W = 30, 40                  -- a rose cell's width, the column for up, down and the rest
 
+-- the guild and foe cards can be left out; yours always shows
+local function cards_file() return getMudletHomeDir() .. "/nanny_vitals_cards.lua" end
+if S.cards == nil then
+  S.cards = {}
+  if type(table.load) == "function" then pcall(table.load, cards_file(), S.cards) end
+end
+function S.card_on(name)
+  if name == "rose" then return S.rose and true or false end
+  return S.cards[name] ~= false
+end
+
 local function esc(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
 local function commas(n) return N.commas and N.commas(n) or tostring(n) end
 local function lh() return N.lh and N.lh() or 15 end
@@ -145,9 +156,26 @@ function S.build()
   return true
 end
 
--- the strip's own height: a name row, two gauges, two thin bars
+-- the strip's own height: a name row, two gauges, two thin bars, or the guild card's lines if taller
+S.MID_PAD = 10   -- px: the guild card's padding and borders
 function S.height()
-  return math.floor(lh() * 1.4) + 2 * S.GH + 2 * S.THIN + 5 * S.GAP
+  local base = math.floor(lh() * 1.4) + 2 * S.GH + 2 * S.THIN + 5 * S.GAP
+  local lines = S.has_mid() and S.midLines or 0
+  return math.max(base, lines * lh() + S.MID_PAD)
+end
+
+-- the most lines the guild card has needed for this guild; the strip's default height follows it
+-- upward only, so a line that comes and goes (the harvest) does not move the layout each time
+function S.fit_lines(html)
+  local lines = select(2, tostring(html):gsub("</div><div>", "")) + 1
+  if S.midGuild ~= N.guildName then S.midGuild, S.midLines = N.guildName, nil end
+  if not S.has_mid() or lines <= (S.midLines or 0) then return end
+  S.midLines = lines
+  local c = N.comps and N.comps.vitals
+  if c and c.fit == S.fit and c.hint_h ~= S.height() then
+    c.hint_h = S.height()
+    if N.relayout then N.relayout() end
+  end
 end
 
 -- the guild's own progress for the thin bar under XP: cur, max, the words on hover
@@ -222,7 +250,7 @@ S.HARV_W = 70
 
 -- the middle column shows for a guild with a pane, or for the superguild alone
 function S.has_mid()
-  return N.guildName ~= nil or (N.stripG ~= nil and N.stripG.Ones ~= nil)
+  return S.card_on("guild") and (N.guildName ~= nil or (N.stripG ~= nil and N.stripG.Ones ~= nil))
 end
 
 -- the middle column: a few lines of what the guild is doing now
@@ -478,6 +506,7 @@ end
 
 -- the width the middle column's widest line wants, guessed from its text, cells and fixed widths
 S.MID_MIN_PX, S.MID_MAX, S.MID_STEP = 220, 0.30, 30   -- px, share of the strip, px
+S.FOE_MIN, S.MID_SQUEEZE, S.LEFT_MIN = 240, 150, 220   -- px: the least each keeps on a narrow strip
 function S.mid_need(html)
   local widest = 0
   local body = tostring(html or ""):match("^<div[^>]*><div>(.*)</div></div>$") or tostring(html or "")
@@ -500,16 +529,27 @@ function S.fit(w, h)
   if not S.box or S.style ~= "strip" then return end
   local gap = S.GAP
   local guild = S.has_mid()
+  local foe = S.card_on("foe")
+  S.foeShown = foe
   local rosew = S.rose and S.rose_w() or 0
   local cols = w - rosew
-  local lw = math.floor(cols * (guild and 0.37 or 0.5))
   -- the middle column as wide as its widest line wants, at least MID_MIN_PX, at most a share of the strip
   local mw = 0
   if guild then
     local want = S.midNeed and S.mid_step(S.midNeed) or cols
-    mw = math.floor(math.min(cols * S.MID_MAX, math.max(S.MID_MIN_PX, want)))
+    mw = math.floor(math.min(cols * (foe and S.MID_MAX or 0.5), math.max(S.MID_MIN_PX, want)))
   end
-  local rw = cols - lw - mw
+  local lw = foe and math.floor(cols * (guild and 0.37 or 0.5)) or (cols - mw)
+  local rw = foe and (cols - lw - mw) or 0
+  -- narrow, the guild column and then yours give way before the foe's is too small to read
+  if foe and rw < S.FOE_MIN then
+    local short = S.FOE_MIN - rw
+    local fromMid = guild and math.min(short, math.max(0, mw - S.MID_SQUEEZE)) or 0
+    mw, short = mw - fromMid, short - fromMid
+    local fromLeft = math.min(short, math.max(0, lw - S.LEFT_MIN))
+    lw = lw - fromLeft
+    rw = cols - lw - mw
+  end
   if S.rose then
     local ch = math.floor((h - 2 * gap - 4) / 3)
     S.roseAt = { cols + gap, math.floor((h - 3 * ch - 4) / 2), ch }
@@ -552,6 +592,14 @@ function S.fit(w, h)
   if guild then place(S.mid, lw, 0, mw, h) end
   S.draw_harvest()
   x, cw = lw + mw + gap, rw - 2 * gap
+  vis(S.foeName, foe) ; vis(S.foe, foe)
+  if not foe then
+    S.foeAt, S.chipAt, S.combatShown = nil, nil, false
+    vis(S.rot, false) ; vis(S.sess, false)
+    S.draw_chips()
+    S.draw_ghosts()
+    return
+  end
   place(S.foeName, x, gap, cw, nh)
   -- for the Strigoi a row under the foe: the rotation, and guild points per combat beat
   local combat = N.guildName == "Strigoi"
@@ -688,7 +736,7 @@ end
 function S.draw_ghosts()
   for key, g in pairs({ hp = S.hp, foe = S.foe }) do
     local f = S.fx[key]
-    local on = f and f.top and f.top > f.frac and S.style == "strip"
+    local on = f and f.top and f.top > f.frac and S.style == "strip" and (key ~= "foe" or S.foeShown ~= false)
     local l = on and ghost(key, g) or (S.ghosts or {})[key]
     if l then
       if on then
@@ -871,6 +919,7 @@ function S.draw()
     S.fit(S.wh[1], S.wh[2])
   end
   local midHtml = S.guild_html()
+  S.fit_lines(midHtml)
   local need = S.mid_need(midHtml)
   if S.mid_step(need) ~= (S.midNeed and S.mid_step(S.midNeed)) and S.wh then
     S.midNeed = need
@@ -981,23 +1030,41 @@ function S.apply()
   S.draw()
 end
 
+S.CARD_NAMES = { guild = "guild card", foe = "foe card", rose = "compass rose" }
+
+-- a card on or off, kept, and the strip laid out again
+function S.set_card(card, on)
+  if card == "rose" then
+    S.rose = on
+    local fh = io.open(rose_file(), "w")
+    if fh then fh:write(on and "on" or "off") ; fh:close() end
+  else
+    S.cards[card] = on
+    if type(table.save) == "function" then pcall(table.save, cards_file(), S.cards) end
+  end
+  S.midShown = S.has_mid()
+  if S.wh then S.fit(S.wh[1], S.wh[2]) end
+  if card == "rose" then
+    if gmcp and gmcp.Room and gmcp.Room.Info then S.room(gmcp.Room.Info) end
+    if type(N.banner) == "table" and N.banner.relayout then N.banner.relayout() end
+  end
+  S.draw()
+end
+
 function S.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if rest == "" then
-    say("vitals style: " .. S.style .. ", rose " .. (S.rose and "on" or "off") .. ". 'nanny vitals "
-      .. table.concat(S.STYLES, "|") .. "' to switch, 'nanny vitals rose on|off' for the compass.")
+    local parts = {}
+    for _, c in ipairs({ "guild", "foe", "rose" }) do parts[#parts + 1] = c .. " " .. (S.card_on(c) and "on" or "off") end
+    say("vitals style: " .. S.style .. "; " .. table.concat(parts, ", ") .. ". 'nanny vitals "
+      .. table.concat(S.STYLES, "|") .. "' to switch, 'nanny vitals guild|foe|rose on|off' for the strip's cards.")
     return
   end
-  local r = rest:match("^rose%s*(%a*)$")
-  if r then
-    if r ~= "on" and r ~= "off" then say("'nanny vitals rose on' or 'off'.") return end
-    S.rose = r == "on"
-    local fh = io.open(rose_file(), "w")
-    if fh then fh:write(r) ; fh:close() end
-    if S.wh then S.fit(S.wh[1], S.wh[2]) end
-    if gmcp and gmcp.Room and gmcp.Room.Info then S.room(gmcp.Room.Info) end
-    if type(N.banner) == "table" and N.banner.relayout then N.banner.relayout() end
-    say("the strip's compass rose is " .. r .. (S.rose and S.style ~= "strip" and "; it shows in the strip style ('nanny vitals strip')." or "."))
+  local card, r = rest:match("^(%a+)%s*(%a*)$")
+  if S.CARD_NAMES[card] then
+    if r ~= "on" and r ~= "off" then say("'nanny vitals " .. card .. " on' or 'off'.") return end
+    S.set_card(card, r == "on")
+    say("the strip's " .. S.CARD_NAMES[card] .. " is " .. r .. (S.style ~= "strip" and "; it shows in the strip style ('nanny vitals strip')." or "."))
     return
   end
   local known

@@ -163,6 +163,46 @@ S.fit(S.wh[1], S.wh[2])
 eq(S.rot and S.rot.shown, true, "...the combat row shows under the foe")
 S.sess = sess
 
+-- the strip's default height makes room for the guild card's lines, and only grows
+local function lines_html(n)
+  local t = {}
+  for i = 1, n do t[i] = "line " .. i end
+  return "<div style='font-size:9pt;'><div>" .. table.concat(t, "</div><div>") .. "</div></div>"
+end
+S.fit_lines(lines_html(7))
+eq(S.midLines, 7, "the guild card's lines are counted")
+eq(S.height(), 7 * N.lh() + S.MID_PAD, "...and the strip is tall enough for them")
+S.fit_lines(lines_html(3))
+eq(S.midLines, 7, "fewer lines later: the height stays")
+S.midLines = nil
+eq(S.height(), math.floor(N.lh() * 1.4) + 2 * S.GH + 2 * S.THIN + 5 * S.GAP, "few lines: the gauges' own height")
+
+-- the cards can be left out, and the others take their room
+local W, H = S.wh[1], S.wh[2]
+local cols0 = W - (S.rose and S.rose_w() or 0)
+S.cmd("foe off")
+eq(S.foe.shown or S.foeName.shown, false, "foe off: the foe card goes")
+eq(S.rot.shown, false, "...with the combat row")
+eq(S.foeAt, nil, "...and nothing plays on it")
+eq(S.mid.x + S.mid.w, cols0, "...the guild column reaches the rose")
+S.cmd("guild off")
+eq(S.mid.shown, false, "guild off: the guild card goes too")
+eq(S.hp.w, cols0 - 2 * S.GAP, "...yours takes the whole strip")
+S.cmd("foe on")
+eq(S.foe.shown, true, "foe on: back")
+eq(S.foe.x, math.floor(cols0 * 0.5) + S.GAP, "...beside yours, half and half")
+S.cmd("guild on")
+eq(S.mid.shown, true, "guild on: back")
+eq(S.foe.x, S.mid.x + S.mid.w + S.GAP, "...in its old place")
+S.set_card("rose", false)
+eq(S.foe.x + S.foe.w, W - S.GAP, "rose off from the settings: the foe column takes its room")
+S.set_card("rose", true)
+-- narrow: the guild column, then yours, give way before the foe's is too small
+S.fit(900, H)
+eq(S.foe.w + 2 * S.GAP >= S.FOE_MIN, true, "a narrow strip still leaves the foe its least")
+eq(S.mid.w >= S.MID_SQUEEZE, true, "...the guild column squeezed no further than its least")
+S.fit(W, H)
+
 -- the vials of panaceum, counted
 N.panaN = false
 N.strip.draw()
@@ -437,6 +477,44 @@ eq(S.div.shown, false, "...and its line")
 eq(N.banner.height(), N.banner.H, "...and the banner is tall again, with its own rose")
 eq(S.foe.x + S.foe.w > 1000 - S.rose_w(), true, "...and the fight column takes the room back")
 os.remove(getMudletHomeDir() .. "/nanny_vitals_rose.txt")
+
+-- the compass rose in one place, and the banner's parts
+B.time = T0
+eq(B.rose_where(), "banner", "the strip's rose off: the banner has it")
+B.rose_cmd("off")
+eq(B.rose_where(), "off", "'nanny rose off': nowhere")
+eq(B.height(), B.THIN_H, "...the banner one line")
+B.fit(1200, B.THIN_H)
+eq(made.NBB_exit1 == nil or not made.NBB_exit1.shown, true, "...and no exits while the buttons are off")
+B.set_part("buttons", true)
+B.fit(1200, B.THIN_H)
+eq(made.NBB_exit1 and made.NBB_exit1.shown, true, "buttons on: every exit as a button")
+B.rose_cmd("strip")
+eq(B.rose_where(), "strip", "'nanny rose strip': in the strip")
+eq(S.rose, true, "...the strip's own choice follows")
+B.fit(1200, B.THIN_H)
+eq(made.NBB_exit1.shown, true, "...and the buttons stay, as asked")
+B.set_part("buttons", false)
+B.fit(1200, B.THIN_H)
+eq(made.NBB_exit1.shown, false, "buttons off: gone")
+B.cmd("rose on")
+eq(B.rose_where(), "banner", "'nanny banner rose on': the banner has it")
+eq(S.rose, false, "...the strip no longer")
+eq(B.height(), B.H, "...the banner tall")
+B.set_part("time", false)
+B.fit(1200, B.H)
+eq(made.NBB_clock.shown, false, "time off: no clock")
+B.set_part("time", true)
+B.fit(1200, B.H)
+eq(made.NBB_clock.shown, true, "time on: back")
+B.set_part("chips", false)
+B.fit(1200, B.H)
+eq(made.NBB_chip1.shown, false, "chips off: none")
+B.set_part("chips", true)
+B.fit(1200, B.H)
+eq(made.NBB_chip1.shown, true, "chips on: back")
+B.time = nil
+os.remove(getMudletHomeDir() .. "/nanny_banner_parts.lua")
 
 -- hits: a ghost and a number on HP and on the foe
 local T = 1000

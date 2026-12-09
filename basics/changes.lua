@@ -9,6 +9,11 @@ NannyBasics.CHANGES = {
     { "Sounds, off until you turn them on: for tells, and for each channel you pick one for (also from the tab's right-click menu). Six come with the package; 'speak it' reads the alert aloud, and your own files go in nanny_sounds.", "nanny help sound" },
     { "Party alerts: a member low on health, or left behind for a few seconds, can sound, colour their name in the party pane and put a line in the main window.", "nanny help settings" },
     { "Strigoi: the harvest's line in the strip pulses to remind you, its text and bar amber in a harvest's last minute, and a red 'harvest · not on' while none is, from guild level 16, where harvest comes.", "nanny help vitals" },
+    { "The strip's guild card, foe card and compass rose can each be left out, from the settings window or 'nanny vitals guild|foe|rose off'; the others take their room. On a narrow strip the guild column and yours give way before the foe's gets too small to read. Its height from the start makes room for every line of the guild card.", "nanny help vitals" },
+    { "The compass rose goes where you choose: in the strip, in the banner or nowhere, from the settings window or 'nanny rose strip|banner|off'. The banner's clock and terrain chips can be left out, and 'nanny banner buttons on' puts every exit as a button on its line.", "nanny help rose" },
+    { "A new player starts without the score and guild panes, since the strip shows the same; any pane's right-click menu opens them. A layout that already has them keeps them.", "nanny help reset" },
+    { "A side panel can be dragged wider: up to where the text keeps a quarter of the window, where it stopped at 60% of it.", nil },
+    { "The party pane shows damage: what a hit took stays pale on the member's HP bar for a moment, then drains away. It can be turned off in the settings window.", "nanny help settings" },
     { "The pictures behind the text, the map, the chat and the party show again: the package could not find its own copies of them.", nil },
   } },
   { version = "0.11.8", date = "2026-12-07", items = {

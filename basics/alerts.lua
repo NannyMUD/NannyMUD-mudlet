@@ -14,6 +14,7 @@ A.DEFAULT = {
   on = false, volume = 60, tell = "chime", channels = {},
   low  = { on = true, pct = 30, sound = "alarm", mark = true, line = true },
   away = { on = true, secs = 3, sound = "knock", mark = true, line = true },
+  ghosts = true,
 }
 
 local function now() return (type(getEpoch) == "function" and getEpoch()) or os.time() end
@@ -206,8 +207,90 @@ local function stop_timer(s)
   if s.timer then pcall(killTimer, s.timer) ; s.timer = nil end
 end
 
+-- ---- the party pane's HP bars: a loss leaves a pale ghost up to the old level, which then drains ----
+A.GHOST_HOLD, A.GHOST_RATE, A.GHOST_DT = 0.6, 0.8, 0.05
+A.GHOST_CSS = "background-color: rgba(255,225,210,0.75); border-radius: 3px;"
+A.fx = A.fx or {}
+
+function A.ghosts_draw()
+  local by = {}
+  if A.cfg.ghosts then
+    for _, f in pairs(A.fx) do
+      if f.top and f.top > f.frac then by[f.row] = f end
+    end
+  end
+  for i, r in ipairs(N.partyRows or {}) do
+    local f = by[i]
+    if f and not r.ghost then
+      pcall(function()
+        r.ghost = Geyser.Label:new({ name = "NPartyGhost" .. i, x = 0, y = 0, width = 0, height = "100%" }, r.hp)
+        r.ghost:setStyleSheet(A.GHOST_CSS)
+      end)
+      pcall(enableClickthrough, "NPartyGhost" .. i)
+    end
+    if r.ghost then
+      pcall(function()
+        if f then
+          r.ghost:move(string.format("%.2f%%", f.frac * 100), 0)
+          r.ghost:resize(string.format("%.2f%%", (f.top - f.frac) * 100), "100%")
+          r.ghost:show()
+          r.hp.text:raise()   -- the figures stay readable over the ghost
+        else
+          r.ghost:hide()
+        end
+      end)
+    end
+  end
+end
+
+-- one frame: each ghost drains after its hold; the timer stops when none is left
+function A.ghosts_tick()
+  local t, busy = now(), false
+  for _, f in pairs(A.fx) do
+    if f.top and t >= (f.hold or 0) then
+      f.top = f.top - A.GHOST_RATE * A.GHOST_DT
+      if f.top <= f.frac then f.top = nil end
+    end
+    if f.top then busy = true end
+  end
+  A.ghosts_draw()
+  if not busy and A.ghostTimer then killTimer(A.ghostTimer) ; A.ghostTimer = nil end
+end
+
+-- every member's HP from one party message, yours included
+function A.hits(ms)
+  local seen, busy = {}, false
+  for i, m in ipairs(type(ms) == "table" and ms or {}) do
+    local name, p = tostring(m.name or ""), pct(m)
+    if name ~= "" and p then
+      seen[name] = true
+      local frac = math.max(0, math.min(1, p / 100))
+      local f = A.fx[name]
+      if not f then
+        f = { frac = frac }
+        A.fx[name] = f
+      elseif frac < f.frac then
+        f.top = math.max(f.top or f.frac, f.frac)
+        f.hold = now() + A.GHOST_HOLD
+      elseif f.top and frac >= f.top then
+        f.top = nil
+      end
+      f.frac, f.row = frac, i
+      if f.top then busy = true end
+    end
+  end
+  for name in pairs(A.fx) do
+    if not seen[name] then A.fx[name] = nil end
+  end
+  A.ghosts_draw()
+  if busy and A.cfg.ghosts and not A.ghostTimer and type(tempTimer) == "function" then
+    A.ghostTimer = tempTimer(A.GHOST_DT, A.ghosts_tick, true)
+  end
+end
+
 -- one party message: the members in the pane's order
 function A.party(ms)
+  A.hits(ms)
   local me = N.st and N.st.name and tostring(N.st.name):lower()
   local seen = {}
   for i, m in ipairs(type(ms) == "table" and ms or {}) do
