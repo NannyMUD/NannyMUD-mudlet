@@ -158,6 +158,8 @@ function elro.map_backdrop()
     if a == 0 then pcall(setMapBackgroundColor, 0, 0, 0, 255) end
   end
 end
+-- a mapupdate keeps the pane built by the version before, which build() below never reaches
+if elro.miniBox then elro.map_backdrop() end
 
 local function build()
   -- Mudlet's own map window holds the profile's one map widget, and an older version (or the
