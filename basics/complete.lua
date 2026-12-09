@@ -296,9 +296,19 @@ local function text_area()
   return l, w - r, h - bt
 end
 
+-- the rows the typed command fills: a Mudlet that draws the input at the prompt has it on the text's last rows
+function N.input_rows()
+  local okC, cols = pcall(getColumnCount, "main")
+  local okL, typed = pcall(getCmdLine)
+  if not (okC and tonumber(cols) and cols > 0 and okL and type(typed) == "string") then return 1 end
+  local n = type(utf8) == "table" and utf8.len(typed) or #typed
+  return math.max(1, math.ceil(n / math.max(1, cols - 4)))
+end
+
 -- the hint: a small box at the bottom right of the text, just above the input line
 function C.set_hint(words)
-  local key = words and table.concat(words, "\n") or ""
+  local rows = N.input_rows()
+  local key = words and (table.concat(words, "\n") .. "|" .. rows) or ""
   if key == (C.hintKey or "") then return end
   C.hintKey, C.hintWords = key, words
   if not words then
@@ -321,13 +331,15 @@ function C.set_hint(words)
   end
   local width = math.min(maxw, (used + 6) * fw + 16)
   local height = 24
+  local okF, _, lineH = pcall(calcFontSize, "main")
+  lineH = okF and tonumber(lineH) or 0
   if not C.hint then
     C.hint = Geyser.Label:new({ name = "NannyTabHint", x = 0, y = 0, width = 10, height = 10 })
     C.hint:setStyleSheet("background-color: rgba(22,19,31,0.92); border: 1px solid #3a3550;"
       .. " border-radius: 4px; color: #c8d2e4; padding-left: 6px;")
   end
   pcall(function()
-    C.hint:move(right - width - 10, bottom - height - 4)
+    C.hint:move(right - width - 10, bottom - height - 4 - rows * lineH)
     C.hint:resize(width, height)
     C.hint:echo("<span style='font-size:10pt;'><span style='color:#6f7c92;'>Tab&nbsp;</span>"
       .. table.concat(t, " <span style='color:#6f7c92;'>&#183;</span> ") .. "</span>")

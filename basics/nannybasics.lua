@@ -1986,6 +1986,77 @@ end
 -- the party pane may have been built before this was defined
 N.party_backdrop()
 
+-- Mudlet cannot say what picture the main console has, so a player's own calls are noticed here
+-- and the console is then theirs. Wrapped once: a reload must not wrap the wrapper.
+function N.targets_main(...)
+  local n, a1, a2 = select("#", ...), ...
+  if n > 1 and type(a2) == "string" then return a1 == "main" or a1 == "" end
+  return true
+end
+if not N._origSetBg and type(setBackgroundImage) == "function" then
+  N._origSetBg, N._origResetBg = setBackgroundImage, resetBackgroundImage
+  setBackgroundImage = function(...)
+    if N.targets_main(...) then N.consoleCustom = true end
+    return N._origSetBg(...)
+  end
+  if type(N._origResetBg) == "function" then
+    resetBackgroundImage = function(...)
+      local a1 = ...
+      if a1 == nil or type(a1) == "boolean" or a1 == "main" or a1 == "" then N.consoleCustom = true end
+      return N._origResetBg(...)
+    end
+  end
+end
+
+-- the picture behind the main console's text; the console's own colour goes see-through, or
+-- every line of text would cover it with a box
+-- The echoed command's background, as "#rrggbb"; black, Mudlet's default, where getConfig cannot say
+function N.command_bg()
+  local ok, hex = pcall(getConfig, "commandBackgroundColor")
+  local r, g, b = tostring(ok and hex or ""):match("^#(%x%x)(%x%x)(%x%x)")
+  if not r then return 0, 0, 0 end
+  return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
+end
+
+-- echoed commands get see-through behind them too, or each sits in a box over the picture
+function N.command_bg_clear(clear)
+  if type(setCommandBackgroundColor) ~= "function" then return end
+  if clear then
+    if not N._cmdBg then N._cmdBg = {N.command_bg()} end
+    local c = N._cmdBg
+    pcall(setCommandBackgroundColor, "main", c[1], c[2], c[3], 0)
+  elseif N._cmdBg then
+    local c = N._cmdBg
+    pcall(setCommandBackgroundColor, "main", c[1], c[2], c[3], 255)
+    N._cmdBg = nil
+  end
+end
+
+function N.console_backdrop()
+  if N.consoleCustom or not N._origSetBg then return end
+  local path = N.pane_art("console")
+  local ok, r, g, b, a = pcall(getBackgroundColor, "main")
+  if path then
+    pcall(N._origSetBg, "main", path, 1)
+    if ok and tonumber(b) then pcall(setBackgroundColor, "main", r, g, b, 0) end
+    N.command_bg_clear(true)
+    N._consoleBgOurs = true
+  -- the see-through colour is kept in the profile, so a session started with them off may still have it
+  elseif N._consoleBgOurs or (ok and a == 0) then
+    if type(N._origResetBg) == "function" then pcall(N._origResetBg, "main") end
+    if ok and tonumber(b) then pcall(setBackgroundColor, "main", r, g, b, 255) end
+    N.command_bg_clear(false)
+    N._consoleBgOurs = false
+  end
+end
+N.console_backdrop()
+
+-- the map's own pane belongs to the mapper package, which draws the picture when asked
+function N.map_backdrop()
+  if type(elro) == "table" and type(elro.map_backdrop) == "function" then pcall(elro.map_backdrop) end
+end
+N.map_backdrop()
+
 function N.backdrops_cmd(rest)
   rest = (rest or ""):lower():gsub("%s+", "")
   if rest == "on" or rest == "off" then
@@ -1994,12 +2065,14 @@ function N.backdrops_cmd(rest)
     if fh then fh:write(rest) ; fh:close() end
     N.PANE_ART = {}
     N.party_backdrop()
+    N.console_backdrop()
+    N.map_backdrop()
     for _, t in pairs(N.tabs or {}) do
       if t.web then pcall(function() t.web:setStyleSheet(N.web_css(t.webMinW)) end) end
     end
   end
-  say("the pictures behind the chat and the party are " .. (N.backdropsOn and "on" or "off") ..
-    ". 'nanny backdrops on|off'.")
+  say("the pictures behind the text, the map, the chat and the party are " .. (N.backdropsOn and "on" or "off") ..
+    ". 'nanny backdrops on|off'." .. (N.consoleCustom and " The text keeps the picture you set yourself." or ""))
 end
 
 -- which set: "art" (the default), "dark" or "emoji", kept in the profile directory
