@@ -1952,7 +1952,9 @@ function N.pane_art(name)
   if N.PANE_ART[name] ~= nil then return N.PANE_ART[name] or nil end
   N.PANE_ART[name] = false
   local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, d in ipairs({ src and (src .. "/art/panes") or nil, getMudletHomeDir() .. "/NannyBasics/art/panes" }) do
+  local dirs = { getMudletHomeDir() .. "/NannyBasics/art/panes" }
+  if src then table.insert(dirs, 1, src .. "/art/panes") end
+  for _, d in ipairs(dirs) do
     local path = d .. "/" .. name .. "_" .. N.PANE_REV .. ".jpg"
     local fh = io.open(path, "rb")
     if fh then fh:close() ; N.PANE_ART[name] = path:gsub("\\", "/") ; break end

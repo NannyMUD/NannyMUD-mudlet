@@ -11,6 +11,8 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 - A settings window: the cog at the banner's right end opens it, as does 'Settings…' in any pane's right-click menu or 'nanny settings'. Every choice is a click, and it is kept at once. (`nanny help settings`)
 - Sounds, off until you turn them on: for tells, and for each channel you pick one for (also from the tab's right-click menu). Six come with the package; 'speak it' reads the alert aloud, and your own files go in nanny_sounds. (`nanny help sound`)
 - Party alerts: a member low on health, or left behind for a few seconds, can sound, colour their name in the party pane and put a line in the main window. (`nanny help settings`)
+- Strigoi: the harvest's line in the strip pulses to remind you, its text and bar amber in a harvest's last minute, and a red 'harvest · not on' while none is, from guild level 16, where harvest comes. (`nanny help vitals`)
+- The pictures behind the text, the map, the chat and the party show again: the package could not find its own copies of them.
 
 ## 0.11.8 (2026-12-07)
 
