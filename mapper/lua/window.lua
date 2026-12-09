@@ -131,6 +131,34 @@ local function can_embed()
   return made, why
 end
 
+-- The picture behind the map in its pane, from NannyBasics ('nanny backdrops'): the map goes
+-- see-through over a label holding it. Mudlet's own map window has nothing behind it and stays
+-- opaque, and a map colour the player chose is theirs and left alone.
+function elro.map_backdrop()
+  if type(getMapBackgroundColor) ~= "function" or type(setMapBackgroundColor) ~= "function" then return end
+  local ok, r, g, b, a = pcall(getMapBackgroundColor)
+  if not ok or not tonumber(a) or r ~= 0 or g ~= 0 or b ~= 0 then return end
+  local art = type(NannyBasics) == "table" and type(NannyBasics.pane_art) == "function" and NannyBasics.pane_art("map")
+  local path = elro.miniBox and not elro._dockOpen and art or nil
+  if path then
+    if not elro.miniBg then
+      quietly(function()
+        elro.miniBg = Geyser.Label:new({ name = BOX .. "Bg", x = 0, y = 0, width = "100%", height = "100%" }, elro.miniBox)
+      end)
+      pcall(enableClickthrough, BOX .. "Bg")
+    end
+    pcall(function()
+      elro.miniBg:setStyleSheet("border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;")
+      elro.miniBg:show()
+    end)
+    if a ~= 0 then pcall(setMapBackgroundColor, 0, 0, 0, 0) end
+    if type(raiseWindow) == "function" then pcall(raiseWindow, "mapper") end
+  else
+    if elro.miniBg then pcall(function() elro.miniBg:hide() end) end
+    if a == 0 then pcall(setMapBackgroundColor, 0, 0, 0, 255) end
+  end
+end
+
 local function build()
   -- Mudlet's own map window holds the profile's one map widget, and an older version (or the
   -- Map button) may have left it open across a mapupdate; ours would then stay blank.
@@ -147,6 +175,7 @@ local function build()
       name = MAPPER, x = 0, y = 0, width = "100%", height = "100%",
     }, elro.miniBox)
   end)
+  elro.map_backdrop()
   return true
 end
 
@@ -195,6 +224,7 @@ end
 local function dock_open()
   quietly(function() pcall(openMapWidget) end)
   elro._dockOpen = true
+  elro.map_backdrop()
   local at = elro.view_room() or (type(getPlayerRoom) == "function" and getPlayerRoom()) or nil
   if at and type(centerview) == "function" then pcall(centerview, at) end
 end
