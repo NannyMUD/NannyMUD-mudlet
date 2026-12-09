@@ -2938,7 +2938,8 @@ end
 
 local function cd_set(g, v, max, text, col, ground, ready)
   if text ~= g.cdText then g.cdText = text ; g:setValue(v, math.max(max, 1), text) end
-  local look = col .. (ready and ":ready" or "")
+  -- the ground too: rows are reused by position, and the delight's differs
+  local look = col .. "/" .. ground .. (ready and ":ready" or "")
   if look == g.cdCol then return end
   local was = g.cdCol
   g.cdCol = look

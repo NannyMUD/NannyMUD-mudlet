@@ -143,6 +143,16 @@ check(seen:find(N.TOME_ICONS.slow, 1, true) ~= nil, "the emoji set too")
 N.iconSet = "dark"
 T.on.slow = nil
 
+-- rows are reused by position: one the ready delight held restyles for a ready spell's ground
+do
+  local css
+  local front = setmetatable({ setStyleSheet = function(_, sheet) css = sheet end }, { __index = any })
+  N.cRows[1] = setmetatable({ cdText = false, cdCol = "#3a8f3a/#1e1612:ready", front = front, setValue = function() end }, { __index = any })
+  N.draw_cooldowns()
+  check(css ~= nil and N.cRows[1].cdCol == "#3a8f3a/#16182a:ready", "a ready row taking over from the delight takes its own ground: " .. tostring(N.cRows[1].cdCol))
+end
+N.cRows[1] = setmetatable({ cdText = false, cdCol = false, setValue = function(_, _, _, t) seen = t end }, { __index = any })
+
 -- a bar only once the game has refused the spell
 N.draw_cooldowns()
 local bars = N.cdShown
