@@ -167,6 +167,7 @@ local function label(key, box)
     local nm = "NannyKill" .. (K.gen or "") .. "_" .. key
     l = Geyser.Label:new({ name = nm, x = 0, y = 0, width = 1, height = 1 }, box)
     pcall(enableClickthrough, nm)
+    if NannyBasics.glow and NannyBasics.glow.one then NannyBasics.glow.one(nm) end
     K.w[key] = l
   end
   return l

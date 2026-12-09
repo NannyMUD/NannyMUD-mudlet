@@ -10,7 +10,7 @@ local G = N.glow
 G.NAMES = { "^NBB_title", "^NBB_clock", "^NBB_ping", "^NBB_cog", "^NBB_exit", "^NBB_chip", "^NBB_cap",
   "^NChatTab_", "^NannyChatDmHead", "^NannyChatChanHead", "^NannyStTitle", "^NannyGuildHead",
   "^NannyGuildRot", "^NannyTomeStored", "^NPartyName", "^NannyStrip", "^MB_",
-  "^NannyCd%d+_text$", "^NannyGuildBark_text$" }
+  "^NannyCd%d+_text$", "^NannyGuildBark_text$", "^NannyKill.-_text$", "^NannyKill.-_xp$" }
 G.SKIP = { "^MB_ov_", "^MB_menu", "_back$", "_front$" }
 G.MAX_AREA = 60000
 G.DEFAULT = 0.7
@@ -64,6 +64,11 @@ function G.apply()
   end
   walk(Geyser.windowList)
   return count
+end
+
+-- one label as it is made, for those seen at once (the kill's words), not at the next round
+function G.one(name)
+  if G.available() and G.level > 0 and wanted(name) then pcall(setLabelGlow, name, G.level) end
 end
 
 -- labels made later (chat tabs, party rows) are caught on the next round

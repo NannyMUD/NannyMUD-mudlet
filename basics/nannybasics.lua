@@ -1227,6 +1227,29 @@ function N.chat_sent(cmd)
   N.sentLog = N.sentLog or {}
   table.insert(N.sentLog, { verb, rest, os.time() })
   if #N.sentLog > 6 then table.remove(N.sentLog, 1) end
+  -- the game answers a reply with "Ok." alone: it goes to whoever told you last, so it shows there
+  local to = verb:lower() == "reply" and N.reply_target()
+  if to then
+    N.replyEcho = { body = rest, secs = os.time() }
+    N.channel({ channel = "tell", talker = (N.st and N.st.name) or "", echo = true,
+      text = "You tell " .. to .. ": " .. rest })
+  end
+end
+
+-- who told you last: seen since loading, or else the newest tell to you in the conversations kept
+function N.reply_target()
+  if N.replyTo then return N.replyTo end
+  local best, when
+  for name, t in pairs(N.tabs or {}) do
+    if name:sub(1, 1) == "@" then
+      for _, m in ipairs(t.hist or {}) do
+        if not tostring(m[3]):match("^You ") and (not when or (m[5] or 0) > when) then
+          best, when = name:sub(2), m[5] or 0
+        end
+      end
+    end
+  end
+  return best
 end
 
 function N.chat_learn(ch, talker, text)
@@ -1303,6 +1326,13 @@ function N.channel(v)
   if own == ch and ch ~= "tell" then N.chat_learn(ch, talker, text) end
   -- what you said yourself is never news
   local mine = v.echo or N.chat_parts(ch, talker, text).me
+  if not mine and own:sub(1, 1) == "@" then N.replyTo = own:sub(2) end
+  -- a reply already shown from here, should the game ever echo it too
+  local echoed = N.replyEcho
+  if not v.echo and echoed and os.time() - echoed.secs <= 5 and text:match("^You reply to %S+: (.*)$") == echoed.body then
+    N.replyEcho = nil
+    return
+  end
   local hidden
   for _, name in ipairs({ "All", own }) do
     hidden = N.chat_hidden and N.chat_hidden(name, ch, talker, text)
@@ -1701,7 +1731,10 @@ function N.party_name_html(m)
     .. " style='font-size:8pt;'>" .. table.concat(tags, " · ") .. "&nbsp;</td></tr></table>"
 end
 
-local function build_party(box) N.partyBox = box end
+local function build_party(box)
+  N.partyBox = box
+  if N.party_backdrop then N.party_backdrop() end
+end
 
 function N.party(v)
   if type(v) ~= "table" or not N.partyBox then return end
@@ -1902,6 +1935,71 @@ function N.spell_art_dir()
     if fh then fh:close() ; N.ARTDIR = d:gsub("\\", "/") ; return N.ARTDIR end
   end
   N.ARTDIR = false
+end
+
+-- the pictures behind the chat and the party, from art/panes; 'nanny backdrops on|off'
+local function backdrops_file() return getMudletHomeDir() .. "/nanny_backdrops.txt" end
+if N.backdropsOn == nil then
+  local fh = io.open(backdrops_file(), "r")
+  N.backdropsOn = not (fh and fh:read("*l") == "off")
+  if fh then fh:close() end
+end
+N.PANE_ART = {}
+-- in the files' names: Qt keeps a loaded picture by its path (see make_panes.py)
+N.PANE_REV = 2
+function N.pane_art(name)
+  if not N.backdropsOn then return nil end
+  if N.PANE_ART[name] ~= nil then return N.PANE_ART[name] or nil end
+  N.PANE_ART[name] = false
+  local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
+  for _, d in ipairs({ src and (src .. "/art/panes") or nil, getMudletHomeDir() .. "/NannyBasics/art/panes" }) do
+    local path = d .. "/" .. name .. "_" .. N.PANE_REV .. ".jpg"
+    local fh = io.open(path, "rb")
+    if fh then fh:close() ; N.PANE_ART[name] = path:gsub("\\", "/") ; break end
+  end
+  return N.PANE_ART[name] or nil
+end
+
+-- a stylesheet's part for a pane picture, stretched over the label; "" when there is none
+function N.pane_art_css(name)
+  local path = N.pane_art(name)
+  return path and (" border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;") or ""
+end
+
+-- Geyser's labels all sit in the main window, so the picture is raised over the pane's own
+-- background and the members' rows raised again over it
+function N.party_backdrop()
+  if not N.partyBox then return end
+  if not N.partyBg then
+    N.partyBg = Geyser.Label:new({ name = "NPartyBg", x = 0, y = 0, width = "100%", height = "100%" }, N.partyBox)
+    pcall(enableClickthrough, "NPartyBg")
+  end
+  pcall(function() N.partyBg:setStyleSheet("background-color: rgba(0,0,0,0);" .. N.pane_art_css("party")) end)
+  pcall(function() N.partyBg:raise() end)
+  for _, r in pairs(N.partyRows or {}) do
+    pcall(function() r.name:raise() end)
+    for _, g in ipairs({ r.hp, r.sp, r.sat }) do
+      for _, part in ipairs({ "back", "front", "text" }) do pcall(function() g[part]:raise() end) end
+    end
+  end
+end
+-- the party pane may have been built before this was defined
+N.party_backdrop()
+
+function N.backdrops_cmd(rest)
+  rest = (rest or ""):lower():gsub("%s+", "")
+  if rest == "on" or rest == "off" then
+    N.backdropsOn = rest == "on"
+    local fh = io.open(backdrops_file(), "w")
+    if fh then fh:write(rest) ; fh:close() end
+    N.PANE_ART = {}
+    N.party_backdrop()
+    for _, t in pairs(N.tabs or {}) do
+      if t.web then pcall(function() t.web:setStyleSheet(N.web_css(t.webMinW)) end) end
+    end
+  end
+  say("the pictures behind the chat and the party are " .. (N.backdropsOn and "on" or "off") ..
+    ". 'nanny backdrops on|off'.")
 end
 
 -- which set: "art" (the default), "dark" or "emoji", kept in the profile directory
@@ -4102,6 +4200,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
+    { "nanny backdrops [on|off]", "pictures behind the chat and the party",
+      "A painted picture behind the chat's messages (a hall with a fireplace and a writing desk) and one behind the party (a campfire under a ruined arch), dark enough that the text stays easy to read. On from the start; 'nanny backdrops off' goes back to plain backgrounds." },
     { "nanny glow [off|on|<0 to 2>]", "a soft glow on tabs and headers",
       "On a Mudlet that can make labels glow, the panel's small labels (the chat tabs, the pane headers, the banner, the timers) glow softly in their own colours, to match a main window drawn with bloom. 'nanny glow 1' is stronger, 'nanny glow off' turns it off; it starts at 0.7. On any other Mudlet the command only says it cannot." },
     { "nanny banner [on|off|clock [off]|ping on|off]", "the room banner at the top",
@@ -4416,6 +4516,8 @@ function N.cmd(arg)
     N.news(rest)
   elseif verb == "xml" then
     if N.colours and N.colours.cmd then N.colours.cmd(rest) else say("xml colours are not loaded.") end
+  elseif verb == "backdrops" then
+    N.backdrops_cmd(rest)
   elseif verb == "glow" then
     if N.glow and N.glow.cmd then N.glow.cmd(rest) else say("the glow is not loaded.") end
   elseif verb == "rot" then

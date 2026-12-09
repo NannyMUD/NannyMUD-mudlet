@@ -121,10 +121,10 @@ with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
     # the banner clock's and the spells' pictures; Mudlet unpacks them under <profile>/NannyBasics/
-    for sub in ('clock', 'spells'):
+    for sub in ('clock', 'spells', 'panes'):
         art = os.path.join(here, 'art', sub)
         for name in sorted(os.listdir(art)):
-            if name.endswith(('.png', '.txt')):
+            if name.endswith(('.png', '.jpg', '.txt')):
                 z.write(os.path.join(art, name), 'art/' + sub + '/' + name)
     # the bundled alert sounds (see sounds/make_sounds.py)
     snd = os.path.join(here, 'sounds')

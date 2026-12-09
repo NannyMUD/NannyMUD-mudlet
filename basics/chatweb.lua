@@ -39,7 +39,8 @@ function N.web_css(w)
     "'; font-size: " .. (N.CHAT_FONT or 10) .. "pt; padding: 2px 12px 6px 10px;" ..
     (w and (" min-width: " .. w .. "px;") or "") ..
     " qproperty-alignment: 'AlignLeft | AlignBottom'; qproperty-wordWrap: true;" ..
-    " qproperty-openExternalLinks: true; qproperty-textInteractionFlags: 'LinksAccessibleByMouse';"
+    " qproperty-openExternalLinks: true; qproperty-textInteractionFlags: 'LinksAccessibleByMouse';" ..
+    (N.pane_art_css and N.pane_art_css("chat") or "")
 end
 
 -- Qt aligns to the bottom only what fits and cuts off the end of what does not, so only the

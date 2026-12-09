@@ -243,6 +243,19 @@ N.channel({ channel = "tell", talker = "Cara", text = "Cara tells you: plain now
 eq(tob.cmd, "tell cara", "a plain tell answers with tell again")
 eq(#sent, n0 + 1, "one send per line typed")
 
+-- 'reply' on the main line: the game answers "Ok.", so it shows under whoever told you last
+N.channel({ channel = "tell", talker = "Dora", text = "Dora tells you: where is it?" })
+N.chat_sent("reply in the east")
+local dora = N.tabs["@Dora"]
+has(out[dora.con.name], "Hero (you) tell Dora", "a reply shows in the conversation with who told you last")
+has(out[dora.con.name], "in the east", "...with what you said")
+N.channel({ channel = "tell", talker = "Hero", text = "You reply to Dora: in the east" })
+eq(select(2, out[dora.con.name]:gsub("in the east", "")), 1, "...and once, should the game echo it too")
+N.replyTo = nil
+for _, m in ipairs(dora.hist) do m[5] = m[5] + 60 end
+N.chat_sent("reply after a reload")
+has(out[dora.con.name], "after a reload", "after a reload, the newest tell to you in the conversations kept")
+
 -- the commands the lines talk with, from the list
 N.channel({ channel = "explorers", talker = "Alda", text = "[Explorers] Alda: anyone near the bridge?" })
 eq(N.tabs.explorers.cmd, "Ex", "a listed line's tab sends with its command, not its tag")
