@@ -315,6 +315,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapmobs(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapdesc</name>
+				<script>elro.with_rest(matches[2], elro.cmd_descs)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapdesc(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapexport</name>
 				<script>elro.with_rest(matches[2], elro.cmd_export)</script>
 				<command></command>

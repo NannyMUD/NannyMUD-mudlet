@@ -4,6 +4,9 @@
 
 elro = elro or {}
 elro.CHANGES = {
+  { version = "next", items = {
+    { "mapdesc keeps each room's description in the map, in the game's xml mode, and 'mapdesc export' writes them all to a file with each room's area, place, name and exits.", "maphelp mapdesc" },
+  } },
   { version = "0.11.4", date = "2026-12-07", items = {
     { "The game no longer sends a room's area. A room the map knows keeps its own, and a new one takes the area of the room you came from; before, every room walked went to 'world'. A room reached by teleport or login that the map does not know still does, and so does the first room past an area's border, which takes the area you left.", nil },
     { "In a room whose exits the game sends as a bare list, the mapper takes them as the directions they are; before, it read them as '1', '2', and so never added the way back between two rooms.", nil },

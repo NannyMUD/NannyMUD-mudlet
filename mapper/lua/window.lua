@@ -147,8 +147,16 @@ function elro.map_backdrop()
       end)
       pcall(enableClickthrough, BOX .. "Bg")
     end
+    -- at its own proportions where NannyBasics can say how (older versions only stretch)
+    local css, top, ph = "border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;", 0, "100%"
+    if type(NannyBasics.art_fit) == "function" then
+      local w, h
+      pcall(function() w, h = elro.miniBox:get_width(), elro.miniBox:get_height() end)
+      css, top, ph = NannyBasics.art_fit("map", w, h)
+    end
     pcall(function()
-      elro.miniBg:setStyleSheet("border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;")
+      elro.miniBg:move(0, top) ; elro.miniBg:resize("100%", ph)
+      elro.miniBg:setStyleSheet(css)
       elro.miniBg:show()
     end)
     if a ~= 0 then pcall(setMapBackgroundColor, 0, 0, 0, 0) end
@@ -279,6 +287,7 @@ local function dock_fit(x, y, w, h)
   -- the X hid the box; laid out again means it was shown again
   if elro.miniBox.hidden then quietly(function() elro.miniBox:show() ; elro.miniBox:lockContainer("full") end) end
   pcall(function() elro.miniBox:move(x, y) ; elro.miniBox:resize(w, h) end)
+  if elro.miniBg then elro.map_backdrop() end
   -- refit is a createMapper at the new frame; skip it on the per-tick layouts of a live drag,
   -- the coordinator's final apply (drag end) does it once.
   if not (type(MudletBorders) == "table" and MudletBorders.is_dragging()) then refit() end
