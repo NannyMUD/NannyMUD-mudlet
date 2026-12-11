@@ -4,7 +4,7 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
-  { version = "next", items = {
+  { version = "0.13.0", date = "2026-12-11", items = {
     { "With the mapper, the banner shows a 📍 for a room you have marked with mapmark, with the mark's name; hover to read them all. 'nanny banner marks off' leaves it out.", "nanny help banner" },
     { "The banner's notes and monsters can each be left out ('nanny banner notes off', 'nanny banner mobs off', or in the settings window), apart from the terrain chips. 'nanny banner fullnotes on' writes the notes themselves on the banner's line, as much as fits beside the room's name.", "nanny help banner" },
     { "NannySounds, a new package being tested, is installed by hand once; after that 'nanny update' brings its newest version along.", "nanny help update" },
