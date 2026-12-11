@@ -619,6 +619,17 @@ N.cd_expire(9000 + 111)
 check(N.cd.on.shadow_curse ~= nil, "still running before its length")
 N.cd_expire(9000 + 112)
 check(N.cd.on.shadow_curse == nil and #N.cd.learned.shadow_curse == 1, "ended at its length, nothing learned")
+clock = 9200
+N.cd_vitals({ sp = 200 }) ; N.cd_sent("shadow curse") ; N.cd_vitals({ sp = 215 }) ; N.cd_vitals({ sp = 207 })
+check(N.cd.on.shadow_curse and N.cd.on.shadow_curse.t == 9200, "a regen tick before the cost: the drop still starts it")
+N.cd.on = {}
+clock = 9300
+N.cd_line("You whisper an incantation, and shadowy leeches materialize, crawling swiftly")
+check(N.cd.on.shadow_curse and N.cd.on.shadow_curse.t == 9300, "the curse's own line starts its bar")
+clock = 9302
+N.cd_line("You whisper an incantation, and shadowy leeches materialize, crawling swiftly")
+check(N.cd.on.shadow_curse.t == 9300, "a second line at once is the same cast")
+N.cd.on = {}
 N.activeSent = true
 N.cd_vitals({ sp = 200 }) ; N.cd_sent("shift") ; N.cd_vitals({ sp = 100 })
 check(N.cd.on.shift == nil, "while the game sends 'active', the sends start nothing")

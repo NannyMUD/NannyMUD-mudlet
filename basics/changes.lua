@@ -4,6 +4,11 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "The pictures behind the text, the map, the chat and the party keep their own proportions: as wide as the pane, with dark bands above and below where the pane is taller, trimmed top and bottom where it is wider. They were stretched to fit.", "nanny help backdrops" },
+    { "A new picture behind the text: ruins under the NannyMUD banner above, a castle in the hills below, dark between them where the text goes. As wide as the text, with only the dark middle growing or shrinking to fit its height.", "nanny help backdrops" },
+    { "The map's picture without its frame, and trimmed mostly from the bottom, so the NannyMUD banner at its top stays in view.", "nanny help backdrops" },
+  } },
   { version = "0.12.0", date = "2026-12-09", items = {
     { "A settings window: the cog at the banner's right end opens it, as does 'Settings…' in any pane's right-click menu or 'nanny settings'. Every choice is a click, and it is kept at once.", "nanny help settings" },
     { "Sounds, off until you turn them on: for tells, and for each channel you pick one for (also from the tab's right-click menu). Six come with the package; 'speak it' reads the alert aloud, and your own files go in nanny_sounds.", "nanny help sound" },

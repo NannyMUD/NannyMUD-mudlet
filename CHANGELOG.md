@@ -4,6 +4,18 @@ What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In t
 'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
 mapper/lua/changes.lua and basics/changes.lua: edit there.
 
+## Not released yet
+
+### Mapper
+
+- mapdesc keeps each room's description in the map, in the game's xml mode, and 'mapdesc export' writes them all to a file with each room's area, place, name and exits. (`maphelp mapdesc`)
+
+### NannyBasics
+
+- The pictures behind the text, the map, the chat and the party keep their own proportions: as wide as the pane, with dark bands above and below where the pane is taller, trimmed top and bottom where it is wider. They were stretched to fit. (`nanny help backdrops`)
+- A new picture behind the text: ruins under the NannyMUD banner above, a castle in the hills below, dark between them where the text goes. As wide as the text, with only the dark middle growing or shrinking to fit its height. (`nanny help backdrops`)
+- The map's picture without its frame, and trimmed mostly from the bottom, so the NannyMUD banner at its top stays in view. (`nanny help backdrops`)
+
 ## 0.12.0 (2026-12-09)
 
 ### NannyBasics

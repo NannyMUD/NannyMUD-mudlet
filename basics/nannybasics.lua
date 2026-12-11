@@ -1951,9 +1951,14 @@ if N.backdropsOn == nil then
 end
 N.PANE_ART = {}
 -- in the files' names: Qt keeps a loaded picture by its path (see make_panes.py)
-N.PANE_REV = 2
+N.PANE_REV = 7
 function N.pane_art(name)
   if not N.backdropsOn then return nil end
+  return N.art_path(name)
+end
+
+-- a picture under art/panes, beside the loaded source or in the profile's copy
+function N.art_path(name)
   if N.PANE_ART[name] ~= nil then return N.PANE_ART[name] or nil end
   N.PANE_ART[name] = false
   local src = N.SRC and N.SRC ~= "" and N.SRC:match("^(.*)[/\\][^/\\]+$")
@@ -1967,10 +1972,62 @@ function N.pane_art(name)
   return N.PANE_ART[name] or nil
 end
 
--- a stylesheet's part for a pane picture, stretched over the label; "" when there is none
-function N.pane_art_css(name)
+-- a JPEG's width and height, from its first frame header; nil if it cannot be read
+N.ART_SIZE = N.ART_SIZE or {}
+function N.art_size(path)
+  if N.ART_SIZE[path] then return N.ART_SIZE[path][1], N.ART_SIZE[path][2] end
+  local fh = io.open(path, "rb")
+  if not fh then return nil end
+  local data = fh:read(65536) or ""
+  fh:close()
+  local i = 3
+  while i + 8 <= #data do
+    if data:byte(i) ~= 0xFF then return nil end
+    local m = data:byte(i + 1)
+    if m >= 0xC0 and m <= 0xCF and m ~= 0xC4 and m ~= 0xC8 and m ~= 0xCC then
+      local h = data:byte(i + 5) * 256 + data:byte(i + 6)
+      local w = data:byte(i + 7) * 256 + data:byte(i + 8)
+      N.ART_SIZE[path] = { w, h }
+      return w, h
+    end
+    i = i + 2 + data:byte(i + 2) * 256 + data:byte(i + 3)
+  end
+  return nil
+end
+
+-- A pane picture at its own proportions, matched to the pane's width. Returns the stylesheet part and
+-- the band above it: taller than the pane, it is trimmed top and bottom; shorter, it is drawn
+-- `height` high at `top`. fixed: the label cannot move, so a shorter one is trimmed at the sides.
+-- the most a crop may take off a picture's top, in source pixels, so a title there stays
+N.ART_TOP_TRIM = { map = 60 }
+
+function N.art_fit(name, w, h, fixed)
   local path = N.pane_art(name)
-  return path and (" border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;") or ""
+  if not path then return "", 0, h end
+  local iw, ih = N.art_size(path)
+  local plain = " border-image: url('" .. path .. "') 0 0 0 0 stretch stretch;"
+  if not iw or not w or not h or w <= 0 or h <= 0 then return plain, 0, h end
+  local sh = w * ih / iw
+  local t, s = 0, 0
+  local b = 0
+  if sh >= h then
+    local cut = ih - iw * h / w
+    t = math.floor(math.min(cut / 2, N.ART_TOP_TRIM[name] or cut))
+    b = math.floor(cut - t)
+  elseif fixed then
+    s = math.floor((iw - ih * w / h) / 2)
+  else
+    local ph = math.floor(sh + 0.5)
+    return plain, math.floor((h - ph) / 2), ph
+  end
+  if b == 0 then b = t end
+  return string.format(" border-image: url('%s') %d %d %d %d stretch stretch;", path, t, s, b, s), 0, h
+end
+
+-- a stylesheet's part for a pane picture; with the label's size, at the picture's own proportions
+function N.pane_art_css(name, w, h)
+  local css = N.art_fit(name, w, h, true)
+  return css
 end
 
 -- Geyser's labels all sit in the main window, so the picture is raised over the pane's own
@@ -1981,7 +2038,13 @@ function N.party_backdrop()
     N.partyBg = Geyser.Label:new({ name = "NPartyBg", x = 0, y = 0, width = "100%", height = "100%" }, N.partyBox)
     pcall(enableClickthrough, "NPartyBg")
   end
-  pcall(function() N.partyBg:setStyleSheet("background-color: rgba(0,0,0,0);" .. N.pane_art_css("party")) end)
+  local w, h
+  pcall(function() w, h = N.partyBox:get_width(), N.partyBox:get_height() end)
+  local css, top, ph = N.art_fit("party", w, h)
+  pcall(function()
+    N.partyBg:move(0, top) ; N.partyBg:resize("100%", ph)
+    N.partyBg:setStyleSheet("background-color: rgba(0,0,0,0);" .. css)
+  end)
   pcall(function() N.partyBg:raise() end)
   for _, r in pairs(N.partyRows or {}) do
     pcall(function() r.name:raise() end)
@@ -2039,17 +2102,60 @@ function N.command_bg_clear(clear)
   end
 end
 
+-- The text area's size, as the last resize event gave it; before one, its width and its rows,
+-- give or take half a line
+function N.console_size()
+  if N._consoleH then return N._consoleW, N._consoleH end
+  local okW, w = pcall(getMainConsoleWidth)
+  local okR, rows = pcall(getRowCount, "main")
+  local okF, _, lh = pcall(calcFontSize, "main")
+  if not (okW and okR and okF) or not tonumber(w) or not tonumber(rows) or not tonumber(lh) then return nil end
+  return w, math.floor((rows + 0.5) * lh)
+end
+
+-- The rows of the console picture holding its scenes, from the top and from the bottom; the plain
+-- dark rows between them can grow or shrink without it showing
+N.CONSOLE_ART_ENDS = { 450, 362 }
+
+-- The console's picture matched to its width. Its scenes keep their shape at the top and the bottom
+-- and the plain middle takes up the rest, which Qt's border-image does as a top, middle and bottom
+-- slice. Too short for both scenes, it is trimmed top and bottom instead; a missing size draws it
+-- at its own height between bands, which are the console's borders and draw nothing.
+-- Mode 4 takes the stylesheet itself.
+function N.console_art_style(path)
+  local w, h = N.console_size()
+  local iw = N.art_size(path)
+  local ends = N.CONSOLE_ART_ENDS
+  if iw and w and h and w > 0 then
+    local scale = w / iw
+    local top, bottom = math.floor(ends[1] * scale + 0.5), math.floor(ends[2] * scale + 0.5)
+    if top + bottom <= h then
+      return string.format("border-style: solid; border-width: %dpx 0px %dpx 0px;"
+        .. " border-image: url('%s') %d 0 %d 0 stretch stretch;", top, bottom, path, ends[1], ends[2]), 4
+    end
+  end
+  local css, top, ph = N.art_fit("console", w, h)
+  if top <= 0 or not h then return css, 4 end
+  return string.format("border-style: solid; border-color: rgba(0,0,0,0); border-width: %dpx 0px %dpx 0px;%s",
+    top, h - top - ph, css), 4
+end
+
 function N.console_backdrop()
   if N.consoleCustom or not N._origSetBg then return end
   local path = N.pane_art("console")
   local ok, r, g, b, a = pcall(getBackgroundColor, "main")
   if path then
-    pcall(N._origSetBg, "main", path, 1)
+    local style = N.console_art_style(path)
+    if style ~= N._consoleStyle then
+      N._consoleStyle = style
+      pcall(N._origSetBg, "main", style, 4)
+    end
     if ok and tonumber(b) then pcall(setBackgroundColor, "main", r, g, b, 0) end
     N.command_bg_clear(true)
     N._consoleBgOurs = true
   -- the see-through colour is kept in the profile, so a session started with them off may still have it
   elseif N._consoleBgOurs or (ok and a == 0) then
+    N._consoleStyle = nil
     if type(N._origResetBg) == "function" then pcall(N._origResetBg, "main") end
     if ok and tonumber(b) then pcall(setBackgroundColor, "main", r, g, b, 255) end
     N.command_bg_clear(false)
@@ -2057,6 +2163,14 @@ function N.console_backdrop()
   end
 end
 N.console_backdrop()
+if N.consoleResizeId then killAnonymousEventHandler(N.consoleResizeId) end
+N.consoleResizeId = registerAnonymousEventHandler("sysWindowResizeEvent", function(_, w, h, name)
+  if name ~= nil and name ~= "main" then return end
+  N._consoleW, N._consoleH = tonumber(w), tonumber(h)
+  -- a drag sends one per step; the picture follows once it stops
+  if N._consoleBgT then pcall(killTimer, N._consoleBgT) end
+  N._consoleBgT = tempTimer(0.2, function() N._consoleBgT = nil ; N.console_backdrop() end)
+end)
 
 -- the map's own pane belongs to the mapper package, which draws the picture when asked
 function N.map_backdrop()
@@ -2075,7 +2189,7 @@ function N.backdrops_cmd(rest)
     N.console_backdrop()
     N.map_backdrop()
     for _, t in pairs(N.tabs or {}) do
-      if t.web then pcall(function() t.web:setStyleSheet(N.web_css(t.webMinW)) end) end
+      if t.web then pcall(function() t.web:setStyleSheet(N.web_css(t.webMinW, t.webMinH)) end) end
     end
   end
   say("the pictures behind the text, the map, the chat and the party are " .. (N.backdropsOn and "on" or "off") ..
@@ -2317,12 +2431,27 @@ function N.cd_vitals(v)
   if not sp then return end
   local p, now = N.cdPend, getEpoch()
   if p and now - p.t > N.CD_WAIT then N.cdPend, p = nil, nil end
-  if p and p.sp and sp < p.sp then
+  -- against the last reading, not the one at the send: a regen tick can land in between
+  if p and N.cdSp and sp < N.cdSp then
     N.cd.on[p.k] = { t = p.t, clean = false, text = true }
     N.cdPend = nil
     N.draw_cooldowns()
   end
   N.cdSp = sp
+end
+
+-- A power's own line in the game starts its bar too, whatever the SP did.
+N.CD_LINES = { { "You whisper an incantation, and shadowy", "shadow_curse" } }
+function N.cd_line(line)
+  if N.guildName ~= "Strigoi" or N.activeSent then return end
+  for _, e in ipairs(N.CD_LINES) do
+    if tostring(line or ""):find(e[1], 1, true) then
+      local now, on = getEpoch(), N.cd.on[e[2]]
+      if not (on and now - on.t < N.CD_WAIT) then N.cd.on[e[2]] = { t = now, clean = false, text = true } end
+      if N.cdPend and N.cdPend.k == e[2] then N.cdPend = nil end
+      N.draw_cooldowns()
+    end
+  end
 end
 
 -- a bar started from a send ends at its learned length
@@ -3998,25 +4127,34 @@ local function installed(name)
   return false
 end
 
-function N.update_swap(path)
+-- the package a file installs as: Mudlet names it after the file
+function N.package_of(path)
+  return (path or ""):match("([^/\\]+)%.mpackage$") or "NannyBasics"
+end
+
+-- `after`, when given, runs once the install is done or has failed
+function N.update_swap(path, after)
   if N._updBusy then say("an install is already running; wait a few seconds.") return end
   N._updBusy = true
+  local name = N.package_of(path)
   say("installing " .. path .. "...")
   local function try(left)
     local ok, err = pcall(installPackage, path)
-    if ok and installed("NannyBasics") then
+    if ok and installed(name) then
       N._updBusy = nil
-      cecho("<green>[nanny]: updated.\n<reset>")
+      cecho("<green>[nanny]: updated " .. name .. ".\n<reset>")
+      if after then after() end
     elseif left > 0 then
       tempTimer(2, function() try(left - 1) end)
     else
       N._updBusy = nil
       cecho("\n<red>[nanny]: the install failed" .. (ok and "" or ": " .. tostring(err)) ..
             ".\n  Drag " .. path .. " onto Mudlet to finish by hand.\n<reset>")
+      if after then after() end
     end
   end
   tempTimer(0.1, function()
-    pcall(uninstallPackage, "NannyBasics")
+    if installed(name) then pcall(uninstallPackage, name) end
     tempTimer(1, function() try(1) end)
   end)
 end
@@ -4065,9 +4203,18 @@ function N.update(alone, file)
     return
   end
   say("downloading the newest NannyBasics...")
+  -- NannySounds is installed by hand once; from then on it comes along, after NannyBasics
+  local function sounds()
+    if not installed("NannySounds") then return end
+    say("downloading the newest NannySounds...")
+    fetch("NannySounds.mpackage", N.UPDATE_URL:gsub("NannyBasics", "NannySounds"), N.update_swap, function(why)
+      cecho("\n<red>[nanny]: the NannySounds download failed (" .. tostring(why) .. "). It was left as it was.\n<reset>")
+    end)
+  end
   -- the file name is the package name to Mudlet
-  fetch("NannyBasics.mpackage", N.UPDATE_URL, N.update_swap, function(why)
+  fetch("NannyBasics.mpackage", N.UPDATE_URL, function(path) N.update_swap(path, sounds) end, function(why)
     cecho("\n<red>[nanny]: the download failed (" .. tostring(why) .. "). Nothing was changed.\n<reset>")
+    sounds()
   end)
   if not alone and installed("ElrohirMapper") and type(elro) == "table"
      and type(elro.cmd_update) == "function" then
@@ -4682,7 +4829,7 @@ component("vitals", { build = build_vitals, hint_h = 2 * N.BAR })
 component("channels", { build = build_channels, fit = fit_channels, refresh = build_channels })
 component("status", { build = build_status, hint_h = status_card_h(), fit = fit_status })
 component("cooldowns", { build = build_cooldowns, hint_h = N.cd_card_h(), fit = fit_cooldowns })
-component("party", { build = build_party })
+component("party", { build = build_party, fit = function() if N.party_backdrop then N.party_backdrop() end end })
 component("guild", { build = build_guild, hint_h = guild_card_h(), fit = fit_guild })
 component("log", { build = build_log })
 style_guild()
@@ -4736,6 +4883,11 @@ if N.rotSentId then killAnonymousEventHandler(N.rotSentId) end
 N.rotSentId = registerAnonymousEventHandler("sysDataSendRequest", function(...) N.rot_sent(...) end)
 if N.cdSentId then killAnonymousEventHandler(N.cdSentId) end
 N.cdSentId = registerAnonymousEventHandler("sysDataSendRequest", function(_, cmd) N.cd_sent(cmd) end)
+for _, t in ipairs(N.cdLineTrigs or {}) do killTrigger(t) end
+N.cdLineTrigs = {}
+for _, e in ipairs(N.CD_LINES) do
+  N.cdLineTrigs[#N.cdLineTrigs + 1] = tempTrigger(e[1], function() N.cd_line(line) end)
+end
 if N.tomeTrig then killTrigger(N.tomeTrig) end
 N.tomeTrig = tempRegexTrigger(TOME_LINES, function() N.tome_line(matches[2]) end)
 if N.harvestTrig then killTrigger(N.harvestTrig) end

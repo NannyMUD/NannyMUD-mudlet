@@ -242,5 +242,26 @@ N.iconSet = "dark"
 check(N.art_icon("thunder", true) == nil, "outside the art set: no picture")
 N.SRC, N.ARTDIR = nil, nil
 
+-- pane pictures keep their proportions: matched to the width, banded or trimmed
+do
+  local w, h = N.art_size(HERE .. "art/panes/chat_7.jpg")
+  check(w == 744 and h == 480, "the chat picture's size read from its header: " .. tostring(w) .. "x" .. tostring(h))
+  local real = N.pane_art
+  N.pane_art = function() return HERE .. "art/panes/chat_7.jpg" end
+  local css, top, ph = N.art_fit("chat", 744, 960)
+  check(top == 240 and ph == 480 and css:find(" 0 0 0 0 stretch", 1, true), "a pane twice its height: banded, centred")
+  css, top, ph = N.art_fit("chat", 744, 240)
+  check(top == 0 and ph == 240 and css:find(" 120 0 120 0 stretch", 1, true), "a pane half its height: trimmed top and bottom")
+  css = N.art_fit("chat", 744, 960, true)
+  check(css:find(" 0 186 0 186 stretch", 1, true) ~= nil, "a fixed label twice its height: trimmed at the sides")
+  N.pane_art = function() return HERE .. "art/panes/map_7.jpg" end
+  css = N.art_fit("map", 1024, 512)
+  check(css:find(" 60 0 452 0 stretch", 1, true) ~= nil, "the map trims at most 60 off its top, the rest off the bottom")
+  N.pane_art = function() return nil end
+  css, top, ph = N.art_fit("chat", 100, 100)
+  check(css == "" and top == 0 and ph == 100, "no picture: nothing")
+  N.pane_art = real
+end
+
 print(fails == 0 and "ALL PASS" or (fails .. " FAILED"))
 os.exit(fails == 0 and 0 or 1)

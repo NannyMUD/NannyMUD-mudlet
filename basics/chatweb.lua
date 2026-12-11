@@ -33,14 +33,14 @@ end
 local function top(t) return t.web end
 
 -- min-width: with one, Qt's size hint is the text's height at that width, not at its own guess
-function N.web_css(w)
+function N.web_css(w, h)
   local bg = N.DISCORD_BG
   return "background-color: " .. hex(bg) .. "; color: #dbdee1; font-family: '" .. N.UI_FONT ..
     "'; font-size: " .. (N.CHAT_FONT or 10) .. "pt; padding: 2px 12px 6px 10px;" ..
     (w and (" min-width: " .. w .. "px;") or "") ..
     " qproperty-alignment: 'AlignLeft | AlignBottom'; qproperty-wordWrap: true;" ..
     " qproperty-openExternalLinks: true; qproperty-textInteractionFlags: 'LinksAccessibleByMouse';" ..
-    (N.pane_art_css and N.pane_art_css("chat") or "")
+    (N.pane_art_css and N.pane_art_css("chat", w, h) or "")
 end
 
 -- Qt aligns to the bottom only what fits and cuts off the end of what does not, so only the
@@ -58,10 +58,10 @@ end
 -- the height the label's text takes at its width, or nil where Mudlet cannot say
 function N.web_measure(t, html)
   if type(getLabelSizeHint) ~= "function" then return nil end
-  local w = N.web_size(t)
-  if t.webMinW ~= w then
-    t.webMinW = w
-    pcall(function() t.web:setStyleSheet(N.web_css(w)) ; t.web:resize("100%", "100%") end)
+  local w, h = N.web_size(t)
+  if t.webMinW ~= w or t.webMinH ~= h then
+    t.webMinW, t.webMinH = w, h
+    pcall(function() t.web:setStyleSheet(N.web_css(w, h)) ; t.web:resize("100%", "100%") end)
   end
   pcall(echo, t.web.name, html)
   local ok, _, h = pcall(getLabelSizeHint, t.web.name)
@@ -102,7 +102,7 @@ function N.web_ensure(t)
   pcall(function() t.web:setClickCallback(function(ev) N.web_click(t, ev) end) end)
   pcall(function() t.web:setMoveCallback(function(ev) N.web_drag(t, ev) end) end)
   pcall(function() t.web:setReleaseCallback(function(ev) N.web_release(t, ev) end) end)
-  t.webMinW = nil
+  t.webMinW, t.webMinH = nil, nil
   pcall(function() t.web:setStyleSheet(N.web_css()) end)
   t.webPaused = nil
   pcall(function() top(t):show() ; t.web:show() end)
