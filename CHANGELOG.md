@@ -8,10 +8,12 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 
 ### Mapper
 
+- With NannyBasics, the room banner shows a room's mapmark names, and redraws at once when you add or drop a mark or a note there. (`maphelp mapmark`)
 - mapdesc keeps each room's description in the map, in the game's xml mode, and 'mapdesc export' writes them all to a file with each room's area, place, name and exits. (`maphelp mapdesc`)
 
 ### NannyBasics
 
+- With the mapper, the banner shows a 📍 for a room you have marked with mapmark, with the mark's name; hover to read them all. 'nanny banner marks off' leaves it out. (`nanny help banner`)
 - The banner's notes and monsters can each be left out ('nanny banner notes off', 'nanny banner mobs off', or in the settings window), apart from the terrain chips. 'nanny banner fullnotes on' writes the notes themselves on the banner's line, as much as fits beside the room's name. (`nanny help banner`)
 - NannySounds, a new package being tested, is installed by hand once; after that 'nanny update' brings its newest version along. (`nanny help update`)
 - With NannySounds installed, the settings window has its choices too: the game's sounds on or off, their volume and other people's fights, fights, events, emotes, voices, echo, and the ambience and its level. (`nanny help settings`)

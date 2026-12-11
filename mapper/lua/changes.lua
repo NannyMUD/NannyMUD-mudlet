@@ -5,6 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "With NannyBasics, the room banner shows a room's mapmark names, and redraws at once when you add or drop a mark or a note there.", "maphelp mapmark" },
     { "mapdesc keeps each room's description in the map, in the game's xml mode, and 'mapdesc export' writes them all to a file with each room's area, place, name and exits.", "maphelp mapdesc" },
   } },
   { version = "0.11.4", date = "2026-12-07", items = {

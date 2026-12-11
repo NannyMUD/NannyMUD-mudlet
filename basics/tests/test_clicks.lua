@@ -176,6 +176,24 @@ eq(made.NBB_exit2.text, "S", "...one inside the area does not")
 eq(made.NBB_chip1.text, "📝", "a chip for the room's notes")
 eq(made.NBB_chip1.tip, "orc guard<br>2 swords", "...listing them on hover")
 eq(made.NBB_chip2.tip:find("An orc 3/4", 1, true) ~= nil, true, "a chip for the monsters seen")
+-- a marked room, and the parts left out one by one
+elro.mark_names = function(id) return id == 40 and { "gate" } or {} end
+handlers["gmcp.Room.Info"]()
+slotted.spec.cb(0, 0, 1000, 48)
+eq(made.NBB_chip1.text, "📍", "a chip for the room's mark")
+eq(made.NBB_chip1.tip:find("gate", 1, true) ~= nil, true, "...naming it on hover")
+B.set_part("marks", false)
+eq(made.NBB_chip1.text, "📝", "marks off: the notes come first")
+B.set_part("notes", false)
+eq(made.NBB_chip1.tip:find("An orc", 1, true) ~= nil and made.NBB_chip2.shown == false, true, "notes off: only the monsters")
+B.set_part("mobs", false)
+eq(made.NBB_chip1.shown, false, "monsters off too: no chips")
+B.set_part("marks", true) ; B.set_part("notes", true) ; B.set_part("mobs", true)
+B.parts.fullnotes = true
+B.set_part("marks", false)
+eq(made.NBB_chip1.text:find("orc guard · 2 swords", 1, true) ~= nil, true, "notes in full: the text beside the icon")
+B.parts.fullnotes = nil
+B.set_part("marks", true)
 elro, roomExists, getRoomArea, getRoomAreaName, getRoomName = nil, nil, nil, nil, nil
 
 -- the edge: the mapper's colours, healing first

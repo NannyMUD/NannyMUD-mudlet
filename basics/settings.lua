@@ -198,6 +198,7 @@ function S.draw_banner()
     { "time", "Clock", "the game's time of day, its weekday and the moon" },
     { "ping", "Latency", "the time from a command to the game's reply" },
     { "chips", "Terrain chips", "an icon for a healing, holy, unholy or shop room" },
+    { "marks", "Marks", "the room's names from mapmark, which walk you back here" },
     { "notes", "Notes", "the mapper's notes on the room, the first one beside its icon" },
     { "fullnotes", "Notes in full", "the notes' text on the banner's line, as much as fits beside the room's name" },
     { "mobs", "Monsters", "the monsters the mapper has seen in the room" },

@@ -5960,6 +5960,14 @@ local function mark_drop(id, name)
   for _, w in ipairs(mark_list(id)) do if w ~= name then keep[#keep + 1] = w end end
   setRoomUserData(id, MARK, table.concat(keep, " "))
 end
+-- the marks on a room, for NannyBasics' banner
+function elro.mark_names(id) return roomExists(id) and mark_list(id) or {} end
+-- NannyBasics' banner shows the room's marks and notes: draw it again after a change
+function elro.banner_refresh()
+  local b = type(NannyBasics) == "table" and NannyBasics.banner
+  local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
+  if type(b) == "table" and type(b.room_info) == "function" and info then pcall(b.room_info, info) end
+end
 function elro.mark_find(name)
   for id in pairs(elro.cs_all_rooms()) do
     if roomExists(id) and mark_has(id, name) then return id end
@@ -6013,6 +6021,7 @@ function elro.cmd_mark(arg)
     setRoomUserData(here, MARK, table.concat(t, " "))
   end
   mark_save(name)
+  elro.banner_refresh()
   if name == "here" then
     cecho(string.format("\n<green>[elro]: 'here' is now %s (%d). 'mapreturn' walks back.\n<reset>",
           getRoomName(here) or "this room", here))
@@ -6041,6 +6050,7 @@ function elro.cmd_unmark(arg)
   if not id then cecho("\n<red>[elro]: no mark called '" .. name .. "'.\n<reset>") return end
   mark_drop(id, name)
   mark_save(name)
+  elro.banner_refresh()
   elro.mark_alias(name, false)
   cecho("\n<green>[elro]: mark '" .. name .. "' removed.\n<reset>")
 end
@@ -6076,6 +6086,7 @@ local function note_set(id, t)
   setRoomUserData(id, NOTE, table.concat(t, "\n"))
   if type(saveMap) == "function" then pcall(saveMap) end
   if type(updateMap) == "function" then pcall(updateMap) end
+  elro.banner_refresh()
 end
 -- the player's text goes out through echo: cecho would take "<sword>" for a colour
 local function note_echo(i, line)

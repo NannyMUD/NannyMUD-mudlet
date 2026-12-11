@@ -170,9 +170,9 @@ if B.parts == nil then
   B.parts = {}
   if type(table.load) == "function" then pcall(table.load, parts_file(), B.parts) end
 end
-B.PART_NAMES = { time = "clock", ping = "latency", chips = "terrain chips", notes = "notes", mobs = "monsters",
+B.PART_NAMES = { time = "clock", ping = "latency", chips = "terrain chips", marks = "marks", notes = "notes", mobs = "monsters",
                  fullnotes = "notes in full", buttons = "exit buttons" }
-B.PART_ORDER = { "time", "ping", "chips", "notes", "fullnotes", "mobs", "buttons" }
+B.PART_ORDER = { "time", "ping", "chips", "marks", "notes", "fullnotes", "mobs", "buttons" }
 B.NAME_ROOM = 220   -- px the room's name keeps when the notes are shown in full
 -- on from the start, but for the exit buttons (while the strip has the rose they would repeat
 -- it) and the notes in full
@@ -598,6 +598,13 @@ end
 function B.map_chips(id)
   local out = {}
   if type(elro) ~= "table" or not id or type(roomExists) ~= "function" or not roomExists(id) then return out end
+  local marks = type(elro.mark_names) == "function" and elro.mark_names(id) or {}
+  if #marks > 0 then
+    local list = table.concat(marks, ", ")
+    out[#out + 1] = { kind = "marks", icon = "📍", short = B.cut(list, 24),
+      tip = "Marked " .. list .. (#marks == 1 and marks[1] == "here" and ": 'mapreturn' walks back here."
+        or ": typing a mark's name walks here.") }
+  end
   local notes = type(elro.note_lines) == "function" and elro.note_lines(id) or {}
   if #notes > 0 then
     out[#out + 1] = { kind = "notes", icon = "📝", tip = table.concat(notes, "\n"), full = table.concat(notes, " · "),
@@ -802,7 +809,7 @@ function B.rose_cmd(rest)
   say("the compass rose is " .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny rose strip|banner|off'.")
 end
 
--- nanny banner [on|off|time|ping|chips|notes|fullnotes|mobs|buttons on|off|rose ...|clock ...]
+-- nanny banner [on|off|time|ping|chips|marks|notes|fullnotes|mobs|buttons on|off|rose ...|clock ...]
 function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local clock = rest:match("^clock%s*(.*)$")
@@ -816,7 +823,7 @@ function B.cmd(rest)
   local p, v = rest:match("^(%a+)%s*(%a*)$")
   if B.PART_NAMES[p] then
     if v == "on" or v == "off" then B.set_part(p, v == "on") end
-    return say("the banner's " .. B.PART_NAMES[p] .. " " .. ((p == "buttons" or p == "notes" or p == "mobs" or p == "fullnotes") and "are" or "is") .. " " .. (B.part_on(p) and "on" or "off")
+    return say("the banner's " .. B.PART_NAMES[p] .. " " .. ((p == "buttons" or p == "marks" or p == "notes" or p == "mobs" or p == "fullnotes") and "are" or "is") .. " " .. (B.part_on(p) and "on" or "off")
       .. ". 'nanny banner " .. p .. " on|off'.")
   end
   if rest == "on" or rest == "off" then
@@ -828,7 +835,7 @@ function B.cmd(rest)
     local parts = {}
     for _, k in ipairs(B.PART_ORDER) do parts[#parts + 1] = k .. " " .. (B.part_on(k) and "on" or "off") end
     say("the room banner is " .. (B.on and "on" or "off") .. "; " .. table.concat(parts, ", ") .. "; the compass rose "
-      .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny banner on|off', 'nanny banner time|ping|chips|notes|fullnotes|mobs|buttons on|off', 'nanny rose strip|banner|off'.")
+      .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny banner on|off', 'nanny banner time|ping|chips|marks|notes|fullnotes|mobs|buttons on|off', 'nanny rose strip|banner|off'.")
   end
 end
 
