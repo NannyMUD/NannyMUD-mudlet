@@ -1,8 +1,8 @@
 # Changelog
 
-What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In the game,
-'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from
-mapper/lua/changes.lua and basics/changes.lua: edit there.
+What changed in each release of the mapper (ElrohirMapper), NannyBasics and NannySounds. In
+the game, 'maphelp news' and 'nanny news' show the first two. Written by tools/changelog.lua
+from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edit there.
 
 ## 0.13.0 (2026-12-11)
 
@@ -21,6 +21,16 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 - The pictures behind the text, the map, the chat and the party keep their own proportions: as wide as the pane, with dark bands above and below where the pane is taller, trimmed top and bottom where it is wider. They were stretched to fit. (`nanny help backdrops`)
 - A new picture behind the text: ruins under the NannyMUD banner above, a castle in the hills below, dark between them where the text goes. As wide as the text, with only the dark middle growing or shrinking to fit its height. (`nanny help backdrops`)
 - The map's picture without its frame, and trimmed mostly from the bottom, so the NannyMUD banner at its top stays in view. (`nanny help backdrops`)
+
+### NannySounds 0.10.0, for testing
+
+- First release: sounds for the game's own cues. Hits and misses graded by how hard they land, a whole heartbeat's blows as one sound, spells, deaths, wielding and wearing, logins and emotes, each sound one of several so it does not repeat. Off until you turn it on. (`nanny sfx`)
+- Voices in your own fight: you grunt as you swing and cry out when hit hard; your foe sounds like what it is, from its name (an orc guttural, a wolf bestial, a ghost ghostly). A kill is an "oof", a soft fall and a puff as it vanishes. (`nanny sfx voice`)
+- An echo for the kind of place you are in: open ground, forest, a town street, mountains, indoors or a cave. (`nanny sfx reverb`)
+- The sound of the place you are in, from the room's terrain: forest, open ground, swamp, river, sea, mountains, snow, desert, caves, unholy ground, a town, a shop, a single room, a large hall, a church, a dark chapel, and off the map. The forest, open ground and town also have morning, evening and night versions. Moving to another kind of place crosses the two over. (`nanny sfx ambience`)
+- Coins change hands when you buy or sell in a shop.
+- With several profiles open, only the one in front makes sounds.
+- Its choices are in NannyBasics' settings window as well as under 'nanny sfx'. (`nanny settings`)
 
 ## 0.12.0 (2026-12-09)
 

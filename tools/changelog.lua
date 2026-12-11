@@ -1,11 +1,13 @@
--- Writes CHANGELOG.md from the two packages' change tables (mapper/lua/changes.lua and
--- basics/changes.lua), which 'maphelp news' and 'nanny news' show in the game.
+-- Writes CHANGELOG.md from the packages' change tables (mapper/lua/changes.lua,
+-- basics/changes.lua and nannysounds/changes.lua); the first two show in the game too.
 -- Run from the repo root:  luajit tools/changelog.lua        ('check' compares instead)
 
-elro, NannyBasics = {}, {}
+elro, NannyBasics, NannySounds = {}, {}, {}
 dofile("mapper/lua/changes.lua")
 dofile("basics/changes.lua")
-local PACKAGES = { { "Mapper", elro.CHANGES }, { "NannyBasics", NannyBasics.CHANGES } }
+dofile("nannysounds/changes.lua")
+local PACKAGES = { { "Mapper", elro.CHANGES }, { "NannyBasics", NannyBasics.CHANGES },
+                   { "NannySounds", NannySounds.CHANGES } }
 
 -- every version either package has, unreleased first, then newest first
 local function key(v)
@@ -31,16 +33,16 @@ end
 table.sort(versions, newer)
 
 local out = { "# Changelog", "",
-  "What changed in each release of the mapper (ElrohirMapper) and NannyBasics. In the game,",
-  "'maphelp news' and 'nanny news' show the same. Written by tools/changelog.lua from",
-  "mapper/lua/changes.lua and basics/changes.lua: edit there.", "" }
+  "What changed in each release of the mapper (ElrohirMapper), NannyBasics and NannySounds. In",
+  "the game, 'maphelp news' and 'nanny news' show the first two. Written by tools/changelog.lua",
+  "from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edit there.", "" }
 for _, v in ipairs(versions) do
   out[#out + 1] = "## " .. (v == "next" and "Not released yet" or (v .. (dates[v] and (" (" .. dates[v] .. ")") or "")))
   out[#out + 1] = ""
   for _, p in ipairs(PACKAGES) do
     for _, c in ipairs(p[2]) do
       if c.version == v then
-        out[#out + 1] = "### " .. p[1]
+        out[#out + 1] = "### " .. p[1] .. (c.own and (" " .. c.own) or "")
         out[#out + 1] = ""
         for _, it in ipairs(c.items) do
           out[#out + 1] = "- " .. it[1] .. (it[2] and (" (`" .. it[2] .. "`)") or "")
