@@ -170,11 +170,15 @@ if B.parts == nil then
   B.parts = {}
   if type(table.load) == "function" then pcall(table.load, parts_file(), B.parts) end
 end
-B.PART_NAMES = { time = "clock", ping = "latency", chips = "terrain chips", buttons = "exit buttons" }
--- on from the start, but for the exit buttons: while the strip has the rose they would repeat it
+B.PART_NAMES = { time = "clock", ping = "latency", chips = "terrain chips", notes = "notes", mobs = "monsters",
+                 fullnotes = "notes in full", buttons = "exit buttons" }
+B.PART_ORDER = { "time", "ping", "chips", "notes", "fullnotes", "mobs", "buttons" }
+B.NAME_ROOM = 220   -- px the room's name keeps when the notes are shown in full
+-- on from the start, but for the exit buttons (while the strip has the rose they would repeat
+-- it) and the notes in full
 function B.part_on(p)
   if p == "ping" then return B.ping_on and true or false end
-  if p == "buttons" then return B.parts.buttons == true end
+  if p == "buttons" or p == "fullnotes" then return B.parts[p] == true end
   return B.parts[p] ~= false
 end
 
@@ -380,11 +384,19 @@ function B.fit(w, h)
   end
   for i = #exits + 1, #B.exits do B.exits[i]:hide() end
   x = x - 10
-  local terr = B.part_on("chips") and r.chips or {}
+  -- each chip is left out with its own part: terrain chips, notes, monsters
+  local terr = {}
+  for _, c in ipairs(r.chips or {}) do
+    if B.part_on(c.kind or "chips") then terr[#terr + 1] = c end
+  end
   for i = #terr, 1, -1 do
     local l = pool(B.chips, "NBB_chip", i)
-    -- thin, the line has room to say what the icon stands for
+    -- thin, the line has room to say what the icon stands for; the notes in full when asked,
+    -- as much as leaves the room's name B.NAME_ROOM pixels
     local short = thin and terr[i].short
+    if terr[i].kind == "notes" and B.part_on("fullnotes") then
+      short = B.cut(terr[i].full, math.max(8, math.floor((x - B.NAME_ROOM - 36) / 7)))
+    end
     local cw = short and (30 + 7 * select(2, short:gsub("[^\128-\191]", ""))) or 26
     x = x - cw - (short and 6 or 0)
     l:echo(short and ("<span style='font-size: 12pt;'>" .. terr[i].icon .. "</span>"
@@ -588,7 +600,7 @@ function B.map_chips(id)
   if type(elro) ~= "table" or not id or type(roomExists) ~= "function" or not roomExists(id) then return out end
   local notes = type(elro.note_lines) == "function" and elro.note_lines(id) or {}
   if #notes > 0 then
-    out[#out + 1] = { icon = "📝", tip = table.concat(notes, "\n"),
+    out[#out + 1] = { kind = "notes", icon = "📝", tip = table.concat(notes, "\n"), full = table.concat(notes, " · "),
       short = B.cut(notes[1], 32) .. (#notes > 1 and (" +" .. (#notes - 1)) or "") }
   end
   local m = elro.mobs
@@ -596,7 +608,7 @@ function B.map_chips(id)
   if #rows > 0 then
     local t = {}
     for _, r in ipairs(rows) do t[#t + 1] = m.describe(r) end
-    out[#out + 1] = { icon = "🐾", tip = "Seen here:\n" .. table.concat(t, "\n"),
+    out[#out + 1] = { kind = "mobs", icon = "🐾", tip = "Seen here:\n" .. table.concat(t, "\n"),
       short = B.cut(t[1], 28) .. (#t > 1 and (" +" .. (#t - 1)) or "") }
   end
   return out
@@ -790,7 +802,7 @@ function B.rose_cmd(rest)
   say("the compass rose is " .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny rose strip|banner|off'.")
 end
 
--- nanny banner [on|off|time|ping|chips|buttons on|off|rose ...|clock ...]
+-- nanny banner [on|off|time|ping|chips|notes|fullnotes|mobs|buttons on|off|rose ...|clock ...]
 function B.cmd(rest)
   rest = (rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local clock = rest:match("^clock%s*(.*)$")
@@ -804,7 +816,7 @@ function B.cmd(rest)
   local p, v = rest:match("^(%a+)%s*(%a*)$")
   if B.PART_NAMES[p] then
     if v == "on" or v == "off" then B.set_part(p, v == "on") end
-    return say("the banner's " .. B.PART_NAMES[p] .. " " .. (p == "buttons" and "are" or "is") .. " " .. (B.part_on(p) and "on" or "off")
+    return say("the banner's " .. B.PART_NAMES[p] .. " " .. ((p == "buttons" or p == "notes" or p == "mobs" or p == "fullnotes") and "are" or "is") .. " " .. (B.part_on(p) and "on" or "off")
       .. ". 'nanny banner " .. p .. " on|off'.")
   end
   if rest == "on" or rest == "off" then
@@ -814,9 +826,9 @@ function B.cmd(rest)
     if B.on then B.room_info(type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info) else B.slot() end
   else
     local parts = {}
-    for _, k in ipairs({ "time", "ping", "chips", "buttons" }) do parts[#parts + 1] = k .. " " .. (B.part_on(k) and "on" or "off") end
+    for _, k in ipairs(B.PART_ORDER) do parts[#parts + 1] = k .. " " .. (B.part_on(k) and "on" or "off") end
     say("the room banner is " .. (B.on and "on" or "off") .. "; " .. table.concat(parts, ", ") .. "; the compass rose "
-      .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny banner on|off', 'nanny banner time|ping|chips|buttons on|off', 'nanny rose strip|banner|off'.")
+      .. B.ROSE_WORDS[B.rose_where()] .. ". 'nanny banner on|off', 'nanny banner time|ping|chips|notes|fullnotes|mobs|buttons on|off', 'nanny rose strip|banner|off'.")
   end
 end
 

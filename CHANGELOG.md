@@ -12,6 +12,9 @@ mapper/lua/changes.lua and basics/changes.lua: edit there.
 
 ### NannyBasics
 
+- The banner's notes and monsters can each be left out ('nanny banner notes off', 'nanny banner mobs off', or in the settings window), apart from the terrain chips. 'nanny banner fullnotes on' writes the notes themselves on the banner's line, as much as fits beside the room's name. (`nanny help banner`)
+- NannySounds, a new package being tested, is installed by hand once; after that 'nanny update' brings its newest version along. (`nanny help update`)
+- Strigoi: the shadow curse's bar starts from its own line in the game, and no longer misses a cast when your spell points rose just before it went off. (`nanny help vitals`)
 - The pictures behind the text, the map, the chat and the party keep their own proportions: as wide as the pane, with dark bands above and below where the pane is taller, trimmed top and bottom where it is wider. They were stretched to fit. (`nanny help backdrops`)
 - A new picture behind the text: ruins under the NannyMUD banner above, a castle in the hills below, dark between them where the text goes. As wide as the text, with only the dark middle growing or shrinking to fit its height. (`nanny help backdrops`)
 - The map's picture without its frame, and trimmed mostly from the bottom, so the NannyMUD banner at its top stays in view. (`nanny help backdrops`)

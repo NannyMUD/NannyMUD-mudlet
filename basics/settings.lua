@@ -167,7 +167,10 @@ function S.draw_banner()
   local rows = {
     { "time", "Clock", "the game's time of day, its weekday and the moon" },
     { "ping", "Latency", "the time from a command to the game's reply" },
-    { "chips", "Terrain chips", "an icon for each special kind of ground, and the mapper's notes" },
+    { "chips", "Terrain chips", "an icon for a healing, holy, unholy or shop room" },
+    { "notes", "Notes", "the mapper's notes on the room, the first one beside its icon" },
+    { "fullnotes", "Notes in full", "the notes' text on the banner's line, as much as fits beside the room's name" },
+    { "mobs", "Monsters", "the monsters the mapper has seen in the room" },
     { "buttons", "Exit buttons", "every way out of the room as a button on the banner's line, also while the rose is elsewhere" },
   }
   for _, r in ipairs(rows) do
