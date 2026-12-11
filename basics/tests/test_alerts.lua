@@ -221,5 +221,24 @@ local snd = A.cfg.away.sound
 click("›", 2)
 eq(A.cfg.away.sound, A.step(snd, 1), "› steps the behind sound on")
 
+-- NannySounds' choices, only while it is installed
+eq(text():find("GAME SOUNDS", 1, true), nil, "no NannySounds: no game sounds section")
+local saved, restarted = 0, 0
+NannySounds = { cfg = { on = true, volume = 15, others = 45, combat = true, events = true, souls = true,
+                        voices = true, reverb = true, ambience = true, ambvol = 40 },
+                save_cfg = function() saved = saved + 1 end, amb_restart = function() restarted = restarted + 1 end,
+                amb_update = function() end }
+S.redraw()
+eq(text():find("GAME SOUNDS", 1, true) ~= nil, true, "NannySounds installed: its section shows")
+click("Voices")
+eq(NannySounds.cfg.voices, false, "a check turns a NannySounds choice over")
+eq(saved, 1, "and keeps it")
+local nplus = 0
+for _, l in ipairs(links) do if l[1]:find("[+]", 1, true) then nplus = nplus + 1 end end
+click("[+]", nplus)   -- the last number is the ambience's
+eq(NannySounds.cfg.ambvol, 45, "[+] raises the ambience")
+eq(restarted, 1, "and the beds start again at the new level")
+NannySounds = nil
+
 print(string.format("%d checks, %d failed", checks, fail))
 os.exit(fail == 0 and 0 or 1)

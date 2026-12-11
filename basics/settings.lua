@@ -107,6 +107,36 @@ function S.draw_sound()
   txt("\n")
 end
 
+-- NannySounds' own choices, when it is installed
+function S.draw_game_sounds()
+  local G = NannySounds
+  if type(G) ~= "table" or type(G.cfg) ~= "table" or not G.save_cfg then return end
+  local c = G.cfg
+  local function apply(key, v)
+    c[key] = v
+    G.save_cfg()
+    if (key == "volume" or key == "ambvol") and G.amb_restart then G.amb_restart()
+    elseif (key == "on" or key == "ambience") and G.amb_update then G.amb_update() end
+    S.redraw()
+  end
+  local function toggle(key, label, hint)
+    check(c[key], label, function() apply(key, not c[key]) end, hint)
+  end
+  txt("\n<orange> GAME SOUNDS <grey>(NannySounds)\n")
+  txt("   ") ; toggle("on", "Play the game's sounds", "fights, deaths, wielding, emotes and the place you are in") ; txt("\n")
+  txt("   <white>" .. pad("Volume", S.COL)) ; number(c.volume, "%", function(v) apply("volume", v) end, 5, 0, 100) ; txt("\n")
+  txt("   <white>" .. pad("Others' fights", S.COL)) ; number(c.others, "%", function(v) apply("others", v) end, 5, 0, 100)
+  txt("  <grey>of the volume\n")
+  txt("   ") ; toggle("combat", "Fights", "hits, misses and spells")
+  txt("   ") ; toggle("events", "Events", "deaths, wielding, wearing, logins and sales")
+  txt("   ") ; toggle("souls", "Emotes") ; txt("\n")
+  txt("   ") ; toggle("voices", "Voices", "grunts and cries in your own fight")
+  txt("   ") ; toggle("reverb", "Echo", "sounds as heard in the kind of place you are in") ; txt("\n")
+  txt("   ") ; toggle("ambience", pad("Ambience", S.COL - 4), "the sound of the place you are in")
+  number(c.ambvol, "%", function(v) apply("ambvol", v) end, 5, 0, 100) ; txt("  <grey>of the volume\n")
+  txt("   <grey>More with 'nanny sfx'.\n")
+end
+
 local function alert_rows(kind, title, num)
   local A = N.alerts
   local c = A.cfg[kind]
@@ -200,6 +230,7 @@ function S.redraw()
     S.con:clear()
     if S.first == "party" then S.draw_party() ; S.draw_sound()
     else S.draw_sound() ; S.draw_party() end
+    S.draw_game_sounds()
     S.draw_strip()
     S.draw_rose()
     S.draw_banner()
