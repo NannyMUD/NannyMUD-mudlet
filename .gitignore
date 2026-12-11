@@ -20,3 +20,6 @@ basics/art/**/*_preview.png
 # cut from the engine by topo_extract.sh / outer_extract.sh; re-cut, never edited
 mapper/analysis/topo_extract.lua
 mapper/analysis/outer_extract.lua
+
+# NannySounds: the built sounds ship in NannySounds.mpackage on the release, not in git
+nannysounds/game/

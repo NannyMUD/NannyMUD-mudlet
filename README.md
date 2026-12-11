@@ -6,8 +6,9 @@
 |---|---|---|
 | [mapper](mapper) | `ElrohirMapper.mpackage` | Draws the map as you explore, from the game's map data. |
 | [basics](basics) | `NannyBasics.mpackage` | Gauges, a score card, party and guild panes, and a tabbed chat window, from the game's GMCP data. |
+| [nannysounds](nannysounds) | `NannySounds.mpackage` | A test version: sounds for the game's own cues, fight voices, and the sound of the place you are in. |
 
-Install either or both. Together they share one layout: the map and the panes sit in a panel
+Install either or both of the first two. Together they share one layout: the map and the panes sit in a panel
 beside the text, and can be dragged around and resized.
 
 ## Install
@@ -22,7 +23,9 @@ Shortly after Mudlet starts, you are told when a newer release is out. `mapupdat
 ## Releases
 
 The packages share one version number, and every release carries all of them, so the newest
-release is always the one to get.
+release is always the one to get. NannySounds is the exception while it is being tested: it
+has a version of its own, and is installed by hand once; after that `nanny update` brings the
+newest one along with NannyBasics.
 
 ## Adding something
 
