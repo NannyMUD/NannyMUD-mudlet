@@ -4405,6 +4405,8 @@ HELP.sections = {
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
     { "nanny gmcp", "turn on everything the game can send",
       "Reads the game's 'toggle' list and turns on each GMCP package that is off: gmcp itself, vitals, foe, status, group, room, channels, and the gmcp of any guild or club listed there (prophets). Discord's two are left as they are. A guild whose toggle the list does not show is tried as 'toggle <guild> gmcp', but only while no guild package has come yet, since a toggle that is already on would turn off." },
+    { "nanny lag [on|off]", "how long each move takes to come back",
+      "'on' prints, after each move, the time from your command leaving to the new room arriving, in milliseconds: '[north: 85 ms]'. A speedwalk's moves are timed one by one. This is mostly the game's side and the network: a room the game has to build the first time you enter it shows here, and NannyBasics' own share is under 'nanny profile'. Bare, the number of moves, the average and the slowest; 'off' stops. Lasts until you restart." },
     { "nanny profile [on|off]", "where the time goes while you walk",
       "'on' starts timing what NannyBasics does: the banner, the strip, the Tab words, the chat, the xml mode and the layout of the panes. Walk or speedwalk, then bare 'nanny profile' lists each with its calls, total, average and longest time in milliseconds, the most costly first; a row includes what it calls. 'off' stops. With the mapper, its phases of each move are listed too, as map.*, map.total being a move's whole." },
     { "nanny chat", "how the chat pane works",
@@ -4657,6 +4659,8 @@ function N.cmd(arg)
     N.help(rest)
   elseif verb == "profile" and N.prof_cmd then
     N.prof_cmd(rest, say)
+  elseif verb == "lag" and N.lag_cmd then
+    N.lag_cmd(rest, say)
   elseif verb == "gmcp" and N.gmcp_cmd then
     N.gmcp_cmd(rest, say)
   elseif verb == "chat" then
