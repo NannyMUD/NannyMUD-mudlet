@@ -187,6 +187,10 @@ elro.current = 2
 elro.sent_push("climb bifrost")
 out(502, "X")
 eq(#elro.hidden, 1, "...from another room they are")
+-- a blocked way the game reports with its room (an ordinary special exit) is not drawn either
+elro.current = 1
+elro.nmp_room({ id = 503, from = 1, dir = "climb bifrost", name = "Bridge", area = "maze", exits = "down" })
+eq(elro.smap["1:503"], nil, "a blocked command is not recorded as a special exit")
 elro.hidBlock = nil
 eq(elro.hid_blocks()["1\tclimb bifrost"], true, "the block is read back from the map")
 elro.cmd_hidden("unblock 1")

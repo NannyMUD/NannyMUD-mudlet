@@ -5368,7 +5368,8 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
       if elro.smap == nil then elro.load_smap() end
       local recording = elro.rec and elro.rec.from == fromId
       local key = fromId .. ":" .. id
-      if not recording then
+      -- a way the player blocked ('maphidden block': a bridge that moves) is not drawn either
+      if not recording and not elro.hid_blocked(fromId, { dir }) then
         if not elro.smap[key] then
           elro.record_edge(fromId, id, { dir })
         elseif not elro.has_special(fromId, id) then
@@ -5780,6 +5781,10 @@ local function hid_save_blocks()
   table.sort(t)
   if type(setMapUserData) == "function" then pcall(setMapUserData, "elro.hidblock", table.concat(t, "\n")) end
   if type(saveMap) == "function" then pcall(saveMap) end
+end
+
+function elro.hid_blocked(from, cmds)
+  return elro.hid_blocks()[hid_key(from, cmds)] == true
 end
 
 -- never note these commands from this room again; any already noted go
