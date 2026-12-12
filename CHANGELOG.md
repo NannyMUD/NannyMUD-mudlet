@@ -23,7 +23,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - Tab offers a route of several commands as the room it leads to ('top of the stairs'), and typing that walks it. (`nanny help complete`)
 - An exit the map keeps as several commands shows on the banner as an arrow and the room it leads to, cut to one length; hover lists the commands. (`nanny help banner`)
 
-### NannySounds 0.11.0
+### NannySounds
 
 - A place that heals keeps its own sound and has a warm hum over it, with a soft chime now and then. (`nanny sfx ambience`)
 - Eating, a soft drink, something strong and magic healing each have a sound, from what your vitals say rose; other healing makes none. (`nanny sfx`)

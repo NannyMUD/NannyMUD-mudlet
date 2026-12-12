@@ -1,10 +1,10 @@
 -- What changed in NannySounds, by the release it came out in; tools/changelog.lua writes
--- CHANGELOG.md from it. An item is { what changed, the command that tells more }. `own` is
--- NannySounds' own version in that release.
+-- CHANGELOG.md from it. An item is { what changed, the command that tells more }. `own` was
+-- NannySounds' own version, before it took the bundle's number (the 0.14.0 package still says 0.11.0).
 
 NannySounds = NannySounds or {}
 NannySounds.CHANGES = {
-  { version = "0.14.0", date = "2026-12-12", own = "0.11.0", items = {
+  { version = "0.14.0", date = "2026-12-12", items = {
     { "A place that heals keeps its own sound and has a warm hum over it, with a soft chime now and then.", "nanny sfx ambience" },
     { "Eating, a soft drink, something strong and magic healing each have a sound, from what your vitals say rose; other healing makes none.", "nanny sfx" },
     { "The credits name the right author for several sounds, and list one that was missing.", nil },

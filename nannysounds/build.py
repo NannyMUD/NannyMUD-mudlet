@@ -31,6 +31,11 @@ else:
 m = re.search(r'^G\.VERSION = "([^"]+)"', lua, re.M)
 if not m:
     sys.exit('build: no G.VERSION = "..." line in nannysounds.lua')
+# one version for the bundle: NannySounds ships in the same release as NannyBasics
+nb = open(os.path.join(here, '..', 'basics', 'nannybasics.lua'), encoding='utf-8').read()
+n = re.search(r'^N\.VERSION = "([^"]+)"', nb, re.M)
+if n and n.group(1) != m.group(1):
+    sys.exit('build: G.VERSION %s differs from NannyBasics %s; bump both' % (m.group(1), n.group(1)))
 
 xml = '''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE MudletPackage>
