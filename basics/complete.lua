@@ -369,7 +369,7 @@ function C.set_hint(words)
     C.hint:resize(width, height)
     C.hint:echo("<span style='font-size:10pt;'><span style='color:#6f7c92;'>Tab&nbsp;</span>"
       .. table.concat(t, " <span style='color:#6f7c92;'>&#183;</span> ") .. "</span>")
-    C.hint:setToolTip(esc(table.concat(words, ", ")))
+    N.tip(C.hint, esc(table.concat(words, ", ")))
     C.hint:show()
     C.hint:raise()
   end)

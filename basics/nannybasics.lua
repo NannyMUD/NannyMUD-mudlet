@@ -1757,7 +1757,7 @@ function N.party(v)
       if r.sat then r.sat:move(0, base + nameH + gH + 2) ; r.sat:resize("100%", satH) ; r.sat:show() end
     end)
     r.name:echo(N.party_name_html(m))
-    pcall(function() r.name:setToolTip(N.party_name_tip(m)) end)
+    N.tip(r.name, N.party_name_tip(m))
     local function setg(gg, pct, cur, max, lbl)
       local p = tonumber(pct)
       if not p and tonumber(cur) and tonumber(max) and tonumber(max) > 0 then p = 100 * cur / max end
@@ -1771,7 +1771,7 @@ function N.party(v)
     if r.sat then
       local sat = tonumber(m.sat)
       r.sat:setValue(sat and math.max(0, math.min(100, sat)) or 0, 100, "")
-      pcall(function() r.sat.text:setToolTip(sat and ("Full: " .. sat .. "%") or "Fullness not sent") end)
+      N.tip(r.sat.text, sat and ("Full: " .. sat .. "%") or "Fullness not sent")
     end
   end
   for i = #ms + 1, #N.partyRows do

@@ -4,6 +4,9 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.", nil },
+  } },
   { version = "0.14.0", date = "2026-12-12", items = {
     { "'nanny lag on' prints, after each move, how long the room took to come back, from your command leaving to the room arriving; bare 'nanny lag' gives the average and the slowest. It shows when the game is slow to build a room you enter.", "nanny help lag" },
     { "With the mapper, a hidden way you walked out of a room and have not kept shows on the banner and the strip in that room, as a dashed button. A click walks it; a right-click keeps it on the map, forgets it, or forgets it for good. A kept exit's right-click can also delete it for good, for a way that moves.", "nanny help banner" },

@@ -8,6 +8,25 @@ N.banner = N.banner or {}
 local B = N.banner
 B.H = 72                                    -- the strip's height, px: room for the compass rose
 
+-- Tooltips in the Tab hint's dark look. Qt styles a widget's tooltip from a QToolTip rule in
+-- that widget's own sheet, so each label carries it; no app-wide sheet is touched.
+N.TIP_CSS = " QToolTip{ background-color: #16131f; color: #d2dbea; border: 1px solid #4a4466;"
+  .. " padding: 4px 6px; font-size: 9pt; opacity: 235; }"
+
+-- a label's tooltip, its sheet given the QToolTip rule once
+function N.tip(l, text)
+  if not l then return end
+  pcall(function()
+    local css = l.stylesheet
+    if type(css) == "string" and not css:find("QToolTip", 1, true) then
+      -- bare declarations and a rule cannot share a sheet: Qt drops it all
+      if not css:find("{", 1, true) then css = "QLabel{ " .. css .. " }" end
+      l:setStyleSheet(css .. N.TIP_CSS)
+    end
+    l:setToolTip(text or "")
+  end)
+end
+
 local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
 local function home() return getMudletHomeDir() end
 local function file() return home() .. "/nanny_banner.txt" end
@@ -139,7 +158,8 @@ local EXIT_CSS = {
 }
 local CAPTION_CSS = "QLabel{ background-color: rgba(10,30,70,0.55); color: #c8d8ff; font-weight: bold; font-size: 8pt;"
   .. " border-radius: 3px; padding: 0 4px; qproperty-alignment: 'AlignVCenter | AlignRight'; }"
-  .. " QLabel::hover{ background-color: rgba(140,170,255,0.30); color: #ffffff; }"
+  .. " QLabel::hover{ background-color: rgba(140,170,255,0.30); color: #ffffff; }" .. N.TIP_CSS
+for k, v in pairs(EXIT_CSS) do EXIT_CSS[k] = v .. N.TIP_CSS end
 
 -- drawn bottom to top: background, the title, then chips and buttons
 -- A widget left by an older copy of this file is kept (an update reloads it mid-session), so
@@ -247,7 +267,7 @@ function B.fit_cog(x, h)
     B.cog:setStyleSheet(B.COG_CSS)
     B.cog:echo("⚙")
     B.cog:setClickCallback(function() if N.settings then N.settings.open() end end)
-    pcall(function() B.cog:setToolTip("Settings") end)
+    N.tip(B.cog, "Settings")
     pcall(function() B.cog:setCursor("PointingHand") end)
   end
   B.cog:move(x - B.COG_W, math.floor((h - B.COG_W) / 2)) ; B.cog:resize(B.COG_W, B.COG_W) ; B.cog:show()
@@ -296,7 +316,7 @@ function B.fit_ping(x, h)
     B.pinglabel = Geyser.Label:new({ name = "NBB_ping", x = 0, y = 0, width = B.PING_W, height = 20 }, B.box)
     B.pinglabel:setStyleSheet("QLabel{ background-color: rgba(0,0,0,0.25); border-radius: 4px;"
       .. " font-size: 9pt; qproperty-alignment: AlignCenter; }")
-    pcall(function() B.pinglabel:setToolTip("Network latency: the time from a command to the game's reply") end)
+    N.tip(B.pinglabel, "Network latency: the time from a command to the game's reply")
   end
   B.pinglabel:move(x - B.PING_W, math.floor((h - 20) / 2)) ; B.pinglabel:resize(B.PING_W, 20) ; B.pinglabel:show()
   B.pinglabel:echo(B.ping_text(latency()))
@@ -333,13 +353,13 @@ function B.fit(w, h)
         l:setStyleSheet(e.away and EXIT_CSS.away or EXIT_CSS[e.new])
         l:echo(esc(B.SHORT[dir]))
         l:setClickCallback(function() send(dir) end)
-        pcall(function() l:setToolTip(e.tip) end)
+        N.tip(l, e.tip)
         pcall(function() l:setCursor("PointingHand") end)
       else
         l:setStyleSheet(EXIT_CSS.none)
         l:echo("")
         l:setClickCallback(function() end)
-        pcall(function() l:setToolTip("") end)
+        N.tip(l, "")
         pcall(function() l:setCursor("Arrow") end)
       end
     end
@@ -365,7 +385,7 @@ function B.fit(w, h)
         l:echo(esc(e.label))
         l:move(x - cap_w, y1 + (i - 1) * lh) ; l:resize(cap_w, lh) ; l:show()
         l:setClickCallback(function() send(dir) end)
-        pcall(function() l:setToolTip(e.tip) end)
+        N.tip(l, e.tip)
         pcall(function() l:setCursor("PointingHand") end)
       else
         l:hide()
@@ -387,7 +407,7 @@ function B.fit(w, h)
     l:move(x, math.floor((h - 24) / 2)) ; l:resize(bw, 24) ; l:show()
     local dir = e.dir
     l:setClickCallback(function(ev) B.press(e, ev) end)
-    pcall(function() l:setToolTip(e.tip) end)
+    N.tip(l, e.tip)
     pcall(function() l:setCursor("PointingHand") end)
     x = x - 4
   end
@@ -411,7 +431,7 @@ function B.fit(w, h)
     l:echo(short and ("<span style='font-size: 12pt;'>" .. terr[i].icon .. "</span>"
       .. "<span style='font-size: 9pt; color: rgba(255,255,255,0.80);'>&nbsp;" .. esc(short) .. "</span>") or terr[i].icon)
     l:move(x, math.floor((h - 26) / 2)) ; l:resize(cw, 26) ; l:show()
-    pcall(function() l:setToolTip((esc(terr[i].tip):gsub("\n", "<br>"))) end)
+    N.tip(l, (esc(terr[i].tip):gsub("\n", "<br>")))
   end
   for i = #terr + 1, #B.chips do B.chips[i]:hide() end
   B.title:resize(math.max(60, x - 16), h)
@@ -532,7 +552,7 @@ function B.fit_clock(x, h, thin)
   B.clock:setStyleSheet(string.format("QLabel{ background-color: %s; border: 1px solid rgba(255,255,255,0.14);"
     .. " border-radius: 6px; padding: 0 8px; }", p[2]))
   B.clock:echo(B.clock_html(B.time, thin))
-  pcall(function() B.clock:setToolTip(B.clock_tip(B.time)) end)
+  N.tip(B.clock, B.clock_tip(B.time))
   x = x - cw
   B.clock:move(x, math.floor((h - ch) / 2)) ; B.clock:resize(cw, ch) ; B.clock:show()
   pcall(function() B.clock:raise() end)

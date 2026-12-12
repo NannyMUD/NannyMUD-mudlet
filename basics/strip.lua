@@ -6,6 +6,8 @@ NannyBasics = NannyBasics or {}
 local N = NannyBasics
 N.strip = N.strip or {}
 local S = N.strip
+-- banner.lua styles tooltips; loaded without it, a plain one
+N.tip = N.tip or function(l, text) if l then pcall(function() l:setToolTip(text or "") end) end end
 
 S.STYLES = { "classic", "strip" }
 S.GH, S.THIN, S.GAP = 20, 6, 3              -- gauge height, thin bar height, gap, px
@@ -43,7 +45,7 @@ local function esc(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):g
 local function commas(n) return N.commas and N.commas(n) or tostring(n) end
 local function lh() return N.lh and N.lh() or 15 end
 local function tip(g, t)
-  if g and g.text and g.text.setToolTip then pcall(function() g.text:setToolTip(t) end) end
+  if g and g.text and g.text.setToolTip then N.tip(g.text, t) end
 end
 local function vis(w, on) if w then pcall(function() if on then w:show() else w:hide() end end) end end
 local function place(w, x, y, ww, hh) pcall(function() w:move(x, y) ; w:resize(ww, hh) end) end
@@ -351,6 +353,9 @@ S.MAYBE_CSS = SPECIAL_CSS:gsub("rgba%(50,20,75,0.60%)", "rgba(50,20,75,0.30)"):g
 -- a hidden way that came in here: teal, dashed, as on the banner
 S.CAME_CSS = S.MAYBE_CSS:gsub("rgba%(50,20,75,0.30%)", "rgba(10,60,60,0.40)"):gsub("#e2ccff", "#a8eee2")
   :gsub("#a070e0", "#3fc4b0"):gsub("rgba%(195,110,255,0.30%)", "rgba(80,220,200,0.30)")
+-- the tooltip look, added after the variants so their rewrites leave it alone
+CAPTION_CSS, SPECIAL_CSS = CAPTION_CSS .. (N.TIP_CSS or ""), SPECIAL_CSS .. (N.TIP_CSS or "")
+S.MAYBE_CSS, S.CAME_CSS = S.MAYBE_CSS .. (N.TIP_CSS or ""), S.CAME_CSS .. (N.TIP_CSS or "")
 S.PLAIN = { up = true, down = true }
 
 -- what gets a caption, at most three: compass exits into other areas (their area named), then the
@@ -402,7 +407,7 @@ local function exit_button(l, e, text)
   l:echo(e and esc(text) or "")
   local dir = e and e.dir
   l:setClickCallback(function(ev) if e then N.banner.press(e, ev) end end)
-  pcall(function() l:setToolTip(e and e.tip or "") end)
+  N.tip(l, e and e.tip or "")
   pcall(function() l:setCursor(e and "PointingHand" or "Arrow") end)
 end
 
@@ -441,7 +446,7 @@ function S.draw_rose()
       l:echo(esc(caption_text(e.label)))
       place(l, x0 + S.GAP, y0 + rowOf[i] * (ch + 2), capW, ch) ; l:show()
       l:setClickCallback(function(ev) N.banner.press(e, ev) end)
-      pcall(function() l:setToolTip(e.tip) end)
+      N.tip(l, e.tip)
       pcall(function() l:setCursor("PointingHand") end)
     else
       l:hide()
@@ -490,7 +495,7 @@ function S.combat_row()
     S.rot = Geyser.Label:new({ name = "NannyStripRot", x = 0, y = 0, width = 10, height = 10 }, S.box)
     S.rot:setStyleSheet("background-color: #16131f; color: #d0d0d0; border-radius: 3px; padding-left: 4px;")
     S.rot:setClickCallback(function(ev) if N.rot_click then N.rot_click(ev) end end)
-    pcall(function() S.rot:setToolTip("rotation: left click steps the mode, right click the list") end)
+    N.tip(S.rot, "rotation: left click steps the mode, right click the list")
   end
   return S.rot
 end
@@ -665,7 +670,7 @@ function S.session_row()
   if not S.sess then
     S.sess = Geyser.Label:new({ name = "NannyStripSession", x = 0, y = 0, width = 10, height = 10 }, S.box)
     S.sess:setStyleSheet("background-color: #16131f; color: #b8b0cc; border-radius: 3px; padding-left: 6px;")
-    pcall(function() S.sess:setToolTip("this session: experience gained, per hour, and time since the first seen") end)
+    N.tip(S.sess, "this session: experience gained, per hour, and time since the first seen")
   end
   return S.sess
 end
@@ -682,7 +687,7 @@ function S.draw_session()
   local sign = gained >= 0 and "+" or ""
   local left = string.format("<span style='font-weight:normal;'><b style='color:#d8d0ea;'>%s%s</b> XP &#183; %s</span>",
     sign, commas(gained), rate or "...")
-  pcall(function() S.sess:setToolTip(string.format("this session: %s%s XP in %s", sign, commas(gained), t)) end)
+  N.tip(S.sess, string.format("this session: %s%s XP in %s", sign, commas(gained), t))
   S.sess:echo(right and two_sided(left, right, 9) or ("<span style='font-size:9pt;'>" .. left .. "</span>"))
 end
 
@@ -915,7 +920,7 @@ function S.draw()
   else
     S.name:echo("")
   end
-  pcall(function() S.name:setToolTip(S.name_tip()) end)
+  N.tip(S.name, S.name_tip())
   S.draw_hp()
   S.draw_session()
   local xp = N.xpProg
@@ -1013,7 +1018,7 @@ function S.wimpy_mark()
       if shown then
         local pct = math.max(0, math.min(hp / max, 1)) * 100
         pcall(function() t:move(string.format("%.2f%%", pct), 0) ; t:show() ; t:raise() end)
-        pcall(function() t:setToolTip("wimpy: you flee below " .. hp .. " HP") end)
+        N.tip(t, "wimpy: you flee below " .. hp .. " HP")
       else
         vis(t, false)
       end

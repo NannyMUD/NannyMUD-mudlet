@@ -4,6 +4,12 @@ What changed in each release of the mapper (ElrohirMapper), NannyBasics and Nann
 the game, 'maphelp news' and 'nanny news' show the first two. Written by tools/changelog.lua
 from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edit there.
 
+## Not released yet
+
+### NannyBasics
+
+- Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.
+
 ## 0.14.0 (2026-12-12)
 
 ### Mapper
