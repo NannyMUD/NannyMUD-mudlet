@@ -132,8 +132,10 @@ function C.wanted(num)
   if type(sep) ~= "string" then sep = "" end
   for _, e in ipairs(C.exits or {}) do
     local cmds = e.cmds or { e.dir }
-    -- an exit of several commands is offered whole, joined by the player's separator
-    if #cmds > 1 and sep ~= "" then add(table.concat(cmds, sep)) end
+    -- a route of several commands is offered as the room it leads to (C.walks walks it); one
+    -- the map cannot name is offered whole, joined by the player's separator
+    if e.walk then add(e.walk) cmds = {}
+    elseif #cmds > 1 and sep ~= "" then add(table.concat(cmds, sep)) end
     for _, c in ipairs(cmds) do
       if not C.COMPASS[c] then
         if #cmds == 1 or sep == "" then add(c) end
@@ -233,14 +235,38 @@ function C.room_info(v)
   C.num = num and num > 0 and num or nil
   local B = N.banner
   if type(B) == "table" and B.sorted_exits then
-    C.exits = B.sorted_exits(v.exits, num)
+    -- a way that came in here is offered on the banner to keep, not as a way out
+    C.exits = {}
+    for _, e in ipairs(B.sorted_exits(v.exits, num)) do
+      if not e.arrived then C.exits[#C.exits + 1] = e end
+    end
   else
     C.exits = {}
     for dir in pairs(type(v.exits) == "table" and v.exits or {}) do C.exits[#C.exits + 1] = { dir = dir } end
   end
+  C.walks()
   C.room = {}
   if C.on then C.start("room") end
   C.refresh()
+end
+
+-- each route's walk word typed alone walks it: an alias per word, for the room you are in.
+-- Two routes to rooms of one name get "2", "3" after the word.
+function C.walks()
+  for _, id in ipairs(C.walkA or {}) do pcall(killAlias, id) end
+  C.walkA = {}
+  if type(tempAlias) ~= "function" then return end
+  local seen = {}
+  for _, e in ipairs(C.exits or {}) do
+    if e.walk then
+      local w, n = e.walk, 1
+      while seen[w] do n = n + 1 ; w = e.walk .. " " .. n end
+      seen[w], e.walk = true, w
+      -- with its article or without: the banner shows it, Tab leaves it out
+      local rx = "(?i)^(?:the |an? )?" .. w:gsub("([%^%$%(%)%.%[%]%*%+%-%?%{%}%|\\])", "\\%1") .. "$"
+      C.walkA[#C.walkA + 1] = tempAlias(rx, function() N.banner.go(e) end)
+    end
+  end
 end
 
 function C.sent(cmd)

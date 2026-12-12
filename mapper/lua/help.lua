@@ -76,6 +76,8 @@ H.sections = {
       "Record the known way through rooms the map does not show (a blocked maze) as one exit, one way." },
     { "maprecordundo", "take back the exit just recorded",
       "Take back the exit just recorded, and restore the one it replaced." },
+    { "maphidden [keep|drop|block <n>|clear|blocked|unblock <n>]", "review hidden ways you walked",
+      "A move the game reports with no room to come from (a hidden way, a teleport) is noted with the commands you sent, never drawn on its own. Bare, list this session's; keep one as a one-way exit, or drop it. 'maprecordundo' takes back a kept one. 'block' forgets it and never notes those commands from that room again, wherever they lead (a bridge that moves); 'blocked' lists the blocked ones, kept with the map, and 'unblock' takes one off." },
     { "mapmerge <area>", "draw an area on the map you are standing on",
       "Merge that area into the one you are standing in, so both are drawn as one map." },
     { "mapunmerge <area>", "undo a merge",

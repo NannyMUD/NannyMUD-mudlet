@@ -137,6 +137,13 @@ elro.route_start(a)</script>
 				<regex>^maprecordundo$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>maphidden</name>
+				<script>elro.with_rest(matches[2], elro.cmd_hidden)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^maphidden ?(.*)$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>maphelp</name>
 				<script>elro.with_rest(matches[2], elro.map_help)</script>
 				<command></command>

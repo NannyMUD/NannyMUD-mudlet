@@ -4,6 +4,31 @@ What changed in each release of the mapper (ElrohirMapper), NannyBasics and Nann
 the game, 'maphelp news' and 'nanny news' show the first two. Written by tools/changelog.lua
 from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edit there.
 
+## Not released yet
+
+### Mapper
+
+- maphidden lists the hidden ways you walked this session (a climb or a lever the game reports with no room to come from), each with the commands you sent, all the way through rooms the map does not show (a hall of portals); keep one as a one-way exit or forget it. Nothing is drawn until you keep it. With NannyBasics they show on the banner in the room they start from, dashed: right-click to keep or forget. (`maphelp maphidden`)
+- A hidden way is noted with only the commands that moved you: one whose prompt came back with no room shown (a spell in a fight, a look) is left out. (`maphelp maphidden`)
+- 'maphidden block' forgets a hidden way and never notes those commands from that room again, wherever they lead, for a bridge that moves. The blocks are kept with the map; 'maphidden blocked' lists them. (`maphelp maphidden`)
+- maprecordroute records to the room its last step lands in. Before, a hidden step partway along ended the route in the room after it. (`maphelp maprecordroute`)
+- maprecordmove also records a hidden move, one the game reports with no room to come from. (`maphelp maprecordmove`)
+
+### NannyBasics
+
+- 'nanny lag on' prints, after each move, how long the room took to come back, from your command leaving to the room arriving; bare 'nanny lag' gives the average and the slowest. It shows when the game is slow to build a room you enter. (`nanny help lag`)
+- With the mapper, a hidden way you walked out of a room and have not kept shows on the banner and the strip in that room, as a dashed button. A click walks it; a right-click keeps it on the map, forgets it, or forgets it for good. A kept exit's right-click can also delete it for good, for a way that moves. (`nanny help banner`)
+- Where a hidden way comes out, the banner shows it as a teal dashed button naming the room you came from, so you can keep or forget it there instead of going back. (`nanny help banner`)
+- More than three exits that are not a direction fold into a '+N more' button on the banner and the strip; a click lists them. (`nanny help banner`)
+- Tab offers a route of several commands as the room it leads to ('top of the stairs'), and typing that walks it. (`nanny help complete`)
+- An exit the map keeps as several commands shows on the banner as an arrow and the room it leads to, cut to one length; hover lists the commands. (`nanny help banner`)
+
+### NannySounds
+
+- A place that heals keeps its own sound and has a warm hum over it, with a soft chime now and then. (`nanny sfx ambience`)
+- Eating, a soft drink, something strong and magic healing each have a sound, from what your vitals say rose; other healing makes none. (`nanny sfx`)
+- The credits name the right author for several sounds, and list one that was missing.
+
 ## 0.13.0 (2026-12-11)
 
 ### Mapper

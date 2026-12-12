@@ -381,8 +381,9 @@ for i = 1, 3 do local c = S.roseCells["cap" .. i] ; if c.shown then caps[c.text]
 eq(caps["climb mountain"] ~= nil, true, "a hidden exit the map knows gets a caption")
 has(caps["climb mountain"] and caps["climb mountain"].css, "#a070e0", "...in purple")
 has(caps["climb mountain"] and caps["climb mountain"].tip, "not listed", "...saying where it comes from")
-eq(caps["open door, enter"] ~= nil, true, "one taken by several commands lists them")
-caps["open door, enter"].click()
+eq(caps["→ a room"] ~= nil, true, "one taken by several commands names where it leads")
+has(caps["→ a room"] and caps["→ a room"].tip, "open door, enter", "...and lists the commands on hover")
+caps["→ a room"].click()
 eq(sent[#sent - 1] .. "/" .. sent[#sent], "open door/enter", "...and a click sends each")
 eq(caps.south, nil, "an exit the room lists is not doubled")
 -- a right-click on one offers to delete it from the map
@@ -396,13 +397,13 @@ gmcp = { Room = { Info = { num = 5, exits = { south = 6 } } } }
 local nsent = #sent
 caps["climb mountain"].click({ button = "RightButton" })
 eq(#sent, nsent, "a right-click on a map exit sends nothing")
-has(menu and menu[1][1], "Delete 'climb mountain' from the map", "...and offers to delete it")
+has(menu and menu[1][1], "Delete from the map", "...and offers to delete it")
 menu[1][2]()
 eq(deleted, "5>12", "...which deletes the edge from this room to its room")
 local left = {}
 for i = 1, 3 do local c = S.roseCells["cap" .. i] ; if c.shown then left[c.text] = true end end
 eq(left["climb mountain"], nil, "...and it leaves the rose at once")
-eq(left["open door, enter"], true, "...the others stay")
+eq(left["→ a room"], true, "...the others stay")
 gmcp = savedGmcp
 menu = nil
 S.roseCells.south.click({ button = "RightButton" })

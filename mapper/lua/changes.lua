@@ -4,6 +4,13 @@
 
 elro = elro or {}
 elro.CHANGES = {
+  { version = "next", items = {
+    { "maphidden lists the hidden ways you walked this session (a climb or a lever the game reports with no room to come from), each with the commands you sent, all the way through rooms the map does not show (a hall of portals); keep one as a one-way exit or forget it. Nothing is drawn until you keep it. With NannyBasics they show on the banner in the room they start from, dashed: right-click to keep or forget.", "maphelp maphidden" },
+    { "A hidden way is noted with only the commands that moved you: one whose prompt came back with no room shown (a spell in a fight, a look) is left out.", "maphelp maphidden" },
+    { "'maphidden block' forgets a hidden way and never notes those commands from that room again, wherever they lead, for a bridge that moves. The blocks are kept with the map; 'maphidden blocked' lists them.", "maphelp maphidden" },
+    { "maprecordroute records to the room its last step lands in. Before, a hidden step partway along ended the route in the room after it.", "maphelp maprecordroute" },
+    { "maprecordmove also records a hidden move, one the game reports with no room to come from.", "maphelp maprecordmove" },
+  } },
   { version = "0.13.0", date = "2026-12-11", items = {
     { "With NannyBasics, the room banner shows a room's mapmark names, and redraws at once when you add or drop a mark or a note there.", "maphelp mapmark" },
     { "mapdesc keeps each room's description in the map, in the game's xml mode, and 'mapdesc export' writes them all to a file with each room's area, place, name and exits.", "maphelp mapdesc" },

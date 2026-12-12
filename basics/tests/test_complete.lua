@@ -137,7 +137,8 @@ eq(next(sugg), nil, "...and none come back while off")
 C.cmd("on")
 eq(sugg.boar, true, "'on' brings them back")
 
--- the hidden exit with several commands
+-- the hidden exit with several commands, to a room the map has no name for
+getRoomName = function(id) return id == 8 and "" or "room " .. id end
 function getSpecialExitsSwap(id) return id == 7 and { ["open gate;;go gate"] = 8 } or {} end
 arrive(7, {})
 eq(sugg["open gate"] and sugg["go gate"], true, "each command of a hidden exit")
@@ -207,6 +208,23 @@ function getCommandSeparator() return "" end
 C.refresh()
 eq(sugg["move rocks"], true, "no separator: each command alone")
 eq(sugg.sqgp, true, "...both of them")
+
+-- a route to a room the map names: offered as that room, and typing it walks the route
+local aliases = {}
+tempAlias = function(rx, fn) aliases[#aliases + 1] = { rx = rx, fn = fn } return #aliases end
+killAlias = function() end
+getRoomName = function(id) return id == 8 and "The Top of the Stairs." or "room " .. id end
+function getCommandSeparator() return ";" end
+arrive(9, { north = 8 })
+eq(sugg["top of the stairs"], true, "a route is offered as the room it leads to, without its article")
+eq(sugg["move rocks;sqgp"], nil, "...not as its commands")
+eq(aliases[#aliases] and aliases[#aliases].rx, "(?i)^(?:the |an? )?top of the stairs$",
+   "...and an alias walks it, typed with its article or without")
+local walked = {}
+send = function(c) walked[#walked + 1] = c end
+aliases[#aliases].fn()
+eq(table.concat(walked, "|"), "move rocks|sqgp", "...sending each command")
+getRoomName = function(id) return id == 8 and "" or "room " .. id end
 
 -- Tab's order: the hint's, special exits first
 local cmdLine = ""

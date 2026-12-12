@@ -4627,7 +4627,9 @@ if type(registerAnonymousEventHandler) == "function" then
     if elro[key] and type(killAnonymousEventHandler) == "function" then
       pcall(killAnonymousEventHandler, elro[key])
     end
-    elro[key] = registerAnonymousEventHandler(ev, function() elro.sentQ = {} end)
+    elro[key] = registerAnonymousEventHandler(ev, function()
+      elro.sentQ = {} ; elro.hidSent = {} ; elro.hidLive = false ; elro.hidOff = 0
+    end)
   end
 end
 
@@ -4640,7 +4642,7 @@ function elro.sent_push(text)
   local q, now = elro.sentQ, elro.now_ms()
   -- a command that never got its prompt would shift every later turn; idle heals it
   while q[1] and now - q[1].at > elro.sentAgeMs do table.remove(q, 1) end
-  q[#q + 1] = { cmd = text or "", at = now }
+  q[#q + 1] = { cmd = text or "", at = now, hid = elro.hid_sent(text) }
   if #q > elro.sentMax then table.remove(q, 1) end
 end
 
@@ -4666,6 +4668,7 @@ end
 
 function elro.on_prompt()
   local h, nxt = elro.sent_pop(), elro.sentQ[1]
+  if h and h.hid then elro.hid_answered(h.hid) end
   if h and nxt and nxt.at - h.at <= elro.promptBurstMs and elro.prompts_on()
      and type(deleteLine) == "function" then
     deleteLine()
@@ -4747,6 +4750,12 @@ end
 if type(tempPromptTrigger) == "function" then
   if elro._sentP and type(killTrigger) == "function" then pcall(killTrigger, elro._sentP) end
   elro._sentP = tempPromptTrigger(function() elro.on_prompt() end)
+end
+-- a room's exits line: shown by a move the game sends no Room.Info for (a move_object)
+if type(tempRegexTrigger) == "function" then
+  if elro._exitsT and type(killTrigger) == "function" then pcall(killTrigger, elro._exitsT) end
+  -- in xml mode the line may still carry its <exit> tag when this sees it
+  elro._exitsT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() elro.hid_moved() end)
 end
 
 -- mapupdate [file]: replace this package with the newest release, in one command.
@@ -4926,6 +4935,7 @@ end
 function elro.nmp_room(f)
   local id, from = tonumber(f.id), tonumber(f.from)
   if not id then return end
+  elro.hid_moved()
   f.dir = elro.amend_dir(f.dir)
   if from and from < 0 then from = 0 end
   -- A move the client never saw (into the dark, or with no look) leaves `from`
@@ -4943,10 +4953,15 @@ function elro.nmp_room(f)
     end
   end
   if id <= 0 then
+    -- off the map: the way out of here goes on collecting, so a stretch through
+    -- unmapped rooms is noted as one hidden way
+    elro.hidOff = (elro.hidOff or 0) + 1
     if elro.onOff then elro.onOff(from or 0, f.dir) end
     return
   end
+  local was, recording = elro.current, elro.rec ~= nil
   elro.onRoom(id, from, f.dir, f.name, f.area, f.exits, f.terr, f.mha, f.mh, f.decl)
+  elro.hid_note(was, id, from, recording)
 end
 
 -- The area of a Room.Info: as sent, else the map's for a known room, else that of the
@@ -5374,37 +5389,30 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
   end
   -- 3b. exits the server declares with a destination, linked when both rooms exist
   if elro.decl_apply(id, decl, touched) then changed = true end
-  -- finalize an in-progress maprecordmove, but only if this move is the one
-  -- that was armed; a move the mapper never saw (move_object) leaves
-  -- elro.current stale, so a mismatch abandons the recording loudly.
+  -- finalize an in-progress maprecordmove: a move from the armed room, or a
+  -- hidden one (from 0, which is how a move_object arrives) that left it.
   if elro.rec and elro.rec.route then
-    -- a route ends on the first room back on the map, reached from rooms it does not show
+    -- a route ends on the room its last step lands in, once the moves go quiet
     local r = elro.rec
-    if (not fromId or fromId == 0) and id ~= r.from then
-      elro.rec_finish(id)
-    else
+    if not r.last and fromId and fromId ~= 0 and fromId == r.from then
       elro.rec_clear()
-      cecho("\n<red>[elro]: route abandoned: " ..
-            ((fromId == r.from) and ("its first step led to a mapped room (" .. id ..
-              "). maprecordroute is for a way through rooms the map does not show; " ..
-              "record mapped steps with maprecordmove.")
-            or (id == r.from) and "it came back to where it started."
-            or ("it came out from mapped room " .. tostring(fromId) .. ", not from the unmapped stretch.")) ..
-            "\n<reset>")
+      cecho("\n<red>[elro]: route abandoned: its first step led to a mapped room (" .. id ..
+            "). maprecordroute is for a way through rooms the map does not show; " ..
+            "record mapped steps with maprecordmove.\n<reset>")
+    else
+      r.last = id
+      if r.settle then pcall(killTimer, r.settle) end
+      r.settle = tempTimer(elro.routeSettle, function() elro.route_settled(r) end)
     end
   elseif elro.rec then
-    if fromId and fromId ~= 0 and elro.rec.from == fromId then
+    if elro.rec.from == fromId or ((not fromId or fromId == 0) and id ~= elro.rec.from) then
       elro.rec_finish(id)
     else
       local armed = elro.rec.from
       elro.rec_clear()
-      cecho("\n<red>[elro]: recording abandoned -- you were armed on room " ..
-            tostring(armed) .. " but this move came from " ..
-            ((fromId and fromId ~= 0) and tostring(fromId) or "an unknown room") ..
-            ".\n<yellow>  Something moved you without telling the mapper " ..
-            "(a wizard's move_object emits no !NMP line), so the recorder was " ..
-            "pointing at a stale room.  You are in room " .. tostring(id) ..
-            " now -- record again from here.\n<reset>")
+      cecho("\n<red>[elro]: recording abandoned: you were armed on room " ..
+            tostring(armed) .. " but this move came from " .. tostring(fromId) ..
+            ". You are in room " .. tostring(id) .. " now; record again from here.\n<reset>")
     end
   end
   -- Advertised compass exits as stubs, so an exit you have not walked yet still
@@ -5655,6 +5663,7 @@ function elro.rec_clear()
   if elro.rec then
     if elro.rec.handler then pcall(killAnonymousEventHandler, elro.rec.handler) end
     if elro.rec.timer then pcall(killTimer, elro.rec.timer) end
+    if elro.rec.settle then pcall(killTimer, elro.rec.settle) end
   end
   elro.rec = nil
 end
@@ -5713,10 +5722,243 @@ function elro.rec_undo()
         ".\n<reset>")
 end
 
+-- ---- hidden ways -------------------------------------------------------------
+-- A move that arrives with no room to link from (a hidden "X" move, a teleport, or the
+-- step after a move the game never reported) is logged with the commands sent since the
+-- last room, for the player to keep as an exit or not. Never linked on its own.
+elro.hidden = elro.hidden or {}
+elro.hidSent = elro.hidSent or {}
+elro.hidMax, elro.hidMaxCmds = 20, 6
+
+-- commands that look or talk, not move: left out of a hidden way
+elro.HID_SKIP = { look = true, l = true, glance = true, gl = true, exa = true, examine = true,
+  score = true, sc = true, i = true, inv = true, inventory = true, who = true, say = true,
+  tell = true, emote = true, consider = true, con = true, hp = true }
+
+-- Each command kept is a { cmd, moved } the prompt queue also holds: a command whose prompt
+-- comes back with no room shown since it was sent did not move you, and is dropped.
+function elro.hid_sent(text)
+  text = text and text:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  local verb = text:match("^(%S+)")
+  if text == "" or text:find("^'") or elro.HID_SKIP[(verb or ""):lower()] then return nil end
+  local s, e = elro.hidSent, { cmd = text }
+  s[#s + 1] = e
+  if #s > elro.routeMax + 1 then table.remove(s, 1) end
+  return e
+end
+
+-- a room was shown (its Room.Info, or its exits line when the game sent none): the command
+-- being answered moved you
+function elro.hid_moved()
+  local h = elro.sentQ[1]
+  if h and h.hid then h.hid.moved = true end
+end
+
+function elro.hid_answered(e)
+  if e.moved then return end
+  local s = elro.hidSent
+  for i = #s, 1, -1 do if s[i] == e then table.remove(s, i) end end
+end
+
+-- Blocked: a room and the commands that are never noted from it, wherever they lead (a
+-- bridge that moves). Kept with the map, as "<room>\t<cmd;;cmd>" lines.
+local function hid_key(from, cmds) return from .. "\t" .. table.concat(cmds, elro.SDELIM) end
+
+function elro.hid_blocks()
+  if not elro.hidBlock then
+    elro.hidBlock = {}
+    local ok, s = false, nil
+    if type(getMapUserData) == "function" then ok, s = pcall(getMapUserData, "elro.hidblock") end
+    for line in ((ok and type(s) == "string") and s or ""):gmatch("[^\n]+") do elro.hidBlock[line] = true end
+  end
+  return elro.hidBlock
+end
+
+local function hid_save_blocks()
+  local t = {}
+  for k in pairs(elro.hid_blocks()) do t[#t + 1] = k end
+  table.sort(t)
+  if type(setMapUserData) == "function" then pcall(setMapUserData, "elro.hidblock", table.concat(t, "\n")) end
+  if type(saveMap) == "function" then pcall(saveMap) end
+end
+
+-- never note these commands from this room again; any already noted go
+function elro.hid_block(from, cmds)
+  local key = hid_key(from, cmds)
+  elro.hid_blocks()[key] = true
+  hid_save_blocks()
+  local h = elro.hidden
+  for i = #h, 1, -1 do if hid_key(h[i].from, h[i].cmds) == key then table.remove(h, i) end end
+  cecho("\n<cyan>[elro]: '" .. table.concat(cmds, ", ") .. "' from " .. from ..
+        " is never noted again. 'maphidden blocked' lists the blocked ways.\n<reset>")
+  elro.hid_changed(0)
+end
+
+-- tells a pane (the room banner) that the hidden ways between `from` and `to` changed; 0 is all
+function elro.hid_changed(from, to)
+  if type(raiseEvent) == "function" then raiseEvent("elroHiddenChanged", from, to or 0) end
+end
+
+local function hid_linked(a, b)
+  if type(getRoomExits) == "function" then
+    for _, to in pairs(getRoomExits(a) or {}) do if tonumber(to) == b then return true end end
+  end
+  return elro.has_special(a, b)
+end
+
+function elro.hid_note(was, id, from, recording)
+  local cmds, off = {}, elro.hidOff or 0
+  for _, e in ipairs(elro.hidSent) do cmds[#cmds + 1] = e.cmd end
+  elro.hidSent, elro.hidOff = {}, 0
+  -- the first room of a connection: what came before it was the login
+  if not elro.hidLive then elro.hidLive = true return end
+  if (from and from ~= 0) or recording or not was or was == id then return end
+  local cap = off > 0 and elro.routeMax or elro.hidMaxCmds
+  if #cmds == 0 or #cmds > cap or hid_linked(was, id) then return end
+  if elro.hid_blocks()[hid_key(was, cmds)] then return end
+  local h = elro.hidden
+  for i = #h, 1, -1 do if h[i].from == was and h[i].to == id then table.remove(h, i) end end
+  h[#h + 1] = { from = was, to = id, cmds = cmds, at = os.time() }
+  if #h > elro.hidMax then table.remove(h, 1) end
+  elro.hid_changed(was, id)
+  cecho("<dim_grey>[elro]: hidden way " .. was .. " -> " .. id .. " noted; 'maphidden' to review.\n<reset>")
+end
+
+local function hid_name(id)
+  local n = type(getRoomName) == "function" and getRoomName(id) or nil
+  return (n and n ~= "") and (id .. " " .. n) or tostring(id)
+end
+
+local function hid_list()
+  elro.hid_prune()
+  local h = elro.hidden
+  if #h == 0 then cecho("\n<cyan>[elro]: no hidden ways noted this session.\n<reset>") return end
+  cecho("\n<cyan>[elro]: hidden ways this session, newest last:\n<reset>")
+  for i, e in ipairs(h) do
+    cecho(string.format("  %2d. %s -> %s: <yellow>%s<reset>  ", i, hid_name(e.from), hid_name(e.to),
+      table.concat(e.cmds, " , ")))
+    if type(cechoLink) == "function" then
+      cechoLink("<green>[keep]", function() elro.hid_take("keep", e) end, "keep as an exit", true)
+      cecho(" ")
+      cechoLink("<red>[drop]", function() elro.hid_take("drop", e) end, "forget it", true)
+      cecho(" ")
+      cechoLink("<red>[block]", function() elro.hid_take("block", e) end, "forget it and never note it again", true)
+    end
+    cecho("\n")
+  end
+  cecho("<cyan>  'maphidden keep <n>' keeps one as a one-way exit, 'maphidden drop <n>' or 'maphidden clear' forgets," ..
+        "\n  'maphidden block <n>' forgets and never notes those commands from that room again.\n<reset>")
+end
+
+local function hid_blocked_list()
+  local t = {}
+  for k in pairs(elro.hid_blocks()) do t[#t + 1] = k end
+  table.sort(t)
+  return t
+end
+
+-- maphidden [keep <n> | drop <n> | block <n> | clear | blocked | unblock <n>]
+function elro.cmd_hidden(arg)
+  arg = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local verb, n = arg:match("^(%a+)%s*(%d*)$")
+  n = tonumber(n)
+  local h = elro.hidden
+  if arg == "" then return hid_list() end
+  if verb == "clear" then
+    elro.hidden = {}
+    elro.hid_changed(0)
+    cecho("\n<cyan>[elro]: hidden ways forgotten.\n<reset>")
+    return
+  end
+  if verb == "blocked" or verb == "unblock" then
+    local t = hid_blocked_list()
+    if verb == "unblock" then
+      if not (n and t[n]) then
+        cecho("\n<yellow>[elro]: usage: maphidden unblock <n>; 'maphidden blocked' lists them.\n<reset>") return
+      end
+      elro.hid_blocks()[t[n]] = nil
+      hid_save_blocks()
+      cecho("\n<cyan>[elro]: unblocked; it is noted again when you walk it.\n<reset>")
+      return
+    end
+    if #t == 0 then cecho("\n<cyan>[elro]: no blocked ways.\n<reset>") return end
+    cecho("\n<cyan>[elro]: never noted ('maphidden unblock <n>' to note again):\n<reset>")
+    for i, k in ipairs(t) do
+      local from, joined = k:match("^(%d+)\t(.*)$")
+      cecho(string.format("  %2d. from %s: <yellow>%s<reset>\n", i, hid_name(tonumber(from) or 0),
+        table.concat(smap_split(joined or ""), " , ")))
+    end
+    return
+  end
+  local e = n and h[n]
+  if (verb ~= "keep" and verb ~= "drop" and verb ~= "block") or not e then
+    cecho("\n<yellow>[elro]: usage: maphidden [keep|drop|block <n> | clear | blocked | unblock <n>];" ..
+          " 'maphidden' lists them.\n<reset>")
+    return
+  end
+  elro.hid_take(verb, e)
+end
+
+-- The hidden ways noted out of a room, for a pane to offer where they start.
+function elro.hidden_from(id)
+  elro.hid_prune()
+  local out = {}
+  for _, e in ipairs(elro.hidden) do if e.from == id then out[#out + 1] = e end end
+  return out
+end
+
+-- The newest hidden way that came out here, so it can be kept where it was walked.
+function elro.hidden_to(id)
+  elro.hid_prune()
+  for i = #elro.hidden, 1, -1 do
+    local e = elro.hidden[i]
+    if e.to == id then return e end
+  end
+end
+
+-- a noted way the map has linked since (recorded another way, or walked) is no longer offered
+function elro.hid_prune()
+  local h = elro.hidden
+  for i = #h, 1, -1 do if hid_linked(h[i].from, h[i].to) then table.remove(h, i) end end
+end
+
+function elro.hid_take(verb, e)
+  local h, n = elro.hidden, nil
+  for i, x in ipairs(h) do if x == e then n = i end end
+  if not n then cecho("\n<yellow>[elro]: that hidden way was already kept or forgotten.\n<reset>") return end
+  table.remove(h, n)
+  if verb == "block" then
+    return elro.hid_block(e.from, e.cmds)
+  elseif verb == "drop" then
+    cecho("\n<cyan>[elro]: forgot " .. e.from .. " -> " .. e.to .. ".\n<reset>")
+  elseif not (roomExists(e.from) and roomExists(e.to)) then
+    cecho("\n<red>[elro]: a room of " .. e.from .. " -> " .. e.to .. " is no longer on the map.\n<reset>")
+  else
+    if elro.smap == nil then elro.load_smap() end
+    local prev = elro.smap[e.from .. ":" .. e.to]
+    elro.record_edge(e.from, e.to, e.cmds)
+    elro.lastRec = { from = e.from, to = e.to, prev = prev, joined = table.concat(e.cmds, elro.SDELIM) }
+    cecho("<cyan>[elro]: one way only. 'maprecordundo' takes it back.\n<reset>")
+  end
+  elro.hid_changed(e.from, e.to)
+end
+
 -- maprecordroute a,b,c: the known way through rooms the map does not show (a maze that is
--- blocked), as one edge from here to the first mapped room it comes out in. The mapper sends
+-- blocked), as one edge from here to the mapped room its last step lands in. The mapper sends
 -- the steps itself, so nothing else typed ends up in the route. Short by design.
 elro.routeMax = elro.routeMax or 20
+elro.routeSettle = elro.routeSettle or 1.5
+
+function elro.route_settled(r)
+  if elro.rec ~= r then return end
+  r.settle = nil
+  if r.last == r.from then
+    elro.rec_clear()
+    cecho("\n<red>[elro]: route abandoned: it came back to where it started.\n<reset>")
+  else
+    elro.rec_finish(r.last)
+  end
+end
 function elro.route_start(arg)
   if arg == "cancel" then return elro.rec_start("cancel") end
   local steps = {}
@@ -5739,7 +5981,7 @@ function elro.route_start(arg)
   elro.rec_clear()
   elro.rec = { from = elro.current, cmds = steps, route = true }
   cecho("\n<cyan>[elro]: recording a route from room " .. elro.current .. ": " ..
-        table.concat(steps, ", ") .. " -- waiting to come out on the map...\n<reset>")
+        table.concat(steps, ", ") .. " -- waiting for the last step to land...\n<reset>")
   for _, c in ipairs(steps) do send(c) end
   local secs = elro.rec_timeout or 12
   elro.rec.timer = tempTimer(secs, function()

@@ -194,6 +194,48 @@ B.set_part("marks", false)
 eq(made.NBB_chip1.text:find("orc guard · 2 swords", 1, true) ~= nil, true, "notes in full: the text beside the icon")
 B.parts.fullnotes = nil
 B.set_part("marks", true)
+-- a hidden way the mapper noted out of here: a dashed button that walks it; right-click keeps or forgets
+local noted = { from = 40, to = 41, cmds = { "climb up", "jump" } }
+local took
+elro.hidden_from = function(id) return id == 40 and { noted } or {} end
+elro.hid_take = function(verb, e) took = verb .. ":" .. tostring(e == noted) end
+local popped
+MudletBorders.popup = function(items) popped = items end
+handlers["gmcp.Room.Info"]()
+slotted.spec.cb(0, 0, 1000, 48)
+local mb
+for i = 1, 4 do if made["NBB_exit" .. i] and made["NBB_exit" .. i].text == "→ Room 41?" then mb = made["NBB_exit" .. i] end end
+eq(mb ~= nil, true, "a noted route is a button naming where it leads, marked with a ?")
+eq(mb and mb.css:find("dashed", 1, true) ~= nil, true, "...with a dashed border")
+mb.click()
+eq(sent[#sent - 1] .. "|" .. sent[#sent], "climb up|jump", "...a click walks it")
+mb.click({ button = "RightButton" })
+eq(popped and #popped, 3, "...a right-click offers keep, forget, and forget for good")
+popped[3][2]()
+eq(took, "block:true", "...which blocks it in the mapper")
+popped[1][2]()
+eq(took, "keep:true", "...and keep hands that way to the mapper")
+handlers["elroHiddenChanged"](nil, 40)
+elro.hidden_from = function() return {} end
+handlers["elroHiddenChanged"](nil, 40)
+mb = nil
+for i = 1, 4 do if made["NBB_exit" .. i] and made["NBB_exit" .. i].shown and made["NBB_exit" .. i].text == "→ Room 41?" then mb = true end end
+eq(mb, nil, "the mapper's change redraws the room without it")
+-- the same way, seen where it came out: a button naming where it came from; any click offers to keep it
+local came = { from = 41, to = 40, cmds = { "enter mirror", "west", "enter mirror" } }
+elro.hidden_to = function(id) return id == 40 and came or nil end
+handlers["elroHiddenChanged"](nil, 41, 40)
+mb = nil
+for i = 1, 4 do if made["NBB_exit" .. i] and made["NBB_exit" .. i].shown and made["NBB_exit" .. i].text == "← Room 41?" then mb = made["NBB_exit" .. i] end end
+eq(mb ~= nil, true, "a way that came out here names the room it came from")
+local ns = #sent
+popped = nil
+mb.click()
+eq(#sent, ns, "...a click walks nothing")
+eq(popped and #popped, 3, "...and offers keep, forget and forget for good")
+popped[1][2]()
+eq(took, "keep:false", "...keeping the way that came here")
+MudletBorders.popup = nil
 elro, roomExists, getRoomArea, getRoomAreaName, getRoomName = nil, nil, nil, nil, nil
 
 -- the edge: the mapper's colours, healing first

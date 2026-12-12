@@ -128,6 +128,14 @@ local EXIT_CSS = {
   special = "QLabel{ background-color: rgba(50,20,75,0.60); color: #e2ccff; font-weight: bold; font-size: 9pt;"
     .. " border: 1px solid #a070e0; border-radius: 4px; qproperty-alignment: AlignCenter; }"
     .. " QLabel::hover{ background-color: rgba(195,110,255,0.30); border: 1px solid #f0e0ff; }",
+  -- a hidden way the mapper noted and the player has not kept: the purple, dashed
+  maybe = "QLabel{ background-color: rgba(50,20,75,0.30); color: #c8b0e8; font-weight: bold; font-size: 9pt;"
+    .. " border: 1px dashed #a070e0; border-radius: 4px; qproperty-alignment: AlignCenter; }"
+    .. " QLabel::hover{ background-color: rgba(195,110,255,0.30); border: 1px dashed #f0e0ff; }",
+  -- a hidden way that came in here, waiting to be kept: teal, dashed
+  came = "QLabel{ background-color: rgba(10,60,60,0.40); color: #a8eee2; font-weight: bold; font-size: 9pt;"
+    .. " border: 1px dashed #3fc4b0; border-radius: 4px; qproperty-alignment: AlignCenter; }"
+    .. " QLabel::hover{ background-color: rgba(80,220,200,0.30); border: 1px dashed #d8fff8; }",
 }
 local CAPTION_CSS = "QLabel{ background-color: rgba(10,30,70,0.55); color: #c8d8ff; font-weight: bold; font-size: 8pt;"
   .. " border-radius: 3px; padding: 0 4px; qproperty-alignment: 'AlignVCenter | AlignRight'; }"
@@ -368,12 +376,13 @@ function B.fit(w, h)
     for _, l in pairs(B.rose_cells) do l:hide() end
     for _, l in pairs(B.captions) do l:hide() end
   end
+  exits = B.fold(exits, B.SPECIAL_MAX)
   for i = #exits, 1, -1 do
     local e = exits[i]
     local l = pool(B.exits, "NBB_exit", i)
     local bw = 12 + 8 * select(2, e.label:gsub("[^\128-\191]", ""))
     x = x - bw
-    l:setStyleSheet(e.hidden and EXIT_CSS.special or e.away and EXIT_CSS.away or EXIT_CSS[e.new])
+    l:setStyleSheet(B.exit_css(e))
     l:echo(esc(e.label))
     l:move(x, math.floor((h - 24) / 2)) ; l:resize(bw, 24) ; l:show()
     local dir = e.dir
@@ -632,6 +641,20 @@ function B.cut(s, n)
   end
   return s
 end
+-- a route of several commands is typed as the room it leads to, without its article
+function B.walk_word(cmds, name)
+  if #cmds < 2 or not name or name == "" then return nil end
+  local w = name:lower():gsub("^%s+", ""):gsub("[%s%.]+$", ""):gsub("^the%s+", ""):gsub("^an?%s+", "")
+  return w ~= "" and w or nil
+end
+
+-- an exit of one command shows it; a route of several shows where it leads, cut to one length
+B.ROUTE_LEN = 18
+function B.route_label(cmds, name)
+  if #cmds == 1 then return B.cut(cmds[1], B.ROUTE_LEN) end
+  if name and name ~= "" then return "→ " .. B.cut(name, B.ROUTE_LEN) end
+  return B.cut(table.concat(cmds, ", "), B.ROUTE_LEN)
+end
 B.CHIP_WORD = { heal = "healing", shop = "shop", holy = "holy ground", unholy = "unholy ground" }
 
 local function area_of(id)
@@ -680,18 +703,45 @@ local function sorted_exits(ex, here)
       local cmds = {}
       for c in (cmd .. ";;"):gmatch("(.-);;") do if c ~= "" then cmds[#cmds + 1] = c end end
       if #cmds > 0 and not listed[cmd] then
-        local label = table.concat(cmds, ", ")
-        local tip = label
+        local tip = table.concat(cmds, ", ")
         id = tonumber(id)
         local nm = id and type(getRoomName) == "function" and getRoomName(id)
+        local label = B.route_label(cmds, nm)
         if nm and nm ~= "" then tip = tip .. ": " .. nm end
         local a = id and area_of(id)
         local an = home and a and a ~= home and type(getRoomAreaName) == "function" and getRoomAreaName(a)
         if type(an) == "string" and an ~= "" then tip = tip .. " (" .. an .. ")" end
         out[#out + 1] = { dir = cmd, cmds = cmds, label = label, hidden = true, new = false, away = false,
+                          walk = B.walk_word(cmds, nm),
                           from = here, to = id, tip = tip .. " (not listed: from your map; right-click to delete)" }
       end
     end
+  end
+  -- hidden ways walked out of here and noted by the mapper, not kept yet
+  if known and here and type(elro.hidden_from) == "function" then
+    local listed = {}
+    for _, e in ipairs(out) do listed[e.dir] = true end
+    for _, h in ipairs(elro.hidden_from(here)) do
+      local cmd = table.concat(h.cmds, ";;")
+      if not listed[cmd] then
+        listed[cmd] = true
+        local nm = type(getRoomName) == "function" and roomExists(h.to) and getRoomName(h.to)
+        out[#out + 1] = { dir = cmd, cmds = h.cmds, label = B.route_label(h.cmds, nm) .. "?", hidden = true,
+          maybe = h, new = false, away = false, from = here, to = h.to, walk = B.walk_word(h.cmds, nm),
+          tip = table.concat(h.cmds, ", ") .. ((nm and nm ~= "") and (": " .. nm) or "") ..
+            " (a hidden way you walked, not on your map: right-click to keep or forget it)" }
+      end
+    end
+  end
+  -- the newest hidden way that came out here: kept or forgotten where it was walked
+  local came = known and here and type(elro.hidden_to) == "function" and elro.hidden_to(here)
+  if came then
+    local nm = type(getRoomName) == "function" and roomExists(came.from) and getRoomName(came.from)
+    local what = (nm and nm ~= "") and nm or ("room " .. came.from)
+    out[#out + 1] = { dir = "\127came", cmds = came.cmds, label = "← " .. B.cut(what, B.ROUTE_LEN) .. "?",
+      hidden = true, maybe = came, arrived = true, new = false, away = false, from = came.from, to = here,
+      tip = "You came here from " .. what .. " by " .. table.concat(came.cmds, ", ") ..
+        ", a way not on your map. Click to keep it or forget it." }
   end
   table.sort(out, function(a, b)
     local oa, ob = B.ORDER[a.dir] or 99, B.ORDER[b.dir] or 99
@@ -702,6 +752,44 @@ local function sorted_exits(ex, here)
 end
 B.sorted_exits, B.EXIT_CSS = sorted_exits, EXIT_CSS
 
+function B.exit_css(e)
+  if not e then return EXIT_CSS.none end
+  return e.arrived and EXIT_CSS.came or e.maybe and EXIT_CSS.maybe or e.hidden and EXIT_CSS.special or e.away and EXIT_CSS.away
+    or EXIT_CSS[e.new and true or false]
+end
+
+-- At most `max` of the exits that are not a direction are shown; the rest fold into one
+-- "+N more" entry whose click lists them. A way that came in here is always shown.
+B.SPECIAL_MAX = 3
+function B.fold(exits, max)
+  local out, extra, n = {}, {}, 0
+  for _, e in ipairs(exits) do
+    if e.hidden and not e.arrived then
+      n = n + 1
+      if n > max then extra[#extra + 1] = e else out[#out + 1] = e end
+    else
+      out[#out + 1] = e
+    end
+  end
+  -- one folded exit takes the place a "+1" button would
+  if #extra == 1 then out[#out + 1] = extra[1] ; extra = {} end
+  if #extra > 0 then
+    local names = {}
+    for _, e in ipairs(extra) do names[#names + 1] = e.label end
+    out[#out + 1] = { dir = "\127more", label = "+" .. #extra .. " more", more = extra, hidden = true,
+      new = false, away = false, tip = table.concat(names, "\n") }
+  end
+  return out, extra
+end
+
+-- the room drawn again, banner and strip, after its exits changed
+function B.refresh()
+  local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
+  if not info then return end
+  B.room_info(info)
+  if type(N.strip) == "table" and N.strip.room then pcall(N.strip.room, info) end
+end
+
 -- take an exit: its command, or each of the commands the map has for it
 function B.go(e)
   for _, c in ipairs(e.cmds or { e.dir }) do send(c) end
@@ -709,19 +797,45 @@ end
 
 -- a click on an exit: the left takes it; the right, on one from the map, offers to delete it there
 function B.press(e, ev)
-  if not (type(ev) == "table" and ev.button == "RightButton") then return B.go(e) end
+  local right = type(ev) == "table" and ev.button == "RightButton"
+  if not (type(MudletBorders) == "table" and MudletBorders.popup) then
+    if not (e.arrived or e.more or right) then B.go(e) end
+    return
+  end
+  -- the folded exits: a menu, each item taking its exit as a left click would
+  if e.more then
+    local items = {}
+    for _, x in ipairs(e.more) do
+      items[#items + 1] = { B.cut(x.label, 32), function() B.press(x) end }
+    end
+    return MudletBorders.popup(items)
+  end
+  -- a way that came in here has nothing to walk: any click offers to keep it
+  if not e.arrived and not right then return B.go(e) end
+  if e.maybe and type(elro) == "table" and type(elro.hid_take) == "function" then
+    -- short items, the way's own button names it: a long name cut off hid what told them apart
+    MudletBorders.popup({
+      { "Keep on the map", function() elro.hid_take("keep", e.maybe) end },
+      { "Forget", function() elro.hid_take("drop", e.maybe) end },
+      { "Never note again", function() elro.hid_take("block", e.maybe) end },
+    })
+    return
+  end
   if not (e.hidden and e.from and e.to and type(elro) == "table" and type(elro.delete_edge) == "function") then return end
-  if not (type(MudletBorders) == "table" and MudletBorders.popup) then return end
-  MudletBorders.popup({
-    { "Delete '" .. B.cut(e.label, 24) .. "' from the map", function()
+  local items = {
+    { "Delete from the map", function()
       elro.delete_edge(e.from, e.to)
-      local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
-      if info then
-        B.room_info(info)
-        if type(N.strip) == "table" and N.strip.room then pcall(N.strip.room, info) end
-      end
+      B.refresh()
     end },
-  })
+  }
+  if type(elro.hid_block) == "function" and e.cmds then
+    items[2] = { "Delete, never note again", function()
+      elro.delete_edge(e.from, e.to)
+      elro.hid_block(e.from, e.cmds)
+      B.refresh()
+    end }
+  end
+  MudletBorders.popup(items)
 end
 
 function B.room_info(v)
@@ -846,6 +960,12 @@ N.verbs.rose = B.rose_cmd
 if B.handler then killAnonymousEventHandler(B.handler) end
 B.handler = registerAnonymousEventHandler("gmcp.Room.Info", function()
   B.room_info(gmcp.Room and gmcp.Room.Info)
+end)
+-- the mapper kept, forgot or noted a hidden way: redraw if it starts here (0 is any room)
+if B.hidHandler then killAnonymousEventHandler(B.hidHandler) end
+B.hidHandler = registerAnonymousEventHandler("elroHiddenChanged", function(_, from, to)
+  local here = B.room and B.room.num
+  if from == 0 or (here and (from == here or to == here)) then B.refresh() end
 end)
 if B.timeHandler then killAnonymousEventHandler(B.timeHandler) end
 B.timeHandler = registerAnonymousEventHandler("gmcp.Nanny.Time", function()

@@ -156,6 +156,7 @@ In Mudlet, `maphelp` lists these, `maphelp <command>` shows one in full and `map
 - **`maprecordmove [command]`** Record a special or multi-step exit ('maprecordmove enter gate'); bare, it captures the next one you walk. A recorded exit is kept like any other and speedwalks use it.
 - **`maprecordroute a,b,c`** Record the known way through rooms the map does not show (a blocked maze) as one exit, one way.
 - **`maprecordundo`** Take back the exit just recorded, and restore the one it replaced.
+- **`maphidden [keep|drop|block <n>|clear|blocked|unblock <n>]`** A move the game reports with no room to come from (a hidden way, a teleport) is noted with the commands you sent, never drawn on its own. Bare, list this session's; keep one as a one-way exit, or drop it. 'maprecordundo' takes back a kept one. 'block' forgets it and never notes those commands from that room again, wherever they lead (a bridge that moves); 'blocked' lists the blocked ones, kept with the map, and 'unblock' takes one off.
 - **`mapmerge <area>`** Merge that area into the one you are standing in, so both are drawn as one map.
 - **`mapunmerge <area>`** Undo a merge, yours or one the game suggested. 'mapmerges' lists both.
 - **`maphints [on|off [area]]`** The game may suggest drawing an area on another's map (a town built by several wizards). Follow the suggestions or not, for all areas or one; bare, list them.

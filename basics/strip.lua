@@ -346,20 +346,40 @@ local CAPTION_CSS = "QLabel{ background-color: rgba(10,30,70,0.55); color: #c8d8
 local SPECIAL_CSS = "QLabel{ background-color: rgba(50,20,75,0.60); color: #e2ccff; font-weight: bold; font-size: 8pt;"
   .. " border: 1px solid #a070e0; border-radius: 3px; padding: 0 4px; qproperty-alignment: 'AlignVCenter | AlignRight'; }"
   .. " QLabel::hover{ background-color: rgba(195,110,255,0.30); color: #ffffff; }"
+-- a hidden way noted by the mapper and not kept: the same, dashed
+S.MAYBE_CSS = SPECIAL_CSS:gsub("rgba%(50,20,75,0.60%)", "rgba(50,20,75,0.30)"):gsub("1px solid", "1px dashed")
+-- a hidden way that came in here: teal, dashed, as on the banner
+S.CAME_CSS = S.MAYBE_CSS:gsub("rgba%(50,20,75,0.30%)", "rgba(10,60,60,0.40)"):gsub("#e2ccff", "#a8eee2")
+  :gsub("#a070e0", "#3fc4b0"):gsub("rgba%(195,110,255,0.30%)", "rgba(80,220,200,0.30)")
 S.PLAIN = { up = true, down = true }
 
 -- what gets a caption, at most three: compass exits into other areas (their area named), then the
--- special exits; up and down stay beside the rose
+-- special exits, a way that came in here first; those that do not fit fold into "+N more". Up and
+-- down stay beside the rose. Returns the captions and the set of exits folded away.
 local function caption_exits()
-  local B, out = N.banner, {}
-  if type(B) ~= "table" or not B.ROSE then return out end
+  local B, out, folded = N.banner, {}, {}
+  if type(B) ~= "table" or not B.ROSE then return out, folded end
   for _, e in ipairs(S.exits or {}) do
     if #out < 3 and e.away and B.ROSE[e.dir] then out[#out + 1] = e end
   end
+  local others = {}
   for _, e in ipairs(S.exits or {}) do
-    if #out < 3 and not B.ROSE[e.dir] and not S.PLAIN[e.dir] then out[#out + 1] = e end
+    if e.arrived then table.insert(others, 1, e)
+    elseif not B.ROSE[e.dir] and not S.PLAIN[e.dir] then others[#others + 1] = e end
   end
-  return out
+  local slots = 3 - #out
+  if #others > slots and slots >= 1 then
+    local extra, names = {}, {}
+    for i = slots, #others do
+      extra[#extra + 1] = others[i] ; folded[others[i]] = true ; names[#names + 1] = others[i].label
+    end
+    for i = 1, slots - 1 do out[#out + 1] = others[i] end
+    out[#out + 1] = { dir = "\127more", label = "+" .. #extra .. " more", more = extra, hidden = true,
+      new = false, away = false, tip = table.concat(names, "\n") }
+  else
+    for i = 1, math.min(slots, #others) do out[#out + 1] = others[i] end
+  end
+  return out, folded
 end
 
 
@@ -374,8 +394,7 @@ end
 local function exit_css(e)
   local css = type(N.banner) == "table" and N.banner.EXIT_CSS
   if not css then return "QLabel{ background-color: #222; color: #eee; border-radius: 4px; qproperty-alignment: AlignCenter; }" end
-  if not e then return css.none end
-  return e.hidden and css.special or e.away and css.away or css[e.new and true or false]
+  return N.banner.exit_css(e)
 end
 
 local function exit_button(l, e, text)
@@ -392,8 +411,9 @@ function S.draw_rose()
   if not (S.box and S.rose and S.style == "strip" and S.roseAt) then return end
   local B = N.banner
   if type(B) ~= "table" or not B.ROSE then return end
-  local away, capW = caption_exits(), S.CAP_W
-  local captioned = {}
+  local away, folded = caption_exits()
+  local capW = S.CAP_W
+  local captioned = folded
   for _, e in ipairs(away) do captioned[e] = true end
   local by, rest = {}, {}
   for _, e in ipairs(S.exits or {}) do
@@ -416,7 +436,8 @@ function S.draw_rose()
     local e = away[i]
     if e then
       local dir = e.dir
-      l:setStyleSheet(B.ROSE[dir] and CAPTION_CSS or SPECIAL_CSS)
+      l:setStyleSheet(B.ROSE[dir] and CAPTION_CSS or e.arrived and S.CAME_CSS or e.maybe and S.MAYBE_CSS
+        or SPECIAL_CSS)
       l:echo(esc(caption_text(e.label)))
       place(l, x0 + S.GAP, y0 + rowOf[i] * (ch + 2), capW, ch) ; l:show()
       l:setClickCallback(function(ev) N.banner.press(e, ev) end)

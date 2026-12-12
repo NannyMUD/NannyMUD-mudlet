@@ -4,6 +4,14 @@
 
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
+  { version = "next", items = {
+    { "'nanny lag on' prints, after each move, how long the room took to come back, from your command leaving to the room arriving; bare 'nanny lag' gives the average and the slowest. It shows when the game is slow to build a room you enter.", "nanny help lag" },
+    { "With the mapper, a hidden way you walked out of a room and have not kept shows on the banner and the strip in that room, as a dashed button. A click walks it; a right-click keeps it on the map, forgets it, or forgets it for good. A kept exit's right-click can also delete it for good, for a way that moves.", "nanny help banner" },
+    { "Where a hidden way comes out, the banner shows it as a teal dashed button naming the room you came from, so you can keep or forget it there instead of going back.", "nanny help banner" },
+    { "More than three exits that are not a direction fold into a '+N more' button on the banner and the strip; a click lists them.", "nanny help banner" },
+    { "Tab offers a route of several commands as the room it leads to ('top of the stairs'), and typing that walks it.", "nanny help complete" },
+    { "An exit the map keeps as several commands shows on the banner as an arrow and the room it leads to, cut to one length; hover lists the commands.", "nanny help banner" },
+  } },
   { version = "0.13.0", date = "2026-12-11", items = {
     { "With the mapper, the banner shows a 📍 for a room you have marked with mapmark, with the mark's name; hover to read them all. 'nanny banner marks off' leaves it out.", "nanny help banner" },
     { "The banner's notes and monsters can each be left out ('nanny banner notes off', 'nanny banner mobs off', or in the settings window), apart from the terrain chips. 'nanny banner fullnotes on' writes the notes themselves on the banner's line, as much as fits beside the room's name.", "nanny help banner" },
