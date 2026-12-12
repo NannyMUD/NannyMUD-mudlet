@@ -4,7 +4,7 @@
 
 NannySounds = NannySounds or {}
 NannySounds.CHANGES = {
-  { version = "next", items = {
+  { version = "0.14.0", date = "2026-12-12", own = "0.11.0", items = {
     { "A place that heals keeps its own sound and has a warm hum over it, with a soft chime now and then.", "nanny sfx ambience" },
     { "Eating, a soft drink, something strong and magic healing each have a sound, from what your vitals say rose; other healing makes none.", "nanny sfx" },
     { "The credits name the right author for several sounds, and list one that was missing.", nil },

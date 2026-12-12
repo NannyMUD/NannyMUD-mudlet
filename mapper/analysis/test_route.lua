@@ -173,26 +173,26 @@ setMapUserData = function(k, v) UD[k] = v end
 getMapUserData = function(k) return UD[k] end
 elro.hidBlock = nil ; elro.hidden = {}
 elro.current = 1
-elro.sent_push("climb bifrost")
+elro.sent_push("climb rainbow")
 out(500, "X")
-eq(#elro.hidden, 1, "the bifrost is noted")
+eq(#elro.hidden, 1, "the rainbow is noted")
 elro.cmd_hidden("block 1")
 eq(#elro.hidden, 0, "block takes it off the list")
-eq(UD["elro.hidblock"], "1\tclimb bifrost", "...and keeps the block with the map")
+eq(UD["elro.hidblock"], "1\tclimb rainbow", "...and keeps the block with the map")
 elro.current = 1
-elro.sent_push("climb bifrost")
+elro.sent_push("climb rainbow")
 out(501, "X")
 eq(#elro.hidden, 0, "the same commands from the same room are not noted, wherever they lead")
 elro.current = 2
-elro.sent_push("climb bifrost")
+elro.sent_push("climb rainbow")
 out(502, "X")
 eq(#elro.hidden, 1, "...from another room they are")
 -- a blocked way the game reports with its room (an ordinary special exit) is not drawn either
 elro.current = 1
-elro.nmp_room({ id = 503, from = 1, dir = "climb bifrost", name = "Bridge", area = "maze", exits = "down" })
+elro.nmp_room({ id = 503, from = 1, dir = "climb rainbow", name = "Bridge", area = "maze", exits = "down" })
 eq(elro.smap["1:503"], nil, "a blocked command is not recorded as a special exit")
 elro.hidBlock = nil
-eq(elro.hid_blocks()["1\tclimb bifrost"], true, "the block is read back from the map")
+eq(elro.hid_blocks()["1\tclimb rainbow"], true, "the block is read back from the map")
 elro.cmd_hidden("unblock 1")
 eq(UD["elro.hidblock"], "", "unblock takes it off")
 

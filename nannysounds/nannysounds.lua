@@ -5,7 +5,7 @@
 
 NannySounds = NannySounds or {}
 local G = NannySounds
-G.VERSION = "0.10.0"
+G.VERSION = "0.11.0"
 
 G.EXAMPLES = 3     -- lines kept per cue, the first ones seen
 G.SAVE_AFTER = 30  -- s: counts are written this long after a change

@@ -4,7 +4,7 @@
 
 elro = elro or {}
 elro.CHANGES = {
-  { version = "next", items = {
+  { version = "0.14.0", date = "2026-12-12", items = {
     { "maphidden lists the hidden ways you walked this session (a climb or a lever the game reports with no room to come from), each with the commands you sent, all the way through rooms the map does not show (a hall of portals); keep one as a one-way exit or forget it. Nothing is drawn until you keep it. With NannyBasics they show on the banner in the room they start from, dashed: right-click to keep or forget.", "maphelp maphidden" },
     { "A hidden way is noted with only the commands that moved you: one whose prompt came back with no room shown (a spell in a fight, a look) is left out.", "maphelp maphidden" },
     { "'maphidden block' forgets a hidden way and never notes or draws those commands from that room again, wherever they lead, for a bridge that moves. The blocks are kept with the map; 'maphidden blocked' lists them.", "maphelp maphidden" },
