@@ -10,7 +10,8 @@ players who do not want sound do not download it.
     nanny sfx off
     nanny sfx volume 15       overall volume, 0 to 100
     nanny sfx others 45       other people's fights, as a share of that
-    nanny sfx combat off      likewise 'events' (death, wield, wear, login) and 'souls'
+    nanny sfx combat off      likewise 'events' (death, wield, wear, login, eating, drinking,
+                              magic healing) and 'souls'
     nanny sfx reverb off      no echo in caves and indoors
     nanny sfx voices off      no grunts and cries
     nanny sfx voice female    your own voice: male, female, off, or auto (learned)
@@ -53,6 +54,13 @@ female, slimes and golems not at all, everyone else male. Your own voice is lear
 own emotes, since the game names your pronoun in their cue; until then you are silent, or set
 it with `nanny sfx voice male|female`.
 
+## Eating, drinking and healing
+
+The game sends no cue for these, so they come from GMCP Char.Vitals: when you are fuller you
+hear yourself eat, when you are wetter a soft drink, and when you are also drunker something
+strong, with the mug set down and now and then a burp. A rise in health saturation is magic
+healing and chimes; other healing makes no sound.
+
 ## Several profiles
 
 With more than one profile open, only the one in front makes sounds; the others go quiet and
@@ -75,7 +83,8 @@ fire and the odd creak; a shop has a ticking clock, a small fire and the street 
 wall; deeper inside (three rooms in, or a room with four ways out) it is a large hall, with
 steps and doors far off in a long echo; a holy room is a church with chant, an unholy one a
 dark chapel. Buying or selling in a shop makes coins change hands, two handfuls for a sum of a
-thousand or more.
+thousand or more. A place that heals, an inn, a temple or a spring, keeps its own sound and
+has a warm hum over it, with a soft chime now and then.
 
 Each place is a ninety-second loop with no audible seam, and short sounds over it now and then
 (a bird call, a drip, a wave, a gust) so the loop does not sound the same each time round. When

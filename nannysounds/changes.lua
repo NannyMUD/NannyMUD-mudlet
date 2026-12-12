@@ -4,6 +4,11 @@
 
 NannySounds = NannySounds or {}
 NannySounds.CHANGES = {
+  { version = "next", items = {
+    { "A place that heals keeps its own sound and has a warm hum over it, with a soft chime now and then.", "nanny sfx ambience" },
+    { "Eating, a soft drink, something strong and magic healing each have a sound, from what your vitals say rose; other healing makes none.", "nanny sfx" },
+    { "The credits name the right author for several sounds, and list one that was missing.", nil },
+  } },
   { version = "0.13.0", date = "2026-12-11", own = "0.10.0, for testing", items = {
     { "First release: sounds for the game's own cues. Hits and misses graded by how hard they land, a whole heartbeat's blows as one sound, spells, deaths, wielding and wearing, logins and emotes, each sound one of several so it does not repeat. Off until you turn it on.", "nanny sfx" },
     { "Voices in your own fight: you grunt as you swing and cry out when hit hard; your foe sounds like what it is, from its name (an orc guttural, a wolf bestial, a ghost ghostly). A kill is an \"oof\", a soft fall and a puff as it vanishes.", "nanny sfx voice" },

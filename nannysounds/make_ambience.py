@@ -39,14 +39,15 @@ FAR = 'highpass=f=180,lowpass=f=600,aecho=0.8:0.6:70|130:0.35|0.25'   # voices f
 COINS = [X + 'coins/*']
 BED_LOUD = {'indoors': 0.035, 'hall': 0.022, 'town': 0.055, 'town_night': 0.05, 'town_morning': 0.05,
             'town_evening': 0.05, 'uncharted': 0.06,
-            'church': 0.06, 'chapel': 0.06, 'shop': 0.035}
+            'church': 0.06, 'chapel': 0.06, 'shop': 0.035, 'heal': 0.04}
 INTRO, OVER = 4.0, 0.3   # s: <bed>_in.ogg fades the bed in, then overlaps the loop's start
 
 # the echo a bed is heard in: reverb time, how dark, how much of it
 SPACE = {'church': {'rt60': 4.5, 'dark': 0.35, 'wet': 0.8},
          'chapel': {'rt60': 4.0, 'dark': 0.2, 'wet': 0.8},
-         'hall': {'rt60': 2.2, 'dark': 0.3, 'wet': 0.7}}
-BED_SPACE = {'church': 'church', 'chapel': 'chapel', 'hall': 'hall'}
+         'hall': {'rt60': 2.2, 'dark': 0.3, 'wet': 0.7},
+         'heal': {'rt60': 3.5, 'dark': 0.25, 'wet': 0.6}}
+BED_SPACE = {'church': 'church', 'chapel': 'chapel', 'hall': 'hall', 'heal': 'heal'}
 
 # bed -> layers: ('bed', patterns, gain) runs throughout, ('scatter', patterns, gain, per minute),
 # ('loop', patterns, gain) one short loop repeated whole, for what keeps time like a clock
@@ -125,6 +126,9 @@ BEDS = {
                    'lowpass=f=700'),
                   ('bed', [D + 'low-rumbling-176033.mp3'], 0.2),
                   ('scatter', GUSTS, 0.35, 0.8)],
+    # a place that heals, whatever kind: played over its own bed, a warm hum and a soft chime now
+    # and then, made here
+    'heal': [('synth', 'pad', 1.0), ('synth', 'chimes', 0.5)],
     'unholy': [('bed', [X + 'independent_nu_ljudbank-atmosphere_moody/*/atmoseerie0*.flac',
                         D + 'freezer_0.ogg'], 1.0),
                ('scatter', [X + 'backgrounds_0/Background Growl.mp3'], 0.3, 0.3)],
@@ -162,37 +166,41 @@ CREDITS = """The ambience under game/amb/, put together by make_ambience.py from
   pauliuw, Forest bird sounds and Background voices (CC0):
     https://opengameart.org/content/forest-bird-sounds  https://opengameart.org/content/background-voices
   isaiah658, Ambient Bird Sounds (CC0): https://opengameart.org/content/ambient-bird-sounds
-  qubodup after koertes, Birdsong background loop (CC-BY 3.0):
+  koertes, Birdsong background loop (CC-BY 3.0):
     https://opengameart.org/content/birdsong-background-loop
-  qubodup, Chirp loop (CC-BY 3.0): https://opengameart.org/content/chirp-loop
-  qubodup, Dripping water loop (CC0): https://opengameart.org/content/dripping-water-loop
-  qubodup after Independent.nu, 4 Atmospheric ghostly loops (CC0):
+  Tim Mortimer, Chirp loop (CC-BY 3.0): https://opengameart.org/content/chirp-loop
+  Independent.nu, Dripping water loop (CC0): https://opengameart.org/content/dripping-water-loop
+  Independent.nu, 4 Atmospheric ghostly loops (CC0):
     https://opengameart.org/content/4-atmospheric-ghostly-loops
   HaelDB, Creepy Forest (F) (OGA-BY 3.0): https://opengameart.org/content/creepy-forest-f
   Wolfgang_, Crickets Ambient Noise (CC0): https://opengameart.org/content/crickets-ambient-noise-loopable
   aj-0, Bird, cricket, frog and mosquito sounds (CC0):
     https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds
-  lamoot, Ambient Bird, Cricket and Frog; Ambient Water Drips; Ambient Mountain, River, Wind and
-    Forest and Waterfall (CC-BY 3.0): https://opengameart.org/users/lamoot
+  Blender Foundation, sounds from Yo Frankie! put up by lamoot: Ambient Bird, Cricket and Frog;
+    Ambient Water Drips; Ambient Mountain, River, Wind and Forest and Waterfall (CC-BY 3.0):
+    https://opengameart.org/content/ambient-bird-cricket-and-frog
+    https://opengameart.org/content/ambient-water-drips
+    https://opengameart.org/content/ambient-mountain-river-wind-and-forest-and-waterfall
   LokiF, Swamp Environment Audio (CC0): https://opengameart.org/content/swamp-environment-audio
-  Dark Cavern Ambient (CC0): https://opengameart.org/content/dark-cavern-ambient
-  Loopable Dungeon Ambience (CC0): https://opengameart.org/content/loopable-dungeon-ambience
+  Paul Wortmann, Dark Cavern Ambient (CC0): https://opengameart.org/content/dark-cavern-ambient
+  JaggedStone, Loopable Dungeon Ambience (CC0): https://opengameart.org/content/loopable-dungeon-ambience
   kindland, Forgoten tomb ambience (CC0): https://opengameart.org/content/forgoten-tomb-ambience
   congusbongus, Abandoned passages (CC0):
     https://opengameart.org/content/abandoned-passages-horror-ambience-loop
   RandomMind, Sea and river wave sounds (CC0): https://opengameart.org/content/sea-and-river-wave-sounds
-  River at 8pm (CC0): https://opengameart.org/content/river-at-8pm
+  RawGames, River at 8pm (CC0): https://opengameart.org/content/river-at-8pm
   kurt, Stream Sounds (CC-BY 3.0): https://opengameart.org/content/stream-sounds
-  Beach Ocean Waves and Water Waves, from Freesound (CC0):
+  jasinski and transitking, Beach Ocean Waves and Water Waves, from Freesound (CC0):
     https://opengameart.org/content/beach-ocean-waves  https://opengameart.org/content/water-waves
   lukerustltd, wind1 (CC0): https://opengameart.org/content/wind1
   bashar3a, Mild Wind Background Noise (CC0): https://opengameart.org/content/mild-wind-background-noise
-  Wind (CC0): https://opengameart.org/content/wind
-  wind whoosh loop (CC0): https://opengameart.org/node/98839
+  IgnasD, Wind (CC0): https://opengameart.org/content/wind
+  SketchMan3, wind whoosh loop (CC0): https://opengameart.org/node/98839
   sharm, Breeze (CC-BY 3.0): https://opengameart.org/content/breeze
   Flixberry Entertainment, Strong Wind Blowing (CC-BY 4.0):
     https://opengameart.org/content/strong-wind-blowing
-  Storm Arwen 2022 (CC0): https://opengameart.org/node/151172
+  Tsorthan Grove, Storm Arwen 2022 (CC0): https://opengameart.org/node/151172
+  Musheran, Low Rumbling (CC0): https://opengameart.org/content/low-rumbling
   AntumDeluge, Tree Creaking and Fire Crackling (CC0):
     https://opengameart.org/content/tree-creaking  https://opengameart.org/content/fire-crackling
   pagdev, Fireplace Sound loop (CC0): https://opengameart.org/content/fireplace-sound-loop
@@ -204,11 +212,11 @@ CREDITS = """The ambience under game/amb/, put together by make_ambience.py from
     https://opengameart.org/content/dog-barking-mono  https://opengameart.org/content/random-sounds-samples
   beardalaxy, Catacombs Chanting Loop (CC0): https://opengameart.org/node/165326
   pauliuw, Dog sounds (CC0): https://opengameart.org/content/dog-sounds
-  qubodup, Church Bell (CC-BY-SA 3.0): https://opengameart.org/node/3481
+  Ulrich Metzner, Church Bell, cut by qubodup (CC-BY-SA 3.0): https://opengameart.org/node/3481
     (the town's spot sounds made with it are shared under CC-BY-SA 3.0 too)
   TinyWorlds, Different steps on wood, stone, leaves, gravel and mud (CC0):
     https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
-  congusbongus, Horse gallop on different surfaces: https://opengameart.org/node/167525
+  congusbongus, Horse gallop on different surfaces (CC-BY 4.0): https://opengameart.org/node/167525
     after D4XX (CC0), Twigy233 (CC-BY 4.0) and moodyfingers (CC-BY 4.0) on Freesound
   themightyglider, Hammer on Anvil (CC0): https://opengameart.org/content/hammer-on-anvil
   vishwajai, Blacksmith's Hammer (CC0): https://opengameart.org/content/blacksmiths-hammer
@@ -315,6 +323,11 @@ def make_bed(ffmpeg, root, name, layers, rnd):
     frames = int((LENGTH + XF) * RATE)
     mixl = [0.0] * (2 * frames)
     for spec in layers:
+        if spec[0] == 'synth':
+            lay = SYNTH[spec[1]](rnd, frames)
+            for i in range(len(mixl)):
+                mixl[i] += lay[i] * spec[2]
+            continue
         paths = files(root, spec[1])
         if spec[0] == 'bed':
             durs = [duration(ffmpeg, p) for p in paths]
@@ -386,6 +399,55 @@ def in_space(ffmpeg, s, space):
     out = decode(ffmpeg, dst)
     shutil.rmtree(tmp)
     return out + [0.0] * max(0, len(s) - len(out))
+
+# ---- beds made here ----
+
+# a major chord low in the voice, A with E and C sharp
+PAD_NOTES = (110.0, 164.81, 220.0, 277.18, 329.63)
+CHIME_NOTES = (659.25, 739.99, 880.0, 987.77, 1108.73, 1318.51)   # A major pentatonic, high
+
+def pad(rnd, frames):
+    """stereo: the chord in soft sines, each note swelling on its own slow breath, a little
+    apart in the two ears"""
+    out = [0.0] * (2 * frames)
+    for f in PAD_NOTES:
+        g = 0.5 if f < 200 else 0.3
+        per, ph = rnd.uniform(9.0, 21.0), rnd.uniform(0, 2 * math.pi)
+        for c, df in ((0, -0.12), (1, 0.12)):
+            w, p = 2 * math.pi * (f + df) / RATE, rnd.uniform(0, 2 * math.pi)
+            for i in range(frames):
+                breath = 0.55 + 0.45 * math.sin(2 * math.pi * i / RATE / per + ph)
+                out[2 * i + c] += math.sin(w * i + p) * g * breath
+    return out
+
+def chime(f, n):
+    """one struck note: the tone and two faint bright partials, dying away"""
+    out = [0.0] * n
+    for k, a, d in ((1.0, 1.0, 1.6), (2.76, 0.25, 0.6), (5.4, 0.1, 0.25)):
+        w = 2 * math.pi * f * k / RATE
+        for i in range(n):
+            t = i / RATE
+            out[i] += math.sin(w * i) * a * math.exp(-t / d) * min(1.0, t / 0.004)
+    return out
+
+def chimes(rnd, frames):
+    """a soft chime, sometimes two notes, every 10 to 20 s, panned about"""
+    out, at = [0.0] * (2 * frames), rnd.uniform(2.0, 8.0)
+    n = int(5.0 * RATE)
+    while at < frames / RATE:
+        for j in range(rnd.choice((1, 1, 2))):
+            s = chime(rnd.choice(CHIME_NOTES), n)
+            pan, g = rnd.uniform(-0.6, 0.6), rnd.uniform(0.5, 1.0)
+            gl, gr = g * math.sqrt((1 - pan) / 2) * 1.41, g * math.sqrt((1 + pan) / 2) * 1.41
+            start = int((at + j * rnd.uniform(0.3, 0.6)) * RATE)
+            for i, x in enumerate(s):
+                k = (start + i) % frames
+                out[2 * k] += x * gl
+                out[2 * k + 1] += x * gr
+        at += rnd.uniform(10.0, 20.0)
+    return out
+
+SYNTH = {'pad': pad, 'chimes': chimes}
 
 # ---- spots made here ----
 

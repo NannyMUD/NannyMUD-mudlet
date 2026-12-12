@@ -76,6 +76,10 @@ POOLS = {
     'door':       [KEN + 'doorOpen_*.ogg', KEN + 'doorClose_*.ogg'],
     'break':      [RPG + 'inventory/metal-ringing.wav', KEN + 'metalPot*.ogg'],
     'burp':       [RPG + 'misc/burp.wav'],
+    # eating, drinking and magic healing
+    'gulp':       [RPG + 'inventory/bubble*.wav'],
+    'mug':        [RPG + 'inventory/wood-small.wav'],
+    'heal':       [MAGIC + 'Healing Spell Impact *.wav', JC + 'Healing Chime_0*.wav'],
     # voices: what each kind of fighter sounds like swinging, hurt and dying
     'male_effort':     [VO + 'effort-sounds-male-audio-pack/*_effort_grunt_male.wav',
                         VO + 'male-gruntyelling-sounds/*/*/3grunt*.wav'],
@@ -101,7 +105,8 @@ SLICED = {
 }
 MAXLEN = {'fire': 1.1, 'cold': 1.1, 'electricity': 1.1, 'magic': 1.0, 'drain': 0.9,
           'door': 1.0, 'break': 0.9, 'male_effort': 0.9, 'male_pain': 0.9, 'guttural_grunt': 0.8,
-          'beast_grunt': 0.9, 'spirit_grunt': 0.9, 'fall': 0.5, 'poof': 1.4}
+          'beast_grunt': 0.9, 'spirit_grunt': 0.9, 'fall': 0.5, 'poof': 1.4, 'gulp': 0.4,
+          'mug': 0.4, 'heal': 2.2}
 DEFAULT_MAX = 0.75
 
 CREDITS = """The sounds under game/ for the game's own sound cues, put together by make_pack.py from:
@@ -119,7 +124,8 @@ CREDITS = """The sounds under game/ for the game's own sound cues, put together 
   qubodup, Impact (CC0): https://opengameart.org/content/impact
   TinyWorlds, 5 Hit Sounds + Dying (CC0): https://opengameart.org/content/5-hit-sounds-dying
   Independent.nu, 37 hits/punches (CC0): https://opengameart.org/node/2558
-  MedicineStorm, Medieval sound effects: Weapon impacts (CC0): https://opengameart.org/node/146863
+  Ben Jaszczak and Brian Nelson, put up by MedicineStorm, Medieval sound effects: Weapon impacts
+    (CC0): https://opengameart.org/node/146863
   StarNinjas, 20 Sword Sound Effects (CC0): https://opengameart.org/node/122900
 
 The voices under game/voice_*:
@@ -129,7 +135,7 @@ The voices under game/voice_*:
     https://opengameart.org/content/damage-sounds-male-audio-pack
   PlumpDev, Female Gruntwork 1 (CC-BY-SA 4.0): https://opengameart.org/content/female-gruntwork-1
   HaelDB, Male Grunt/Yelling sounds (OGA-BY 3.0): https://opengameart.org/content/male-gruntyelling-sounds
-  qubodup and michelbaradari, 15 monster grunt/pain/death sounds (CC-BY 3.0):
+  Michel Baradari, 15 monster grunt/pain/death sounds (CC-BY 3.0):
     https://opengameart.org/content/15-monster-gruntpaindeath-sounds
   Ogrebane, Monster Sound Effects Pack and Monster Sound Effects 2 (CC0):
     https://opengameart.org/content/monster-sound-effects-pack
@@ -333,6 +339,56 @@ class Maker:
         layers.append((self.p(self.take('poof'), 0.95, 1.1), t + int(0.08 * RATE), 0.5))
         return mix(layers)
 
+    def eat(self):
+        """two or three soft crunching bites"""
+        layers, t = [], 0
+        for k in range(self.rnd.choice((2, 3))):
+            layers.append((self.p(self.take('bite'), 0.72, 0.88), t, 1.0 - 0.2 * k))
+            t += int(self.rnd.uniform(0.26, 0.36) * RATE)
+        return mix(layers)
+
+    def glunk(self):
+        """the throat's part of a swallow: a short low tone falling in pitch"""
+        n, ph, out = int(0.13 * RATE), 0.0, []
+        f0, f1 = self.rnd.uniform(230, 290), self.rnd.uniform(130, 160)
+        for i in range(n):
+            t = i / RATE
+            ph += 2 * math.pi * (f1 + (f0 - f1) * math.exp(-t / 0.04)) / RATE
+            out.append(math.sin(ph) * min(1.0, t / 0.005) * math.exp(-t / 0.035))
+        return out
+
+    def gulps(self, n):
+        layers, t = [], 0
+        for _ in range(n):
+            layers.append((self.p(self.take('gulp'), 0.5, 0.65), t, 0.55))
+            layers.append((self.glunk(), t, 0.7))
+            t += int(self.rnd.uniform(0.34, 0.44) * RATE)
+        return layers, t
+
+    def exhale(self):
+        """a soft, satisfied breath out"""
+        n, y, out = int(0.55 * RATE), 0.0, []
+        for i in range(n):
+            t = i / RATE
+            y += 0.08 * (self.rnd.gauss(0, 1) - y)
+            out.append(y * min(1.0, t / 0.08) * math.exp(-max(0.0, t - 0.08) / 0.15))
+        peak = max(abs(v) for v in out) or 1
+        return [v / peak for v in out]
+
+    def drink(self):
+        """a soft drink: two or three gulps and a breath out"""
+        layers, t = self.gulps(self.rnd.choice((2, 3)))
+        layers.append((self.exhale(), t, 0.3))
+        return mix(layers)
+
+    def booze(self):
+        """something strong: gulps, the mug set down, and now and then a burp"""
+        layers, t = self.gulps(self.rnd.choice((2, 3)))
+        layers.append((self.p(self.take('mug'), 0.85, 1.0), t, 0.6))
+        if self.rnd.random() < 0.4:
+            layers.append((self.p(self.take('burp'), 0.95, 1.2), t + int(0.45 * RATE), 0.45))
+        return mix(layers)
+
 def sets(m):
     """set name -> a function making one sound of it"""
     s = {}
@@ -361,6 +417,11 @@ def sets(m):
         s['voice_%s_pain' % who] = (lambda p=pain: m.plain(p, 0.96, 1.04))
         s['voice_%s_death' % who] = (lambda p=pain: m.death(p))
     s['voice_beast_effort'] = lambda: m.plain(m.rnd.choice(('beast_grunt', 'beast_snarl')), 0.94, 1.06)
+    # last, so the sets before them come out as they did
+    s['eat'] = m.eat
+    s['drink'] = m.drink
+    s['drink_alcohol'] = m.booze
+    s['heal_magic'] = lambda: m.plain('heal', 0.97, 1.03)
     return s
 
 # how many of each voice: the commonest get the most

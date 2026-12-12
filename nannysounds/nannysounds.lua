@@ -241,6 +241,7 @@ G.AMB_FADE = 3500  -- ms, an old bed fading away
 G.AMB_INTRO = 4.0  -- s, a new bed rising from <bed>_in.ogg before its loop takes over
 
 G.AMB_UNDER = 0.5  -- the second bed's share
+G.AMB_HEAL = 0.7   -- the share of the hum over a place that heals, whatever its own bed
 G.AMB_ALONE = { cave = true, unholy = true, plain = true }
 G.HALL_RUN, G.HALL_EXITS = 3, 4   -- indoor rooms in a row, or exits, that make a large hall
 
@@ -340,18 +341,21 @@ end
 -- start the right beds for here, fading away those that are no longer
 G.playing = G.playing or {}   -- music key -> true
 function G.amb_update()
-  local bed, second
+  local bed, second, heal
   if G.cfg.on and G.cfg.ambience and G.focused then
     bed, second = G.amb_of(G.terrain, G.big)
     if not bed and G.offmap then bed = "uncharted" end
+    for _, t in ipairs(type(G.terrain) == "table" and G.terrain or {}) do
+      if t == "heal" then heal = G.amb_file("heal") and "heal" end
+    end
   end
   bed, second = as_now(bed), as_now(second)
   if not bed then second = nil end
   local want = {}
+  local function share(k) return math.max(1, math.floor(G.amb_volume() * k + 0.5)) end
   if bed then want["nannysounds_" .. bed] = { bed, G.amb_volume() } end
-  if second then
-    want["nannysounds_" .. second .. "_under"] = { second, math.max(1, math.floor(G.amb_volume() * G.AMB_UNDER + 0.5)) }
-  end
+  if second then want["nannysounds_" .. second .. "_under"] = { second, share(G.AMB_UNDER) } end
+  if heal then want.nannysounds_heal_over = { heal, share(G.AMB_HEAL) } end
   for key in pairs(G.playing) do
     if not want[key] then
       stop(key)
@@ -364,7 +368,7 @@ function G.amb_update()
       G.playing[key] = true
     end
   end
-  G.amb, G.amb2 = bed, second
+  G.amb, G.amb2, G.heal = bed, second, heal
   if bed then G.amb_next() end
 end
 
@@ -622,6 +626,23 @@ if type(tempRegexTrigger) == "function" then
   end
 end
 
+-- eating, drinking and magic healing, from what Char.Vitals says rose: drink that makes you
+-- drunker is strong, other drink soft; health saturation rises only from magic healing, and
+-- other healing makes no sound
+G.MEAL_VOL, G.HEAL_VOL = 55, 60
+function G.vitals(v)
+  if type(v) ~= "table" then return end
+  local last, now = G.lastVitals, {}
+  for _, k in ipairs({ "tox", "soak", "full", "hsat" }) do now[k] = tonumber(v[k]) end
+  G.lastVitals = now
+  if not last or not (G.cfg.on and G.cfg.events) then return end
+  local function up(k) return now[k] and last[k] and now[k] > last[k] end
+  if up("tox") then G.emit("drink_alcohol", G.MEAL_VOL, "mine")
+  elseif up("soak") then G.emit("drink", G.MEAL_VOL, "mine")
+  elseif up("full") then G.emit("eat", G.MEAL_VOL, "mine") end
+  if up("hsat") then G.emit("heal_magic", G.HEAL_VOL, "mine") end
+end
+
 -- ---- command ----
 
 local function say(s) cecho("\n<cyan>[nanny]: " .. s .. "\n<reset>") end
@@ -719,9 +740,13 @@ if type(registerAnonymousEventHandler) == "function" then
   end)
   if G.timeH then pcall(killAnonymousEventHandler, G.timeH) end
   G.timeH = registerAnonymousEventHandler("gmcp.Nanny.Time", function() NannySounds.amb_update() end)
+  if G.vitalsH then pcall(killAnonymousEventHandler, G.vitalsH) end
+  G.vitalsH = registerAnonymousEventHandler("gmcp.Char.Vitals", function()
+    NannySounds.vitals(type(gmcp) == "table" and gmcp.Char and gmcp.Char.Vitals)
+  end)
   if G.offH then pcall(killAnonymousEventHandler, G.offH) end
   G.offH = registerAnonymousEventHandler("sysDisconnectionEvent", function()
-    NannySounds.terrain = nil
+    NannySounds.terrain, NannySounds.lastVitals = nil, nil
     NannySounds.amb_update()
   end)
   if G.connH then pcall(killAnonymousEventHandler, G.connH) end

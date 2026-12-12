@@ -439,6 +439,25 @@ G.room({ num = 12 })
 eq(music[#music][1], "stop", "on the map with no terrain: quiet")
 eq(next(G.playing), nil, "nothing left playing")
 eq(G.amb, nil, "no bed")
+
+-- a place that heals: its own bed, and the hum over it
+music = {}
+G.room({ num = 30, terrain = { "urban", "indoors", "heal" } })
+vols = {}
+for _, m in ipairs(music) do if m[1] == "play" then vols[m[2].name:match("amb[/\\]([%w_]+)%.ogg$")] = m[2].volume end end
+eq(G.amb, "indoors", "an inn is still a room")
+eq(G.heal, "heal", "and it heals")
+eq(vols.heal, 28, "the hum at its share")
+eq(G.playing.nannysounds_heal_over, true, "under a key of its own")
+G.room({ num = 31, terrain = { "forest", "heal" } })
+eq(G.amb, "forest", "a healing spring in the forest is the forest")
+eq(G.playing.nannysounds_heal_over, true, "the hum goes on")
+G.room({ num = 32, terrain = { "heal" } })
+eq(G.amb == nil and G.heal, "heal", "nothing but the healing: the hum alone")
+G.room({ num = 33, terrain = { "forest" } })
+eq(G.heal, nil, "out of it")
+eq(G.playing.nannysounds_heal_over, nil, "the hum fades")
+G.room({ num = 12 })
 G.cfg.ambience = false
 G.room({ terrain = { "forest" } })
 eq(G.amb, nil, "ambience off")
@@ -463,6 +482,32 @@ G.cfg.events = false
 sale("You got 120 coins in total.", "120")
 eq(#played, 3, "events off: quiet")
 G.cfg.events = true
+
+-- eating, drinking and magic healing, from the vitals
+local function set_of(p) return p and p.name:match("([%w_]+)[/\\]%d+%.ogg$") end
+local base = { tox = 0, soak = 10, full = 10, hsat = 0, hp = 50 }
+local function vit(ch) local v = {} for k, x in pairs(base) do v[k] = ch[k] or x end ; return v end
+local keep = played
+played, G.recent, G.lastVitals = {}, {}, nil
+G.vitals(vit({ soak = 40 }))
+eq(#played, 0, "the first reading only sets where things stand")
+G.vitals(vit({ soak = 40, full = 30 }))
+eq(set_of(played[1]), "eat", "fuller: eating")
+G.vitals(vit({ soak = 60, full = 30 }))
+eq(set_of(played[2]), "drink", "wetter: a soft drink")
+G.vitals(vit({ soak = 70, full = 30, tox = 20 }))
+eq(set_of(played[3]), "drink_alcohol", "drunker too: something strong")
+eq(#played, 3, "one drink, not two")
+G.vitals(vit({ soak = 70, full = 30, tox = 20, hsat = 15 }))
+eq(set_of(played[4]), "heal_magic", "health saturation rises: magic healing")
+G.vitals(vit({ soak = 70, full = 30, tox = 20, hsat = 15, hp = 90 }))
+eq(#played, 4, "other healing: nothing")
+G.vitals(vit({ soak = 50, full = 20, tox = 10, hsat = 5 }))
+eq(#played, 4, "wearing off: nothing")
+G.cfg.events = false
+G.vitals(vit({ full = 90 }))
+eq(#played, 4, "events off: quiet")
+G.cfg.events, played = true, keep
 
 -- only the profile in front sounds
 eq(G.focused, true, "in front until told otherwise")
