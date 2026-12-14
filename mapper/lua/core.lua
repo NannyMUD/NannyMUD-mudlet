@@ -4669,7 +4669,11 @@ end
 function elro.on_prompt()
   local h, nxt = elro.sent_pop(), elro.sentQ[1]
   if h and h.hid then elro.hid_answered(h.hid) end
-  if h and nxt and nxt.at - h.at <= elro.promptBurstMs and elro.prompts_on()
+  -- only a bare '>': a prompt with anything in it (a pager, a weapon's state) is always shown
+  local bare = type(line) == "string" and line:find("^%s*>%s*$") ~= nil
+  -- an empty Enter asks for a prompt
+  local asked = h and h.cmd:find("%S") == nil
+  if bare and not asked and h and nxt and nxt.at - h.at <= elro.promptBurstMs and elro.prompts_on()
      and type(deleteLine) == "function" then
     deleteLine()
   end

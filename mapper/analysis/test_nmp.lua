@@ -205,6 +205,7 @@ deleteLine = function() gagged = gagged + 1 end
 elro.promptsOn = true
 local function prompts(n) gagged = 0 ; for _ = 1, n do elro.on_prompt() end return gagged end
 clock = 5000
+line = "> "
 elro.sentQ = {}
 elro.sent_push("n") ; elro.sent_push("e") ; elro.sent_push("crawl se")
 eq(prompts(3), 2, "a burst of three: the first two prompts are hidden")
@@ -215,6 +216,18 @@ elro.sent_push("password")              -- never answered by a prompt
 clock = clock + 3000
 elro.sent_push("look")
 eq(prompts(1), 0, "an unanswered command seconds earlier does not hide the next prompt")
+elro.sentQ = {}
+elro.sent_push("") ; elro.sent_push("") ; elro.sent_push("")
+eq(prompts(3), 0, "empty Enters in a row: every prompt shown")
+elro.sentQ = {}
+elro.sent_push("n") ; elro.sent_push("e") ; elro.sent_push("s") ; elro.sent_push("w")
+line = "*Press return for more or q to end. >"
+eq(prompts(1), 0, "a pager in a burst is shown")
+line = "[Tide 1 Running]>"
+eq(prompts(1), 0, "a prompt with anything in it is shown")
+line = "  >  "
+eq(prompts(1), 1, "a bare prompt in a burst is hidden")
+line = nil
 elro.sentQ = {}
 elro.promptsOn = false
 elro.sent_push("n") ; elro.sent_push("e")
