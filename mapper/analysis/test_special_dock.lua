@@ -82,6 +82,22 @@ local out4 = elro.special_assemble({ col, hut2 }, adj)
 eq(#out4, 1, "the hut docks")
 eq(out4[1].coord[600][1] < 0, true, "...on the open west side, not through the wall")
 
+-- levels: the anchor is on a floor stacked over the same wall; the wall is on another level
+-- and blocks nothing there, so the hut docks, on the anchor's level
+local tower = { coord = {} }
+elro._vertZ = {}
+id = 700
+for i = -6, 6 do for j = -6, 6 do tower.coord[id] = { j, i } ; adj[id] = {} ; elro._vertZ[id] = 0 ; id = id + 1 end end
+tower.coord[900] = { 0, 0 } ; adj[900] = {} ; elro._vertZ[900] = 1
+local hut3 = { coord = { [950] = { 0, 0 } } }
+adj[950] = {} ; elro._vertZ[950] = 0
+elro.smap = { ["900:950"] = "out", ["950:900"] = "in" }
+elro.smap_index_dirty()
+local out5 = elro.special_assemble({ tower, hut3 }, adj)
+eq(#out5, 1, "a floor over a crowded level still docks its typed exit")
+eq(elro._vertZ[950], 1, "...and the docked room is on the anchor's level")
+elro._vertZ = {}
+
 -- the knob
 elro.specialDock = false
 eq(#elro.special_assemble({ big, small }, adj), 2, "specialDock = false leaves the groups alone")

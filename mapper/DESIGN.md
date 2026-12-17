@@ -437,7 +437,7 @@ already had a real vertical into it; a typed link never outranks a real one.
 **Docking (special.lua, `elro.special_assemble`, knob `specialDock`).** After `vert_assemble`
 has docked the up/down-linked components, the groups it returns are handed to a second pass
 that docks the two groups a recorded typed exit joins: the smaller group moves so that its
-exit room sits at the nearest free offset from the anchor room, tried in rings 3 to 6.
+exit room sits at the nearest free offset from the anchor room, tried in rings 3 to 8.
 Verticals go first because a vertical is geometry (up is a direction, the 1:2 offset encodes
 it) and a typed exit has none; a pair already in one group after the vertical pass needs
 only the line. No offset in the table is a compass direction, a 45, or the 1:2 of a vertical,
@@ -447,7 +447,10 @@ the anchor to the exit room, so that segment may pass through no room and cross 
 edge, else the group lands "near" and the line still cuts across geometry (the first version
 did exactly that). Among the slots of the nearest ring that pass, the most open one wins (free
 cells in the 5x5 around the landing), so a group goes to the anchor's open side rather than
-into the first hole. ⛔ `G.seg` rasterises only axis and 45 runs and every offset here is
+into the first hole. Occupancy is per level: the exit room lands on the anchor's level, and
+each level of the moved group need only clear the same level of the anchor's group. A floor
+stacked over a crowded level used to find every slot taken by the rooms beneath it, which left
+a church steeple off its attic in the shelf row. ⛔ `G.seg` rasterises only axis and 45 runs and every offset here is
 neither, so the run is sampled four times per cell as `vert_foot` does. A room boxed in on
 every side has no clear line and its typed exit is declined, which is right: nothing can be
 drawn to it truthfully. Nothing fits, the pair is declined

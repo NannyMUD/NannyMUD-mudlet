@@ -100,21 +100,47 @@ local function openness(G, tx, ty)
   return n
 end
 
+local function level(r) return elro._vertZ and elro._vertZ[r] or 0 end
+
+-- Occupancy kept per level: a floor stacked above or below blocks nothing on this one.
+-- G.lv[z] holds the level's cells, edge cells and edges; returns the footprints by level.
 local function rebuild(G, adj)
-  local rooms = {}
+  local rooms, byZ = {}, {}
   for r in pairs(G.coord) do rooms[#rooms + 1] = r end
   table.sort(rooms)
-  local f = vert_foot(rooms, G.coord, adj)
-  G.cell, G.ecell, G.seg = {}, {}, f.seg
-  for _, c in ipairs(f.cell) do G.cell[c[1] .. ":" .. c[2]] = true end
-  for _, c in ipairs(f.ecell) do G.ecell[c[1] .. ":" .. c[2]] = true end
-  G.minx, G.miny, G.maxx, G.maxy = f.minx, f.miny, f.maxx, f.maxy
-  G.rooms = rooms
-  return f
+  for _, r in ipairs(rooms) do
+    local z = level(r)
+    byZ[z] = byZ[z] or { rooms = {}, lc = {} }
+    table.insert(byZ[z].rooms, r)
+    byZ[z].lc[r] = G.coord[r]
+  end
+  G.lv, G.rooms = {}, rooms
+  local feet = {}
+  for z, B in pairs(byZ) do
+    local f = vert_foot(B.rooms, B.lc, adj)
+    local L = { cell = {}, ecell = {}, seg = f.seg, minx = f.minx, miny = f.miny, maxx = f.maxx, maxy = f.maxy }
+    for _, c in ipairs(f.cell) do L.cell[c[1] .. ":" .. c[2]] = true end
+    for _, c in ipairs(f.ecell) do L.ecell[c[1] .. ":" .. c[2]] = true end
+    G.lv[z], feet[z] = L, f
+  end
+  return feet
 end
 
-local function merge(G, H, dx, dy)
-  for r, p in pairs(H.coord) do G.coord[r] = { p[1] + dx, p[2] + dy } end
+-- every level of the moved group, shifted by dz, clear of the anchor group's same level
+local function fits_all(G, feet, dx, dy, dz)
+  for z, foot in pairs(feet) do
+    local L = G.lv[z + dz]
+    if L and not fits(L, foot, dx, dy) then return false end
+  end
+  return true
+end
+
+local function merge(G, H, dx, dy, dz)
+  for r, p in pairs(H.coord) do
+    G.coord[r] = { p[1] + dx, p[2] + dy }
+    elro._vertZ = elro._vertZ or {}
+    elro._vertZ[r] = level(r) + dz
+  end
 end
 
 -- Dock groups joined by a typed exit. `groups` is what vert_assemble returned (or one per
@@ -141,20 +167,24 @@ function elro.special_assemble(groups, adj)
       end
       local G, H = groups[big], groups[small]
       local anchor, sr = G.coord[bigRoom], H.coord[smallRoom]
+      -- a typed exit has no direction: the exit room lands on the anchor's level
+      local za, zs = level(bigRoom), level(smallRoom)
+      local dz = za - zs
+      local LA, own = G.lv[za], footOf[small][zs]
       -- the best slot in the nearest ring that has one: fits, a clear run, then the most open
       local placed, bestScore, bestRing
       for _, o in ipairs(OFF) do
         if bestRing and o[3] > bestRing then break end
         local tx, ty = anchor[1] + o[1], anchor[2] + o[2]
         local dx, dy = tx - sr[1], ty - sr[2]
-        if fits(G, footOf[small], dx, dy)
-           and run_clear(G, footOf[small], dx, dy, anchor[1], anchor[2], tx, ty) then
-          local s = openness(G, tx, ty)
+        if fits_all(G, footOf[small], dx, dy, dz)
+           and run_clear(LA, own, dx, dy, anchor[1], anchor[2], tx, ty) then
+          local s = openness(LA, tx, ty)
           if not placed or s > bestScore then placed, bestScore, bestRing = { dx, dy, o }, s, o[3] end
         end
       end
       if placed then
-        merge(G, H, placed[1], placed[2])
+        merge(G, H, placed[1], placed[2], dz)
         for r in pairs(H.coord) do groupOf[r] = big end
         alive[small] = false
         footOf[big] = rebuild(G, adj)
