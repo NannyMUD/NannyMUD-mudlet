@@ -80,6 +80,12 @@ local function fixed(area)
     or area == elro.FRONTIER_AREA or area == elro.COIN_AREA
 end
 
+-- hubs: so many areas lead to them that nothing is drawn on their maps unasked, and they get no outline
+elro.HUBS = { antharis = true, brom = true }
+function elro.is_hub(area)
+  return area == "world" or area == "world 2" or elro.HUBS[area] == true
+end
+
 -- mapname [name]: name the canvas the player stands on; bare, take the name away
 function elro.cmd_name(arg)
   arg = (arg or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
@@ -147,8 +153,13 @@ end
 -- the area a label into room `entry` could merge into the canvas of room `at`, or nil. Not the
 -- world either way: one click would redraw all of it.
 function elro.can_merge(entry, at)
-  local src, into = elro.areaName(getRoomArea(entry)), elro.canvas_base(elro.areaName(getRoomArea(at)))
-  if fixed(src) or fixed(into) or src == into or elro.canvas_base(src) ~= src then return nil end
+  -- a piece merges as its area: the merge brings the pieces a way joins to that map
+  local src = elro.canvas_base(elro.areaName(getRoomArea(entry)))
+  local into = elro.canvas_base(elro.areaName(getRoomArea(at)))
+  if fixed(src) or fixed(into) or elro.is_hub(src) or elro.is_hub(into) or src == into then return nil end
+  -- merged there already: what is still apart is a piece no way joins to that map
+  if elro.merge == nil then elro.load_merge() end
+  if elro.merge[src] == into then return nil end
   return src
 end
 
@@ -311,6 +322,8 @@ function elro.join_islands(eff, placed, recs)
         if a ~= "world" and (not to or (named and not best)
            or (named == best and (n > count[to] or (n == count[to] and a < to)))) then to = a end
       end
+      -- an island led by a hub is left apart: each of its areas keeps its own map
+      if to and elro.is_hub(to) then to = nil end
       if to and areas > 1 and (was or g.n <= elro.ISLAND_MAX) then
         for _, id in ipairs(g.rooms) do
           local a = eff[id]
@@ -351,12 +364,68 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
     if a and b and eff[a] and eff[a] == eff[b] then join(a, b) end
   end
 
+  -- a merge carries the merged area's pieces a way joins to the host's map, or its biggest
+  -- piece when no way does; any other piece keeps the area's own map
+  local merged = {}                      -- [room] = its area, for rooms a merge placed
+  for id in pairs(placed) do
+    local rec = recs[id]
+    if rec.adopt == "" and rec.fold == "" and elro.merge and elro.merge[rec.sarea] then merged[id] = rec.sarea end
+  end
+  local mfind, mjoin = joiner()
+  for id, sa in pairs(merged) do
+    for _, v in pairs(recs[id].ex) do
+      if merged[v] == sa then mjoin(id, v) end
+    end
+  end
+  for k in pairs(elro.smap or {}) do
+    local a, b = string.match(k, "^(%d+):(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a and b and merged[a] and merged[a] == merged[b] then mjoin(a, b) end
+  end
+  local msize, mmain = {}, {}            -- [root] = rooms, [area] = the root of its biggest piece
+  for id in pairs(merged) do
+    local r = mfind(id)
+    msize[r] = (msize[r] or 0) + 1
+  end
+  for id, sa in pairs(merged) do
+    local r, m = mfind(id), mmain[sa]
+    if not m or msize[r] > msize[m] or (msize[r] == msize[m] and r < m) then mmain[sa] = r end
+  end
+  local touch, touches = {}, {}          -- [root] = a way joins it to the host, [area] = one of its pieces does
+  local function way(a, b)
+    if merged[a] and eff[b] == eff[a] and merged[b] ~= merged[a] then
+      touch[mfind(a)] = true
+      touches[merged[a]] = true
+    end
+  end
+  for id in pairs(merged) do
+    for _, v in pairs(recs[id].ex) do way(id, v) end
+  end
+  for id, rec in pairs(recs) do
+    if not merged[id] then
+      for _, v in pairs(rec.ex) do way(v, id) end
+    end
+  end
+  for k in pairs(elro.smap or {}) do
+    local a, b = string.match(k, "^(%d+):(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a and b then way(a, b) way(b, a) end
+  end
+  local apart = {}                       -- [room] = its area: merged, but left on the area's own map
+  for id, sa in pairs(merged) do
+    local r = mfind(id)
+    if touches[sa] and not touch[r] or not touches[sa] and r ~= mmain[sa] then apart[id] = sa end
+  end
+
   local loose = {}                       -- [root] = true: placed rooms with no room to go to
   for id in pairs(placed) do
-    local at
-    if recs[id].adopt ~= "" then at = tonumber(getRoomUserData(id, "adoptAt"))
-    elseif elro.merge and elro.merge[recs[id].sarea] then at = tonumber(merge_at()[recs[id].sarea]) end
-    if at and eff[at] == eff[id] then join(id, at) else loose[id] = true end
+    -- a piece a way joins needs no tie to the room merged from
+    if not apart[id] and not (merged[id] and touches[merged[id]]) then
+      local at
+      if recs[id].adopt ~= "" then at = tonumber(getRoomUserData(id, "adoptAt"))
+      elseif merged[id] then at = tonumber(merge_at()[recs[id].sarea]) end
+      if at and eff[at] == eff[id] then join(id, at) else loose[id] = true end
+    end
   end
 
   local pieces, at = {}, {}              -- [area] = its pieces, [root] = the piece
@@ -388,6 +457,14 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
         if not p.loose then
           -- the name it already has, so growing by a lower room does not rename it
           local name, from
+          -- a merged area's piece left behind keeps the area's own name, as if never merged
+          local src = apart[p.rooms[1]]
+          for _, id in ipairs(p.rooms) do
+            if apart[id] ~= src then src = nil break end
+          end
+          if src then
+            name, from = taken[src] and src .. ": " .. piece_label(p.key) or src, p.key
+          end
           for _, id in ipairs(p.rooms) do
             local n = areaNames[recs[id].area]
             if n and n ~= area and not taken[n] and elro.canvas_base(n) == area and (not from or id < from) then

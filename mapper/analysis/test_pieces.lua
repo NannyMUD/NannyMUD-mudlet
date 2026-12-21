@@ -223,6 +223,38 @@ isle()
 elro.unmerge_room(45)
 eq(canvas(45), "ann", "a world room on an island stays")
 
+print("a merge and the merged area's other pieces")
+-- bob 40-42 joins ann; bob 50-51 sits out in the world, apart from the rest of bob
+build({ { 1, "world" }, { 2, "world" }, { 30, "ann" }, { 31, "ann" }, { 40, "bob" }, { 41, "bob" }, { 42, "bob" },
+        { 50, "bob", "a shop" }, { 51, "bob" } },
+      { { 1, 2, "east" }, { 2, 30, "east" }, { 30, 31, "east" }, { 31, 40, "east" }, { 40, 41, "east" },
+        { 41, 42, "east" }, { 1, 50, "north" }, { 50, 51, "north" } })
+elro.hintIgnore = {}
+elro.current = 31
+elro.HUBS.ann = true
+eq(elro.can_merge(40, 31), nil, "nothing is offered onto a hub's map")
+elro.HUBS.ann = nil
+elro.merge_label(40, 31)
+eq(canvas(40), "ann", "the merged area's biggest piece is drawn on the host's map")
+eq(canvas(50), "bob", "a piece of it nothing joins to the host keeps the area's own map")
+eq(canvas(51), canvas(50), "...whole")
+eq(elro.can_merge(50, 31), nil, "...and its door offers no merge that would do nothing")
+join(31, 50, "south")
+eq(canvas(50), "ann", "a way to the host's map brings it over")
+-- bob's big piece 40-43 hangs off the world; a small piece 45-46 is reached from ann by a door
+build({ { 1, "world" }, { 2, "world" }, { 30, "ann" }, { 31, "ann" }, { 40, "bob" }, { 41, "bob" }, { 42, "bob" },
+        { 43, "bob" }, { 45, "bob", "a tower" }, { 46, "bob" } },
+      { { 1, 2, "east" }, { 2, 30, "east" }, { 30, 31, "east" }, { 1, 40, "north" }, { 40, 41, "north" },
+        { 41, 42, "north" }, { 42, 43, "north" }, { 45, 46, "east" } })
+setExit(31, 45, "north") ; elro.cs_reset() ; elro.recompute_areas()
+elro.hintIgnore = {}
+eq(canvas(45), "bob: a tower", "a small piece of an area has a map of its own")
+eq(elro.can_merge(45, 31), "bob", "...and its door offers to draw it on the map the door is on")
+elro.merge_label(45, 31)
+eq(canvas(45), "ann", "the merge brings the piece the door leads into")
+eq(canvas(46), "ann", "...whole")
+eq(canvas(40), "bob", "...and leaves the area's other piece on its own map")
+
 print("finding")
 build(ROOMS, EDGES)
 eq(elro.find_area("wor"), getAreaTable()["world"], "part of a name finds the area, not 'several match'")
