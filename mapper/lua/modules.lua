@@ -4,7 +4,7 @@
 -- elro.area_adjacency.
 return {
   "border.lua",
-  "geom.lua", "keys.lua", "core.lua", "tune.lua", "canvas.lua", "audit.lua", "topo.lua",
-  "levers.lua", "eqw.lua", "eqlevers.lua", "place.lua", "walk.lua", "render.lua", "flags.lua", "vert.lua",
-  "special.lua", "window.lua", "export.lua", "view.lua", "import.lua", "changes.lua", "coinmaze.lua", "manual.lua", "xmlcore.lua", "mobs.lua", "descs.lua", "nanny_hints.lua", "help.lua",
+  "geom.lua", "keys.lua", "core.lua", "pieces.lua", "tune.lua", "canvas.lua", "audit.lua", "topo.lua",
+  "levers.lua", "eqw.lua", "eqlevers.lua", "place.lua", "walk.lua", "render.lua", "flags.lua", "transitions.lua", "vert.lua",
+  "special.lua", "window.lua", "legend.lua", "export.lua", "view.lua", "overview.lua", "import.lua", "starter_map.lua", "starter.lua", "changes.lua", "coinmaze.lua", "manual.lua", "xmlcore.lua", "mobs.lua", "descs.lua", "nanny_hints.lua", "help.lua",
 }

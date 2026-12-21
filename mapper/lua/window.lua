@@ -222,6 +222,7 @@ local function show()
   watch()
   -- The container is a black label under the map; nothing guarantees the map stacks above it.
   if elro.miniMap and type(raiseWindow) == "function" then pcall(raiseWindow, "mapper") end
+  if elro.legendPane and elro.legendPane.refresh then elro.legendPane.refresh() end
   -- view_room, not elro.current: off the map the view belongs on the placeholder. At load
   -- no room has arrived yet, and Mudlet's own last position is the next best thing.
   local at = elro.view_room() or (type(getPlayerRoom) == "function" and getPlayerRoom()) or nil
@@ -291,6 +292,7 @@ local function dock_fit(x, y, w, h)
   -- refit is a createMapper at the new frame; skip it on the per-tick layouts of a live drag,
   -- the coordinator's final apply (drag end) does it once.
   if not (type(MudletBorders) == "table" and MudletBorders.is_dragging()) then refit() end
+  if elro.legendPane and elro.legendPane.refresh then elro.legendPane.refresh() end
 end
 
 local function dock_slot()
@@ -298,6 +300,7 @@ local function dock_slot()
     cell = "map", cross = elro._dockW or DOCK_W, hint = nil,   -- the map cell (top of the panel)
     order = 0, title = elro._dockTitle or "Map", cb = dock_fit,
     on_hide = function() if elro.miniBox then pcall(function() elro.miniBox:hide() end) end end,
+    menu = { { "Show or hide the legend", function() elro.cmd_legend("pane") end } },
   })
 end
 
@@ -308,7 +311,7 @@ function elro.dock_title(id)
   local t = "Map"
   if id == elro.OFF_ROOM then t = "Map &#183; off the map"
   elseif id and roomExists(id) then
-    local an = getRoomAreaName(getRoomArea(id))
+    local an = elro.place_name(id)
     -- the banner names the player's own room
     local nm = elro.banner_covers and elro.banner_covers(id) and "" or (html(getRoomName(id) or "") .. " &#183; ")
     t = "Map &#183; " .. nm .. id

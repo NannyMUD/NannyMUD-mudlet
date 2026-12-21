@@ -72,7 +72,7 @@ function D.export(path)
     local ex = {}
     for dir, to in pairs(getRoomExits(id) or {}) do ex[#ex + 1] = dir .. "=" .. to end
     table.sort(ex)
-    fh:write(table.concat({ id, clean(getRoomAreaName(getRoomArea(id))), x or "", y or "", z or "",
+    fh:write(table.concat({ id, clean(elro.real_area(id)), x or "", y or "", z or "",
       clean(getRoomName(id)), table.concat(ex, ","), clean(D.get(id)) }, "\t"), "\n")
   end
   fh:close()

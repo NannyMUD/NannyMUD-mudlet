@@ -247,6 +247,8 @@ local function run(spec)
     end
     elro.smap_index_dirty()
   end
+  -- a dump is laid out as one canvas, its unjoined components packed (test_pieces has the split)
+  elro.splitPieces = false
   elro.recompute_areas()
   for n in pairs(getAreaTable()) do elro.engine[n] = "eqw" end
   for _, aid in pairs(getAreaTable()) do elro.dirty[aid] = true end

@@ -315,6 +315,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapflags(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapoverview</name>
+				<script>elro.with_rest(matches[2], elro.cmd_overview)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapoverview(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapmobs</name>
 				<script>elro.with_rest(matches[2], elro.cmd_mobs)</script>
 				<command></command>
@@ -378,6 +385,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapmarks$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapstarter</name>
+				<script>elro.cmd_starter(matches[2])</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapstarter(?:\s+(\S+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapnote</name>
 				<script>elro.cmd_note(matches[2])</script>
 				<command></command>
@@ -421,10 +435,10 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
 				<name>maplegend</name>
-				<script>elro.map_legend()</script>
+				<script>elro.cmd_legend(matches[2])</script>
 				<command></command>
 				<packageName></packageName>
-				<regex>^maplegend$</regex>
+				<regex>^maplegend(?:\s+(pane))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
 				<name>mapwin</name>
@@ -561,28 +575,7 @@ cecho("\n&lt;green&gt;[elro]: debug = " .. tostring(elro.debug) .. "\n&lt;reset&
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
 				<name>mapmerge</name>
-				<script>local src = matches[2]
-if elro.merge == nil then elro.load_merge() end
-local cur = elro.current and getRoomArea(elro.current)
-local into = cur and elro.areaName(cur)
-if not into then
-  cecho("\n&lt;red&gt;[elro]: can't tell which area you're in; move once first.\n&lt;reset&gt;")
-elseif src == into then
-  cecho("\n&lt;red&gt;[elro]: can't merge an area into itself.\n&lt;reset&gt;")
-else
-  elro.merge[src] = into
-  elro.save_merge()
-  -- Do NOT relayout here: a merge only changes membership, and rebuilding a big merged
-  -- area is expensive. Just mark the two involved areas dirty (only ones that already have
-  -- a tab -- avoid creating a stray via addAreaName); the redirect takes effect when
-  -- recompute_areas next runs (e.g. via a manual 'maprelayout this' / 'maprelayout'), which
-  -- also re-derives dirty for any area it misses here.
-  local areas = getAreaTable() or {}
-  if areas[src] then elro.dirty[areas[src]] = true end
-  if areas[into] then elro.dirty[areas[into]] = true end
-  cecho("\n&lt;green&gt;[elro]: merged '" .. src .. "' into '" .. into ..
-        "' (marked dirty; run 'maprelayout this' to rebuild).\n&lt;reset&gt;")
-end</script>
+				<script>elro.cmd_merge(matches[2])</script>
 				<command></command>
 				<packageName></packageName>
 				<regex>^mapmerge (.+)$</regex>
@@ -656,6 +649,13 @@ cecho("\n")</script>
 				<command></command>
 				<packageName></packageName>
 				<regex>^mapfolds$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
+				<name>mapname</name>
+				<script>elro.cmd_name(matches[2])</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapname(?: (.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
 				<name>mapmerges</name>

@@ -39,6 +39,7 @@ for m in mods:
         order.append(m)
 files += [os.path.join('lua', m) for m in order]
 files.append(os.path.join('lua', 'modules.lua'))
+files += [os.path.join('media', f) for f in sorted(os.listdir(os.path.join(root, 'media'))) if f.endswith('.png')]
 
 # config.lua's version is the package's; elro.VERSION is what the client prints at
 # load. If they drift, the player is told the wrong version.

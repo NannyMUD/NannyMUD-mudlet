@@ -291,6 +291,39 @@ Manual overrides: `mapsteal` (per-room adopt), `mapmerge` (area redirect), branc
 submaps (clusters of untruthful exits detected from mutation counters). All are persisted in map
 user data and honoured identically by `recompute_areas` and `onRoom`, so a room never flips tabs.
 
+**Pieces (pieces.lua, `elro.split_pieces`).** A Mudlet area is only a canvas; the room's own area is
+its `sarea`. `recompute_areas` decides each room's area as above, then cuts every area whose rooms no
+exit or recorded way joins into a canvas per piece: the largest keeps the name, each other one is
+`<area>: <room name>`. This was first built as a room filter inside a patched Mudlet; as plain areas
+it needs nothing from Mudlet and the unjoined pieces no longer have to be packed in a row.
+
+- A piece keeps the name it has (found through its rooms' current canvas), so growing by a room with
+  a lower id does not rename it.
+- A piece smaller than `area_min` is drawn on the canvas it has most ways to, the `area_min` rule per
+  piece. On the author's map 43 of 114 pieces were single rooms, mostly a door standing in another
+  area. The host is kept on the room (`host`), because `onRoom` cannot measure a piece and would
+  otherwise move the room back to its area on every visit.
+- Rooms placed by a merge, a hint, a steal or a fold are never cut off from the area chosen for them.
+  `mergeAt` and `adoptAt` keep the room the player stood in, so a merge made on a piece draws on that
+  piece; without one they stay with the main piece.
+- Islands (`join_islands`) come before the cut. With every boat taken out of the graph, a group of at
+  most `ISLAND_MAX` rooms that a boat serves and that holds several areas is drawn on the canvas of the
+  largest of them. On the author's map this finds three islands of 150 to 210 rooms and nothing else;
+  a large island of many wizards is left as its areas, since one map of it would be unreadable, and
+  gates are not cut. The game sends no property for a boat, so one is a room recorded as entered by
+  `enter ship|boat|ferry` with no compass way out. The mainland is never an island, however little of
+  it a new map has. `mapunmerge` pins an area out through `hintIgnore`, as it does for a server hint.
+- Merging is on the label's menu, undoing on the room's: a merged area has no label left to click.
+  Undoing there pins the area (`hintIgnore`), because dropping the player's merge alone could leave a
+  hint or its island drawing it on the same canvas. Neither is offered for the world map, where one
+  click would redraw all of it.
+- The game does not say what an island is called, and reading it out of room names would be a guess,
+  so its canvas has the host area's name until the player gives one (`mapname`). The given name is
+  only Mudlet's: `cs_areas` and its swap turn it back into the area's, so nothing inside the mapper or
+  stored in the map ever holds it. An area named this way stays host when another outgrows it.
+- ⛔ A canvas name is not an area name. Anything stored (`via`, `adopt`, `merge`) goes through
+  `canvas_base`, and what a player reads as a room's area comes from `real_area`.
+
 ## 3. The walk (walk.lua, place.lua)
 
 `walk_branches` lays out one component onto a live canvas, one room at a time, in a fixed order:

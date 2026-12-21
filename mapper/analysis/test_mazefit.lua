@@ -157,6 +157,7 @@ ok(folded() == 0, "'here' releases the room you are standing in (" .. folded() .
 reset_map() ; elro.cs_reset()
 local ha = addAreaName("home")
 for i = 1, 3 do addRoom(i) ; setRoomArea(i, ha) end
+setExit(1, 2, "east") ; setExit(2, 1, "west")
 setExit(2, 3, "east") ; setExit(3, 2, "west")
 local hm = addAreaName("maze-40")
 for i = 40, 41 do addRoom(i) ; setRoomArea(i, hm) ; setRoomUserData(i, "fold", "maze-40") end

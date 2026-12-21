@@ -211,6 +211,7 @@ function elro.cs_room(id)
     fold  = getRoomUserData(id, "fold")  or "",
     via   = getRoomUserData(id, "via")   or "",
     mh    = getRoomUserData(id, "mh")    or "",
+    host  = getRoomUserData(id, "host")  or "",
   }
   elro.cs[id] = rec
   return rec
@@ -329,17 +330,17 @@ function elro.cell_drop(aid)
   if aid then elro._cellIx[aid] = nil else elro._cellIx = {} end
 end
 
--- name -> id and id -> name, cached (getAreaTable is called from areaId, which
+-- name -> id and id -> name, a canvas the player named under its area's own name, cached (getAreaTable is called from areaId, which
 -- itself is called per room in recompute_areas)
 function elro.cs_areas()
   local t = elro.cs_at
-  if not t then t = getAreaTable() or {} ; elro.cs_at = t end
+  if not t then t = elro.areas_by_area(getAreaTable() or {}) ; elro.cs_at = t end
   return t
 end
 
 function elro.cs_areas_swap()
   local t = elro.cs_ats
-  if not t then t = getAreaTableSwap() or {} ; elro.cs_ats = t end
+  if not t then t = {} ; for n, a in pairs(elro.cs_areas()) do t[a] = n end ; elro.cs_ats = t end
   return t
 end
 
@@ -366,7 +367,7 @@ function elro.areaId(name)
   if name == nil or name == "" then name = "world" end
   local areas = elro.cs_areas()
   if areas[name] then return areas[name] end
-  local aid = addAreaName(name)
+  local aid = addAreaName(elro.new_area_name(name))
   elro.cs_areas_dirty()
   return aid
 end
@@ -584,6 +585,9 @@ function elro.cmd_merges()
           h.rooms and (", " .. h.rooms .. " room(s)") or "", state))
     any = true
   end
+  for a, b in pairs(elro.islands or {}) do
+    cecho("\n<cyan>  " .. a .. " -> " .. b .. "   (an island: only a boat goes there)<reset>") ; any = true
+  end
   if not any then cecho("\n<cyan>  (none)<reset>") end
   cecho("\n")
 end
@@ -596,9 +600,17 @@ function elro.cmd_unmerge(src)
     local into = elro.merge[src]
     elro.merge[src] = nil
     elro.save_merge()
-    local areas = getAreaTable() or {}
+    if elro.mergeAt == nil then elro.mergeAt = elro.kv_load("elro.mergeAt") end
+    elro.mergeAt[src] = nil ; elro.kv_save("elro.mergeAt", elro.mergeAt)
+    local areas = elro.cs_areas()
     if areas[into] then elro.dirty[areas[into]] = true end
     cecho("\n<green>[elro]: unmerged '" .. src .. "' (marked dirty; run 'maprelayout this' to rebuild).\n<reset>")
+    return
+  end
+  if elro.islands and elro.islands[src] then
+    elro.hintIgnore[src] = "1"
+    elro.hints_changed("'" .. src .. "' keeps its own map from now on, apart from the rest of its island. " ..
+                  "'maphints on " .. src .. "' puts it back.")
     return
   end
   local h = elro.hint_table()[src]
@@ -802,7 +814,7 @@ function elro.fold_name(fromId, dir) return "submap-" .. fromId .. "-" .. dir en
 -- then relayouts ONCE so a bulk steal isn't a relayout per room.
 function elro.steal_rooms(arg)
   local cur = elro.current and getRoomArea(elro.current)
-  local into = cur and elro.areaName(cur)
+  local into = cur and elro.canvas_base(elro.areaName(cur))
   if not into then
     cecho("\n<red>[elro]: can't tell which area you're in; move once first.\n<reset>")
     return
@@ -817,6 +829,7 @@ function elro.steal_rooms(arg)
     else
       local from = elro.areaName(getRoomArea(id)) or "?"
       setRoomUserData(id, "adopt", into)
+      setRoomUserData(id, "adoptAt", tostring(elro.current))   -- its piece of the area
       elro.cs_dirty(id)
       stolen[#stolen + 1] = id .. " (" .. from .. ")"
       n = n + 1
@@ -1695,6 +1708,10 @@ function elro.wd_start()
   elro._wdPhase, elro._wdRoom, elro._wdGuard, elro._wdFired, elro._wdN = nil, nil, nil, nil, nil
   elro.wd_hook_arm()
 end
+-- the cap is for one area: a relayout of the whole map passes it with nothing stuck
+function elro.wd_next()
+  if elro._wdT0 then elro._wdT0, elro._wdIdle0 = elro.now_ms(), elro.bg_idle_ms() end
+end
 function elro.wd_check(site)
   local t0 = elro._wdT0
   if not t0 or elro._wdFired then return end
@@ -2095,6 +2112,7 @@ end
 -- Follow the player. updateMap() then centerview(); on a real canvas change re-assert once
 -- from a tempTimer(0). A relayout passes `always` and must.
 function elro.recenter(always)
+  if not always then elro._stayAt = nil end
   local id = elro.view_room()
   if not id or not roomExists(id) then return end
   -- The embedded window sits over the console: its repaint waits until the room's text is
@@ -2171,7 +2189,19 @@ function elro.view_unstick(cur, aid)
   return ok
 end
 
+-- A merge made on a map the player only looks at keeps that map in view: centres on
+-- elro._stayAt and says so. `last`: forget it, the run is over.
+function elro.view_stay(last)
+  local stay = elro._stayAt
+  if last then elro._stayAt = nil end
+  if not stay or not roomExists(stay) then return false end
+  if not elro._bg then elro.view_unstick(stay, getRoomArea(stay)) end
+  centerview(stay, false)
+  return true
+end
+
 function elro.view_assert(why)
+  if elro.view_stay(why == "run end") then return end
   local cur = elro.view_room()
   if not (cur and roomExists(cur)) then return end
   -- Tell Mudlet where the player is, FIRST: the widget keeps its own player-room
@@ -2301,6 +2331,7 @@ function elro.recompute_areas()
   local invArea = {}                       -- areaID -> name, for backfill
   for nm, aid in pairs(elro.cs_areas()) do invArea[aid] = nm end
   local sarea, groups, forced, recs = {}, {}, {}, {}
+  local placed = {}                        -- rooms whose area the player or server chose
   local exempt = {}                        -- server areas the fold may not touch
   for id in pairs(all) do
     local rec = cs_room(id)
@@ -2311,14 +2342,14 @@ function elro.recompute_areas()
       -- pre-existing room (mapped before sarea was tracked): adopt its current
       -- area name as the server area, and persist it. Update the snapshot in
       -- place rather than invalidating -- we know exactly what it now holds.
-      sa = invArea[rec.area] or "world"
+      sa = elro.canvas_base(invArea[rec.area]) or "world"
       setRoomUserData(id, "sarea", sa)
       rec.sarea = sa
     end
     -- Backfill `via` from the room's current area, so pre-`via` rooms keep
     -- folding where they already are instead of each keeping its own tab.
     if rec.via == nil or rec.via == "" then
-      local v = invArea[rec.area] or "world"
+      local v = elro.canvas_base(invArea[rec.area]) or "world"
       setRoomUserData(id, "via", v)
       rec.via = v
     end
@@ -2330,11 +2361,11 @@ function elro.recompute_areas()
     local adopt = rec.adopt
     local fold = rec.fold
     local eff
-    if adopt and adopt ~= "" then eff = adopt ; forced[eff] = true
-    elseif fold and fold ~= "" then eff = fold ; forced[eff] = true
+    if adopt and adopt ~= "" then eff = adopt ; forced[eff] = true ; placed[id] = true
+    elseif fold and fold ~= "" then eff = fold ; forced[eff] = true ; placed[id] = true
     else
       eff = elro.resolve_area(sa, rec.mh)
-      if eff ~= sa then forced[eff] = true
+      if eff ~= sa then forced[eff] = true ; placed[id] = true
       elseif elro.hint_pinned(sa) then forced[sa] = true end   -- an unmerge keeps its tab
     end
     sarea[id] = eff
@@ -2383,6 +2414,7 @@ function elro.recompute_areas()
   -- the one thing this pass mutates, so correct the snapshot here: patch
   -- rec.area in place and drop the cached id lists once, at the end.
   local moved = false
+  local effOf = {}
   for id in pairs(all) do
     -- Fold destination: a kept area keeps its rooms; otherwise the room goes to
     -- the area it was first entered from, falling back to world. `keep[v]` is
@@ -2394,7 +2426,13 @@ function elro.recompute_areas()
       local v = recs[id].via
       eff = (v ~= "" and v ~= elro.VIA_NONE and keep[v]) and v or "world"
     end
-    local aid = elro.areaId(eff)
+    effOf[id] = eff
+  end
+  -- an island's areas on one canvas, then an area in pieces on one for each
+  local hosted = elro.join_islands(effOf, placed, recs)
+  elro.split_pieces(effOf, placed, recs, invArea, hosted)
+  for id in pairs(all) do
+    local aid = elro.areaId(effOf[id])
     local rec = recs[id]
     local old = rec.area
     if old ~= aid then
@@ -2516,7 +2554,10 @@ local function relayout_body(st)
   elro._wbAdjMemo = nil
   elro._topoMemo, elro._wireMemo = nil, nil
   elro._prLast, elro._prLastRoom, elro._prLastPhase = nil, nil, nil
+  -- each area is cleared when done, so a run that is stopped leaves the rest to the next one
+  for _, aid in ipairs(st.order) do elro.dirty[aid] = true end
   for _, aid in ipairs(st.order) do
+    elro.wd_next()
     st.left = st.left - 1
     if type(st.bg) == "table" then st.bg.left = st.left end
     elro.bg_tick()
@@ -2567,7 +2608,9 @@ local function relayout_body(st)
   -- relayout leaves the widget centring through a stale frame.
   elro._viewSwap = true
   updateMap()
-  elro.recenter(true)
+  if not elro.view_stay(not st.bg) then elro.recenter(true) end
+  if elro.transitions and elro.transitions.native() then elro.transitions.refresh() end
+  if elro.starter and elro.starter.draw then elro.starter.draw() end
   elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
 end
 
@@ -3006,7 +3049,8 @@ function elro.glyph_paint(id, ch)
     local col
     if elro.untried_nonstd(id) then col = elro.classColours and elro.classColours.untried end
     if not col and elro.terrainOn then
-      local _, dot = elro.terrain_roles(getRoomUserData(id, "terr"))
+      local cell, dot = elro.terrain_roles(getRoomUserData(id, "terr"))
+      if elro.starter and elro.starter.dot then dot = elro.starter.dot(id, cell, dot) end
       if dot then col = dot.col end
     end
     col = col or (elro.classColours and elro.classColours.glyph) or { 255, 210, 90 }
@@ -3489,7 +3533,8 @@ function elro.highlight_paint(id)
     col = (elro.classColours and elro.classColours.maze) or { 150, 40, 200 }
     rad, aOut, aIn = 1, 200, 50
   elseif elro.terrainOn then
-    local _, dot = elro.terrain_roles(getRoomUserData(id, "terr"))
+    local cell, dot = elro.terrain_roles(getRoomUserData(id, "terr"))
+    if elro.starter and elro.starter.dot then dot = elro.starter.dot(id, cell, dot) end
     -- not on a glyphed room: the dot would hide the glyph (see glyph_paint)
     if dot and not elro.has_glyph(id) then
       col = dot.col
@@ -3515,6 +3560,8 @@ function elro.terrain_paint(id, csv)
   local cell = elro.terrain_roles(csv)
   if type(setRoomEnv) == "function" then
     local want = (elro.terrainOn and cell) and cell.env or 0
+    local lmk = elro.starter and elro.starter.env and elro.starter.env(id)
+    if lmk then want = lmk end
     local cur = type(getRoomEnv) == "function" and getRoomEnv(id) or nil
     -- env 0 = Mudlet's default; only written when it changes
     if cur ~= want and (want ~= 0 or cur ~= nil) then pcall(setRoomEnv, id, want) end
@@ -3625,8 +3672,10 @@ local LEGEND_COLS = {
 -- Made for 80 columns, the width NannyMUD itself is written for: two cells of at most 39.
 -- So a meaning in LEGEND_TEXT may be 22 characters at most, and 21 in the left column.
 local LEGEND_W = 40          -- where the right column starts
+local LEGEND_UNSENT = { transport = true, port = true }   -- colours ready, but the game does not send them yet
 local LEGEND_TEXT = {
   heal = "a place to be healed",           shop = "buys and sells",
+  landmark = "a key place, glowing",       newbie = "a newbie area starts",
   transport = "a ship or a coach",         port = "where transport stops",
   holy = "holy ground",                    unholy = "unholy ground",
   road = "a road",  track = "a path or trail",  bridge = "a bridge",
@@ -3642,29 +3691,49 @@ local LEGEND_TEXT = {
   indoors = "indoors (no detail)",
   outdoors = "outdoors (no detail)",
 }
+-- The legend's groups, per column: { { title, rows = { { name, col, text, fg } } } }.
+-- Shared by maplegend and the legend pane beside the map.
+function elro.legend_groups()
+  local out = {}
+  for ci, groups in ipairs(LEGEND_COLS) do
+    out[ci] = {}
+    for _, g in ipairs(groups) do
+      local rows = {}
+      for name, t in pairs(elro.terrain) do
+        if t.group == g[1] and not LEGEND_UNSENT[name] then rows[#rows + 1] = { name = name, t = t } end
+      end
+      table.sort(rows, function(x, y) return x.t.rank < y.t.rank end)
+      if g[1] == "aid" and elro.starter and elro.starter.COLOUR then
+        rows[#rows + 1] = { name = "landmark", t = { col = elro.starter.COLOUR } }
+        if elro.starter.AREA_COLOUR then rows[#rows + 1] = { name = "newbie", t = { col = elro.starter.AREA_COLOUR } } end
+      end
+      local list = {}
+      for _, r in ipairs(rows) do
+        local c = r.t.col
+        -- the name sits ON its colour; dark text on a light swatch, light on a dark one
+        local fg = (c[1] * 299 + c[2] * 587 + c[3] * 114) / 1000 > 140 and "0,0,0" or "255,255,255"
+        list[#list + 1] = { name = r.name, col = c, text = LEGEND_TEXT[r.name] or "", fg = fg }
+      end
+      if #list > 0 then out[ci][#out[ci] + 1] = { title = g[2], rows = list } end
+    end
+  end
+  return out
+end
+
 function elro.map_legend()
   cecho("\n<cyan>ElrohirMapper  --  what the colours on the map mean<reset>\n\n")
   -- each column is a list of { markup, visible width }: decho tags take no room on screen
   local cols = {}
-  for ci, groups in ipairs(LEGEND_COLS) do
+  for ci, groups in ipairs(elro.legend_groups()) do
     local lines = {}
     for _, g in ipairs(groups) do
-      local rows = {}
-      for name, t in pairs(elro.terrain) do
-        if t.group == g[1] then rows[#rows + 1] = { name = name, t = t } end
-      end
-      table.sort(rows, function(x, y) return x.t.rank < y.t.rank end)
-      if #rows > 0 then
-        if #lines > 0 then lines[#lines + 1] = { "", 0 } end
-        lines[#lines + 1] = { "<0,255,255>" .. g[2] .. "<r>", #g[2] }
-      end
-      for _, r in ipairs(rows) do
-        local c, text = r.t.col, LEGEND_TEXT[r.name] or ""
-        -- the name sits ON its colour; dark text on a light swatch, light on a dark one
-        local fg = (c[1] * 299 + c[2] * 587 + c[3] * 114) / 1000 > 140 and "0,0,0" or "255,255,255"
+      if #lines > 0 then lines[#lines + 1] = { "", 0 } end
+      lines[#lines + 1] = { "<0,255,255>" .. g.title .. "<r>", #g.title }
+      for _, r in ipairs(g.rows) do
+        local c = r.col
         lines[#lines + 1] = {
-          string.format("  <%s:%d,%d,%d> %-11s <r>  %s", fg, c[1], c[2], c[3], r.name, text),
-          2 + 13 + 2 + #text }
+          string.format("  <%s:%d,%d,%d> %-11s <r>  %s", r.fg, c[1], c[2], c[3], r.name, r.text),
+          2 + 13 + 2 + #r.text }
       end
     end
     cols[ci] = lines
@@ -3688,7 +3757,9 @@ function elro.map_legend()
   para("The room's colour is the most telling thing known about it: a road through a forest "
     .. "is drawn as a road. A dot in the middle is a second thing worth knowing, such as a "
     .. "healer's dot on a town room. A letter is an exit you type instead of a direction "
-    .. "(E for enter, * for several kinds); ports and transport show their dot instead.")
+    .. "(E for enter, * for several kinds). "
+    .. "A purple room with a gold glow is a place every new player needs; a shop or a church "
+    .. "there keeps its own colour as the dot, and 'mapstarter' lists them all.")
   cecho("\n<cyan>READING THE LINES<reset>\n")
   local function line(c, text)
     for i, l in ipairs(elro.wrap_text(text, width - 10)) do
@@ -5248,7 +5319,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
     local vname
     if fromId and fromId ~= 0 and dir ~= "none" and roomExists(fromId) then
       local vrec = elro.cs_room(fromId)
-      vname = vrec and elro.areaName(vrec.area)
+      vname = vrec and elro.canvas_base(elro.areaName(vrec.area))
     end
     via = (vname and vname ~= "") and vname or elro.VIA_NONE
     setRoomUserData(id, "via", via)
@@ -5259,6 +5330,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
   local adopt = rec and rec.adopt
   local effName = (adopt and adopt ~= "") and adopt
     or ((fold and fold ~= "") and fold or elro.resolve_area(sa, mh))
+  local plain = effName == sa and not elro.hint_pinned(sa)
   -- The area_min gate, applied only to the plain case (adopt/fold/merge/hint
   -- and an unmerged area are forced-keep in recompute_areas). Must match
   -- recompute_areas exactly or the room flips tabs on every entry.
@@ -5270,7 +5342,24 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
     end
     -- VIA_NONE: nothing to be absorbed by; keep its own tab
   end
-  local effAid = elro.areaId(effName)
+  -- a small piece or an island's area drawn on another canvas stays there, and a room of its
+  -- area found next to it joins it
+  if plain then
+    local h = rec and rec.host or ""
+    if h == "" and isNew and fromId and fromId ~= 0 and dir ~= "none" then
+      local frec = elro.cs_room(fromId)
+      if frec and frec.sarea == sa then h = frec.host or "" end
+    end
+    if h ~= "" and elro.area_kept(h) then effName = h end
+  end
+  -- a piece of that area counts as it: the one the room is on, or the one it was walked to from
+  local function piece_of(r)
+    local a = r and not (isNew and r == rec) and r.area
+    return a and a > 0 and elro.canvas_base(elro.areaName(a)) == effName and a or nil
+  end
+  local effAid = piece_of(rec)
+    or (fromId and fromId ~= 0 and dir ~= "none" and roomExists(fromId) and piece_of(elro.cs_room(fromId)))
+    or elro.areaId(effName)
   if not rec or rec.area ~= effAid then
     setRoomArea(id, effAid)
     touched[id] = true ; elro.cs_lists_dirty()
@@ -6218,6 +6307,15 @@ function elro.banner_refresh()
   local b = type(NannyBasics) == "table" and NannyBasics.banner
   local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
   if type(b) == "table" and type(b.room_info) == "function" and info then pcall(b.room_info, info) end
+  if elro.legendPane and elro.legendPane.marks_changed then elro.legendPane.marks_changed() end
+end
+-- start a mark from a click: the input line gets 'mapmark ', the player types the name
+function elro.mark_prompt()
+  if type(clearCmdLine) == "function" and type(appendCmdLine) == "function" then
+    clearCmdLine()
+    appendCmdLine("mapmark ")
+  end
+  cecho("\n<green>[elro]: type a name for this room and press Enter. Typing that name later walks back here.\n<reset>")
 end
 function elro.mark_find(name)
   for id in pairs(elro.cs_all_rooms()) do
@@ -6496,9 +6594,19 @@ if type(addMapEvent) == "function" and type(registerAnonymousEventHandler) == "f
 end
 
 -- The player's own room while NannyBasics' banner shows it: the overlay leaves it to the banner.
+-- the player's room: the one seen this session, else the one Mudlet kept in the map from the last
+function elro.here()
+  local id = elro.current
+  if id and roomExists(id) then return id end
+  if type(getPlayerRoom) == "function" then
+    local ok, r = pcall(getPlayerRoom)
+    if ok and r and roomExists(r) then return r end
+  end
+end
+
 function elro.banner_covers(room)
   local b = type(NannyBasics) == "table" and NannyBasics.banner
-  return b and b.on and room ~= nil and room == elro.current or false
+  return b and b.on and room ~= nil and room == elro.here() or false
 end
 
 -- The map's info overlay names the notes of the clicked room (or the player's own). Mudlet has
@@ -6526,7 +6634,7 @@ function elro.area_exits_text(room)
     if to == elro.FRONTIER_ROOM or not roomExists(to) then return end
     local a = getRoomArea(to)
     if a == here then return end
-    local name = to == elro.OFF_ROOM and "off the map" or (elro.areaName(a) or "?")
+    local name = to == elro.OFF_ROOM and "off the map" or (elro.real_area(to) or "?")
     if not byArea[name] then byArea[name] = {} ; order[#order + 1] = name end
     table.insert(byArea[name], dir)
   end
@@ -6544,8 +6652,19 @@ end
 
 local AREA_INFO = "Area exits"
 if type(registerMapInfo) == "function" then
-  pcall(registerMapInfo, AREA_INFO, function(room)
-    if elro.banner_covers(room) then return "" end
+  pcall(registerMapInfo, AREA_INFO, function(room, selected)
+    -- a room just clicked lists the areas behind it once, as links; out of the paint, by a timer
+    if selected == 1 and room ~= elro._clickedRoom then
+      elro._clickedRoom = room
+      if elro.list_behind and type(tempTimer) == "function" then
+        tempTimer(0, function() elro.list_behind(room) end)
+      end
+    elseif selected ~= 1 then
+      elro._clickedRoom = nil
+    end
+    -- the banner or the area boxes say it already, for any room shown
+    local b = type(NannyBasics) == "table" and NannyBasics.banner
+    if (b and b.on) or (elro.flags and elro.flags.native and elro.flags.native() and elro.flags.on()) then return "" end
     return elro.area_exits_text(room), false, false, 140, 170, 255
   end)
   if type(enableMapInfo) == "function" then pcall(enableMapInfo, AREA_INFO) end
@@ -6746,6 +6865,9 @@ function elro.map_wipe(arg)
 
   if not af then
     deleteMap()
+    -- the stub preference lives in the map's data; without it the next load converts again
+    if elro.set_stubmode then elro.set_stubmode(elro.stubMode or "edges") end
+    if elro.stubsShown == false then pcall(setMapUserData, "elro.stubsShown", "off") end
     elro.current = nil
     elro.smap = {}
     if type(elro.save_smap) == "function" then elro.save_smap() end
@@ -6838,12 +6960,16 @@ function elro.find_area(name)
   local want = name:lower()
   local subs = {}
   for nm, aid in pairs(areas) do
-    local l = nm:lower()
-    if l == want then return aid, nm end
-    if l:find(want, 1, true) then subs[#subs + 1] = { aid = aid, name = nm } end
+    local l, title = nm:lower(), elro.area_title(aid):lower()
+    if l == want or title == want then return aid, nm end
+    if l:find(want, 1, true) or title:find(want, 1, true) then subs[#subs + 1] = { aid = aid, name = nm } end
   end
   table.sort(subs, function(a, b) return a.name < b.name end)
   if #subs == 1 then return subs[1].aid, subs[1].name end
+  -- an area and its own pieces is the area
+  local base = subs[1] and elro.canvas_base(subs[1].name)
+  for _, c in ipairs(subs) do if elro.canvas_base(c.name) ~= base then base = nil break end end
+  if base and areas[base] and base:lower():find(want, 1, true) then return areas[base], base end
   if #subs > 1 then
     local names = {}
     for _, c in ipairs(subs) do names[#names + 1] = c.name end
@@ -6919,7 +7045,7 @@ function elro.map_show(arg)
     way = getPath(here, id) and (#speedWalkDir .. " steps from you; 'mapgoto " .. id .. "' walks there")
       or "no known path from you"
   end
-  local area = getRoomAreaName(getRoomArea(id)) or "?"
+  local area = elro.real_area(id) or "?"
   cecho(string.format("\n<cyan>[elro]: room %d, %s (%s): %s. The map shows you there until you move.\n<reset>",
     id, getRoomName(id) or "?", tostring(area), way))
 end

@@ -29,6 +29,7 @@ function getAreaRooms(a) local t = {} for id, r in pairs(M.rooms) do if r.area =
 function getAreaTable() local t = {} for n, a in pairs(M.areas) do t[n] = a end return t end
 function getAreaTableSwap() local t = {} for n, a in pairs(M.areas) do t[a] = n end return t end
 function addAreaName(n) M.areas[n] = M.nextArea ; M.nextArea = M.nextArea + 1 ; return M.areas[n] end
+function setAreaName(a, to) for n, id in pairs(M.areas) do if id == a then M.areas[n] = nil ; M.areas[to] = a return true end end end
 function deleteArea(a) for n, id in pairs(M.areas) do if id == a then M.areas[n] = nil end end end
 function addRoom(id) M.rooms[id] = { area = 1, exits = {}, ud = {}, x = 0, y = 0 } end
 function deleteRoom(id) M.rooms[id] = nil end

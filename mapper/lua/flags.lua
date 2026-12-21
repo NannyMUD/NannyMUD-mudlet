@@ -1,5 +1,5 @@
 -- Flags: the name of the area a blue cross-area stub leads to, as a small map label at the
--- stub's tip. Off unless 'mapflags on'. Mudlet saves labels with the map, so every flag's text
+-- stub's tip. On unless 'mapflags off'. Mudlet saves labels with the map, so every flag's text
 -- starts with an invisible marker: a sweep finds and deletes all of ours, and nothing else.
 
 elro.flags = elro.flags or {}
@@ -31,7 +31,7 @@ end
 function F.on()
   if F.state == nil then
     local ok, s = pcall(getMapUserData, "elro.flags")
-    F.state = ok and s == "on"
+    F.state = not (ok and s == "off")
   end
   return F.state
 end
@@ -144,10 +144,13 @@ local function spots(del, hx, hy, w, h, g)
 end
 
 -- a flag for the stub of `room` going `d` (delta del) to `dest`; the stub tip is (hx, hy)
+-- a client that draws area boxes itself gets those instead of labels
+function F.native() return elro.transitions ~= nil and elro.transitions.native() end
+
 function F.add(room, d, del, dest, hx, hy, z)
-  if not F.on() or type(createMapLabel) ~= "function" then return end
+  if not F.on() or F.native() or type(createMapLabel) ~= "function" then return end
   F.stats.tried = F.stats.tried + 1
-  local name = elro.areaName and elro.areaName(getRoomArea(dest))
+  local name = elro.area_label and elro.area_label(dest)
   if not name or name == "" then F.stats.failed = F.stats.failed + 1 ; F.stats.err = "no area name" return end
   if #name > F.chars then name = name:sub(1, F.chars - 1) .. "." end
   local aid = getRoomArea(room)
@@ -184,13 +187,171 @@ function F.add(room, d, del, dest, hx, hy, z)
   local old = F.at[room][d]
   if old then delete(old[1], old[2]) end
   F.at[room][d] = { aid, lid, { pick[1], pick[2], w, h, z, name } }
+  if F.add_tag then F.add_tag(room, d, dest, F.at[room][d][3]) end
+  if F.add_nested then F.add_nested(room, d, dest, F.at[room][d][3]) end
+end
+
+-- Areas by the areas their exits lead into: [a][b] = the room b is first entered at from a.
+-- Read from the whole map, kept a few seconds: a drawing asks for it once per arrow
+F.NEST = F.NEST or 5
+function F.graph()
+  local now = os.time()
+  if F.g and now - (F.gAt or 0) < 10 then return F.g end
+  local g = {}
+  local function add(a, to)
+    if to == elro.OFF_ROOM or to == elro.FRONTIER_ROOM or not roomExists(to) then return end
+    local b = getRoomArea(to)
+    if not b or b == a then return end
+    g[a] = g[a] or {}
+    if not g[a][b] or to < g[a][b] then g[a][b] = to end
+  end
+  for r in pairs(elro.cs_all_rooms()) do
+    local a = getRoomArea(r)
+    for _, to in pairs(getRoomExits(r) or {}) do add(a, to) end
+    for _, s in ipairs(elro.special_list(r)) do add(a, s.to) end
+  end
+  F.g, F.gAt, F.r = g, now, {}
+  return g
+end
+
+local function world_id() return (getAreaTable() or {})["world"] end
+
+-- The areas the rooms joined to `entry` inside its own area lead into: [area] = the room first
+-- entered there. Only those rooms: a piece of the same area elsewhere (a room of it inside
+-- another land) is not reached this way. Kept with the graph
+local function reach(entry)
+  F.r = (F.g and F.r) or {}
+  if F.r[entry] then return F.r[entry] end
+  local a = getRoomArea(entry)
+  local seen, stack, out = { [entry] = true }, { entry }, {}
+  local function step(to)
+    if to == elro.OFF_ROOM or to == elro.FRONTIER_ROOM or not roomExists(to) then return end
+    local b = getRoomArea(to)
+    if b == a then
+      if not seen[to] then seen[to] = true ; stack[#stack + 1] = to end
+    elseif b and (not out[b] or to < out[b]) then
+      out[b] = to
+    end
+  end
+  while #stack > 0 do
+    local r = table.remove(stack)
+    for _, to in pairs(getRoomExits(r) or {}) do step(to) end
+    for _, s in ipairs(elro.special_list(r)) do step(s.to) end
+  end
+  F.r[entry] = out
+  return out
+end
+
+-- The areas behind the room `entry`, never back into the world: those its part of its area
+-- leads into, and with depth 2 theirs too. Each { aid, entry room, through (area), depth }
+function F.behind(entry, depth)
+  F.graph()
+  local root = world_id()
+  local seen, out, ring = { [getRoomArea(entry)] = true, [root or -1] = true }, {}, { entry }
+  for d = 1, depth or 1 do
+    local nextRing = {}
+    for _, e in ipairs(ring) do
+      local kids = {}
+      for b, to in pairs(reach(e)) do kids[#kids + 1] = { b, to } end
+      table.sort(kids, function(x, y) return (elro.areaName(x[1]) or "") < (elro.areaName(y[1]) or "") end)
+      for _, k in ipairs(kids) do
+        if not seen[k[1]] then
+          seen[k[1]] = true
+          out[#out + 1] = { aid = k[1], entry = k[2], through = getRoomArea(e), depth = d }
+          nextRing[#nextRing + 1] = k[2]
+        end
+      end
+    end
+    ring = nextRing
+  end
+  return out
+end
+
+-- Under a world arrow's flag, the areas only reached through the one it leads to
+local function add_nested(room, d, dest, rect)
+  local root = world_id()
+  if not root or getRoomArea(room) ~= root then return end
+  local direct = F.graph()[root] or {}
+  local aid, z, n = getRoomArea(room), rect[5], 0
+  for _, b in ipairs(F.behind(dest, 1)) do
+    if not direct[b.aid] and n < F.NEST then
+      n = n + 1
+      local name = "> " .. (elro.area_title(b.aid) or "?")
+      if #name > F.chars + 4 then name = name:sub(1, F.chars + 3) .. "." end
+      local w, h = #name * cw(), ch()
+      local x, y = rect[1] + 0.15, rect[2] - rect[4] * n * 1.05
+      if cover(aid, z, x, y, w, h) > 0 then y = rect[2] + rect[4] * n * 1.05 end
+      local ok, lid = pcall(createMapLabel, aid, F.MARK .. name, x, y, z,
+                            220, 225, 235, 25, 45, 90, F.zoom, F.font, true, false)
+      if ok and lid and (tonumber(lid) or 0) >= 0 then
+        F.at[room][d .. ">" .. n] = { aid, lid, { x, y, w, h, z, name } }
+      end
+    end
+  end
+end
+F.add_nested = add_nested
+
+-- under a flag, what a new player finds in that area, in the legend's colour
+function F.add_tag(room, d, dest, rect)
+  local tag = elro.starter and elro.starter.flag and elro.starter.flag(getRoomArea(dest))
+  if not tag then return end
+  local aid, z = getRoomArea(room), rect[5]
+  local w, h = #tag.text * cw(), ch()
+  local x, y = rect[1], rect[2] + rect[4] * 1.05
+  if cover(aid, z, x, y, w, h) > 0 then y = rect[2] - rect[4] * 1.05 end
+  local ok, lid = pcall(createMapLabel, aid, F.MARK .. tag.text, x, y, z,
+                        0, 0, 0, tag.col[1], tag.col[2], tag.col[3], F.zoom, F.font, true, false)
+  if ok and lid and (tonumber(lid) or 0) >= 0 then
+    F.at[room][d .. "+"] = { aid, lid, { x, y, w, h, z, tag.text } }
+  end
+end
+
+-- A click on a room with ways to other areas: each area, and those behind it, as links to walk there
+function elro.list_behind(room)
+  if not room or not roomExists(room) then return end
+  local here = getRoomArea(room)
+  local firsts, seen = {}, {}
+  local function add(dir, to)
+    if to == elro.OFF_ROOM or to == elro.FRONTIER_ROOM or not roomExists(to) then return end
+    local a = getRoomArea(to)
+    if a == here or seen[a] then return end
+    seen[a] = true
+    firsts[#firsts + 1] = { aid = a, entry = to, dir = dir }
+  end
+  for dir, to in pairs(getRoomExits(room) or {}) do add(dir, to) end
+  for _, s in ipairs(elro.special_list(room)) do add(s.cmd, s.to) end
+  if #firsts == 0 then return end
+  table.sort(firsts, function(x, y) return (elro.areaName(x.aid) or "") < (elro.areaName(y.aid) or "") end)
+  local function link(aid, entry)
+    local name = elro.area_title(aid) or "?"
+    cechoLink("<cyan>" .. name .. "<reset>", "elro.gotoRoom(" .. entry .. ")", "walk to " .. name, true)
+  end
+  cecho("\n<green>[elro]: from here:<reset>")
+  for _, f in ipairs(firsts) do
+    cecho("\n  " .. f.dir .. " \226\134\146 ")
+    link(f.aid, f.entry)
+    local behind = f.aid ~= world_id() and F.behind(f.entry, 2) or {}
+    local shown = 0
+    for _, b in ipairs(behind) do
+      if shown < 12 then
+        cecho(shown == 0 and "<grey>, behind it: <reset>" or "<grey>, <reset>")
+        if b.depth == 2 then cecho("<grey>" .. (elro.area_title(b.through) or "?") .. " \226\134\146 <reset>") end
+        link(b.aid, b.entry)
+        shown = shown + 1
+      end
+    end
+    if #behind > shown then cecho(string.format("<grey> and %d more<reset>", #behind - shown)) end
+  end
+  cecho("\n")
 end
 
 -- every room's flags again, after a sweep or the switch
 function F.redraw_all()
+  F.g, F.r = nil, nil
   F.sweep()
   F.stats = { tried = 0, made = 0, failed = 0, err = nil }
-  if F.on() and elro.draw_area_stubs then
+  if F.native() then elro.transitions.refresh() end
+  if F.on() and not F.native() and elro.draw_area_stubs then
     local all = {}
     for id in pairs(elro.cs_all_rooms()) do all[id] = true end
     elro.draw_area_stubs(all)
@@ -214,8 +375,12 @@ function elro.cmd_flags(arg)
   pcall(setMapUserData, "elro.flags", arg)
   F.redraw_all()
   if type(saveMap) == "function" then pcall(saveMap) end
-  cecho(F.state and "\n<green>[elro]: area flags ON: each blue arrow out of an area carries the name of the area it leads to.\n<reset>"
-        or "\n<green>[elro]: area flags OFF. Click a room to see where its arrows lead.\n<reset>")
+  if F.state and F.native() then
+    cecho("\n<green>[elro]: area transitions ON: each way out of an area shows a box for the area it leads to, and the areas behind it. Click a box to view it, double-click to walk there, right-click for a menu.\n<reset>")
+  else
+    cecho(F.state and "\n<green>[elro]: area flags ON: each blue arrow out of an area carries the name of the area it leads to.\n<reset>"
+          or "\n<green>[elro]: area flags OFF. Click a room to see where its arrows lead.\n<reset>")
+  end
 end
 
 -- once the map is loaded: clear what an earlier session left, and draw them again if on
