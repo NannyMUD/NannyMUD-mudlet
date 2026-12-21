@@ -5,6 +5,8 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
+    { "'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there.", "nanny help import" },
+    { "With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.", nil },
     { "Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.", nil },
   } },
   { version = "0.14.0", date = "2026-12-12", items = {

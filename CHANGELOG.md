@@ -6,8 +6,26 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ## Not released yet
 
+### Mapper
+
+- mapflags is on unless you turn it off, so each blue arrow out of an area says where it leads. An arrow into an area with a newbie area or a place to heal gets a second box under the area's name, 'newbie area' or 'healing' in that colour, and the legend says what a blue arrow is. (`maphelp mapflags`)
+- The pane beside the map has a Marks tab: every mark, click its name to walk there, x to forget it, and '+ Mark this room' puts 'mapmark ' in the input line for you to type the name. With NannyBasics, the pin on the room banner starts a mark the same way. The legend's text follows the main window's font size. (`maphelp mapmark`)
+- The map pane lists what its colours mean down its right side, with an X to close it; 'maplegend pane' brings it back. Transport and port are left out of the legend until the game sends them. (`maphelp maplegend`)
+- A new map starts with Lars Town as the newbie booklet draws it and the streets to the places a new player needs: the church, shop, tourist office, adventurers' guild, the newbie areas and places to heal. The most important are purple and glow gold with a short word under them (Church, Shop, Guild), the shop and church with their own colour in the middle, and have a word to walk there, and the map draws round rooms. 'mapstarter add' joins them into a map you have already. (`maphelp mapstarter`)
+- Clicking a room lists each area its exits lead to and the areas behind it, as links that walk you there. With mapflags on, a world arrow's flag also names the areas only reached through the one it leads to. (`maphelp mapflags`)
+- Area transitions: in a Mudlet that draws them itself, mapflags shows a box for each area a way out leads to, and the areas behind it, joined by lines, each coloured by the room it leads into, the world map as a gold box: click to view, double-click to walk there, the mouse back and forward buttons step through the areas viewed. (`maphelp mapflags`)
+- An area whose rooms are not joined is drawn as a map per piece, so loose rooms no longer sit in a row above it: the largest keeps the area's name, each other one is 'area: room', and a single room is drawn on the map it leads to. The banner and the flags name the area a room belongs to, whatever map it is drawn on. Run 'maprelayout all' once to redraw the map this way. (`maphelp mapmerge`)
+- A small island shared by several areas, one only a boat reaches, is drawn as one map under the area with most rooms there. 'mapmerges' lists them and 'mapunmerge <area>' takes one out. (`maphelp mapunmerge`)
+- Right-click a room of a merged area and pick 'Give area its own map' to undo the merge. An area transition's right-click menu has 'Draw <area> on this map', which merges it into the map you are looking at. (`maphelp mapunmerge`)
+- 'mapname <name>' names the map you are standing on, an island for one, since the game does not say what it is called. (`maphelp mapname`)
+- The layout watchdog counts each area by itself, so 'maprelayout all' on a large map is no longer stopped after a minute. (`maphelp mapwd`)
+- A room reached by a named way from a floor above or below is drawn beside it, where it used to be left above the map when the level under it was crowded. (`maphelp mapvert`)
+- mapoverview writes a picture of the whole world: every area placed beside the doors that lead into it, with lines between the doors, and what a boat or a portal leads to in panels of its own. An area in pieces reached from different places is split, each piece where its own doors put it. 'mapoverview apart <area>' puts an area in a panel of its own by hand, 'mapoverview join <area>' puts it back; 'mapoverview index' draws every area but the world as a box. An area too big for its place is marked there and drawn in a panel. (`maphelp mapoverview`)
+
 ### NannyBasics
 
+- 'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there. (`nanny help import`)
+- With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.
 - Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.
 
 ## 0.14.0 (2026-12-12)

@@ -432,6 +432,9 @@ function B.fit(w, h)
       .. "<span style='font-size: 9pt; color: rgba(255,255,255,0.80);'>&nbsp;" .. esc(short) .. "</span>") or terr[i].icon)
     l:move(x, math.floor((h - 26) / 2)) ; l:resize(cw, 26) ; l:show()
     N.tip(l, (esc(terr[i].tip):gsub("\n", "<br>")))
+    local act = terr[i].act
+    l:setClickCallback(function() if act then act() end end)
+    pcall(function() l:setCursor(act and "PointingHand" or "Arrow") end)
   end
   for i = #terr + 1, #B.chips do B.chips[i]:hide() end
   B.title:resize(math.max(60, x - 16), h)
@@ -628,11 +631,15 @@ function B.map_chips(id)
   local out = {}
   if type(elro) ~= "table" or not id or type(roomExists) ~= "function" or not roomExists(id) then return out end
   local marks = type(elro.mark_names) == "function" and elro.mark_names(id) or {}
+  local prompt = type(elro.mark_prompt) == "function" and elro.mark_prompt or nil
   if #marks > 0 then
     local list = table.concat(marks, ", ")
-    out[#out + 1] = { kind = "marks", icon = "📍", short = B.cut(list, 24),
+    out[#out + 1] = { kind = "marks", icon = "📍", short = B.cut(list, 24), act = prompt,
       tip = "Marked " .. list .. (#marks == 1 and marks[1] == "here" and ": 'mapreturn' walks back here."
-        or ": typing a mark's name walks here.") }
+        or ": typing a mark's name walks here.") .. (prompt and "\nClick to give it another name." or "") }
+  elseif prompt then
+    out[#out + 1] = { kind = "marks", icon = "📍<sup>+</sup>", act = prompt,
+      tip = "Click to give this room a name. Typing the name later walks back here." }
   end
   local notes = type(elro.note_lines) == "function" and elro.note_lines(id) or {}
   if #notes > 0 then
@@ -682,6 +689,12 @@ local function area_of(id)
   return getRoomArea(id)
 end
 
+-- the area a room belongs to, which is not always the canvas it is drawn on
+local function area_name(a, id)
+  if type(elro.real_area) == "function" then return elro.real_area(id) end
+  return type(getRoomAreaName) == "function" and getRoomAreaName(a)
+end
+
 local function sorted_exits(ex, here)
   local out = {}
   local known = type(elro) == "table" and type(roomExists) == "function"
@@ -703,7 +716,7 @@ local function sorted_exits(ex, here)
       local nm = getRoomName(id)
       if nm and nm ~= "" then tip = dir .. ": " .. nm end
       local a = area_of(id)
-      local an = home and a and a ~= home and type(getRoomAreaName) == "function" and getRoomAreaName(a)
+      local an = home and a and a ~= home and area_name(a, id)
       if type(an) == "string" and an ~= "" then
         tip = tip .. " (" .. an .. ")"
         label = label .. " → " .. (#an > 16 and an:sub(1, 15) .. "…" or an)
@@ -729,7 +742,7 @@ local function sorted_exits(ex, here)
         local label = B.route_label(cmds, nm)
         if nm and nm ~= "" then tip = tip .. ": " .. nm end
         local a = id and area_of(id)
-        local an = home and a and a ~= home and type(getRoomAreaName) == "function" and getRoomAreaName(a)
+        local an = home and a and a ~= home and area_name(a, id)
         if type(an) == "string" and an ~= "" then tip = tip .. " (" .. an .. ")" end
         out[#out + 1] = { dir = cmd, cmds = cmds, label = label, hidden = true, new = false, away = false,
                           walk = B.walk_word(cmds, nm),
