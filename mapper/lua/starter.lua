@@ -1,5 +1,5 @@
 -- Starter map: the rooms a new player needs to reach the places in elro.starter.places, shipped in
--- starter_map.lua and merged into the map like mapimport. Landmarks get a colour and a glow.
+-- starter_map.lua and merged into the map like mapimport. Landmarks get a colour and their name.
 
 elro.starter = elro.starter or {}
 local S = elro.starter
@@ -32,8 +32,6 @@ S.places = {
 -- the rest of the newbie booklet's map of Lars Town
 S.booklet = { 731, 318, 10, 229 }
 
-S.SIZE = S.SIZE or 2.0                       -- the glow's width in map units (rooms are 1 apart)
-S.PIXELS = 128                               -- the picture's width, so Mudlet never scales it down
 S.ENV = 940                                  -- after the terrain table's 901..939
 S.COLOUR = { 150, 40, 200 }
 S.AREA_ENV = 941                             -- the room where a newbie area starts
@@ -79,15 +77,20 @@ function S.dot(id, cell, dot)
   return dot
 end
 
-local function media(name)
-  return (elro.src_dir or (getMudletHomeDir() .. "/ElrohirMapper/lua")) .. "/../media/" .. name
-end
-
 function S.clear()
   for _, L in ipairs(S.labels) do
     if type(deleteMapLabel) == "function" then pcall(deleteMapLabel, L[1], L[2]) end
   end
   S.labels = {}
+end
+
+-- the names under landmarks, on unless the player turned them off for this map
+function S.words_on()
+  if S.wordsOn == nil then
+    local ok, s = pcall(getMapUserData, "elro.landmarkWords")
+    S.wordsOn = not (ok and s == "off")
+  end
+  return S.wordsOn
 end
 
 function S.draw()
@@ -96,25 +99,30 @@ function S.draw()
     pcall(setCustomEnvColor, S.ENV, S.COLOUR[1], S.COLOUR[2], S.COLOUR[3], 255)
     pcall(setCustomEnvColor, S.AREA_ENV, S.AREA_COLOUR[1], S.AREA_COLOUR[2], S.AREA_COLOUR[3], 255)
   end
-  if type(createMapImageLabel) ~= "function" then return 0 end
-  local path = media("landmark_glow.png")
-  local n = 0
+  if not S.words_on() then return end
   for _, p in ipairs(S.places) do
     if p.tier <= 2 and roomExists(p.id) then
       local x, y, z = getRoomCoordinates(p.id)
-      local aid = getRoomArea(p.id)
-      local w = p.tier == 1 and S.SIZE or S.SIZE * 0.75
-      -- behind the room; temporary, so never saved with the map
-      local ok, lid = pcall(createMapImageLabel, aid, path, x - w / 2, y + w / 2, z, w, w, S.PIXELS / w, false, true)
-      if ok and lid and (tonumber(lid) or -1) >= 0 then
-        S.labels[#S.labels + 1] = { aid, lid }
-        n = n + 1
-      end
-      S.word(p, aid, x, y, z)
+      S.word(p, getRoomArea(p.id), x, y, z)
     end
   end
   if type(updateMap) == "function" then pcall(updateMap) end
-  return n
+end
+
+function elro.cmd_landmarks(arg)
+  arg = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if arg ~= "on" and arg ~= "off" then
+    cecho(string.format("\n<green>[elro]: landmark names %s. 'maplandmarks %s' to change it.\n<reset>",
+      S.words_on() and "on" or "off", S.words_on() and "off" or "on"))
+    return
+  end
+  S.wordsOn = arg == "on"
+  pcall(setMapUserData, "elro.landmarkWords", arg)
+  S.draw()
+  if not S.wordsOn and type(updateMap) == "function" then pcall(updateMap) end
+  if type(saveMap) == "function" then pcall(saveMap) end
+  cecho(S.wordsOn and "\n<green>[elro]: landmark names ON: the key places have their names written under them.\n<reset>"
+    or "\n<green>[elro]: landmark names off.\n<reset>")
 end
 
 -- the short word under a landmark, never wider than a grid square nor taller than LABEL_H

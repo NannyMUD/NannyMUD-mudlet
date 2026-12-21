@@ -3676,7 +3676,7 @@ local LEGEND_W = 40          -- where the right column starts
 local LEGEND_UNSENT = { transport = true, port = true }   -- colours ready, but the game does not send them yet
 local LEGEND_TEXT = {
   heal = "a place to be healed",           shop = "buys and sells",
-  landmark = "a key place, glowing",       newbie = "a newbie area starts",
+  landmark = "a key place",                newbie = "a newbie area starts",
   transport = "a ship or a coach",         port = "where transport stops",
   holy = "holy ground",                    unholy = "unholy ground",
   road = "a road",  track = "a path or trail",  bridge = "a bridge",
@@ -3759,7 +3759,7 @@ function elro.map_legend()
     .. "is drawn as a road. A dot in the middle is a second thing worth knowing, such as a "
     .. "healer's dot on a town room. A letter is an exit you type instead of a direction "
     .. "(E for enter, * for several kinds). "
-    .. "A purple room with a gold glow is a place every new player needs; a shop or a church "
+    .. "A purple room with its name under it is a place every new player needs; a shop or a church "
     .. "there keeps its own colour as the dot, and 'mapstarter' lists them all.")
   cecho("\n<cyan>READING THE LINES<reset>\n")
   local function line(c, text)
