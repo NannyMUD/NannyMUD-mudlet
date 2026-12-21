@@ -315,6 +315,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapflags(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapborders</name>
+				<script>elro.with_rest(matches[2], elro.cmd_borders)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapborders(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapoverview</name>
 				<script>elro.with_rest(matches[2], elro.cmd_overview)</script>
 				<command></command>

@@ -8,6 +8,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- mapborders on outlines each area on a map that holds several, such as an island, in a colour of its own with its name inside, so you can see where one ends and the next begins. Needs a Mudlet that draws map overlays. (`maphelp mapborders`)
 - mapflags is on unless you turn it off, so each blue arrow out of an area says where it leads. An arrow into an area with a newbie area or a place to heal gets a second box under the area's name, 'newbie area' or 'healing' in that colour, and the legend says what a blue arrow is. (`maphelp mapflags`)
 - The pane beside the map has a Marks tab: every mark, click its name to walk there, x to forget it, and '+ Mark this room' puts 'mapmark ' in the input line for you to type the name. With NannyBasics, the pin on the room banner starts a mark the same way. The legend's text follows the main window's font size. (`maphelp mapmark`)
 - The map pane lists what its colours mean down its right side, with an X to close it; 'maplegend pane' brings it back. Transport and port are left out of the legend until the game sends them. (`maphelp maplegend`)
@@ -27,6 +28,10 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - 'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there. (`nanny help import`)
 - With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.
 - Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.
+
+### NannySounds
+
+- With several profiles open, 'nanny sfx main' makes one of them the only one that makes sounds, in front or not, so switching tabs no longer cuts them off. 'nanny sfx main off' in any profile goes back to the one in front. (`nanny sfx`)
 
 ## 0.14.0 (2026-12-12)
 

@@ -5,6 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "mapborders on outlines each area on a map that holds several, such as an island, in a colour of its own with its name inside, so you can see where one ends and the next begins. Needs a Mudlet that draws map overlays.", "maphelp mapborders" },
     { "mapflags is on unless you turn it off, so each blue arrow out of an area says where it leads. An arrow into an area with a newbie area or a place to heal gets a second box under the area's name, 'newbie area' or 'healing' in that colour, and the legend says what a blue arrow is.", "maphelp mapflags" },
     { "The pane beside the map has a Marks tab: every mark, click its name to walk there, x to forget it, and '+ Mark this room' puts 'mapmark ' in the input line for you to type the name. With NannyBasics, the pin on the room banner starts a mark the same way. The legend's text follows the main window's font size.", "maphelp mapmark" },
     { "The map pane lists what its colours mean down its right side, with an X to close it; 'maplegend pane' brings it back. Transport and port are left out of the legend until the game sends them.", "maphelp maplegend" },

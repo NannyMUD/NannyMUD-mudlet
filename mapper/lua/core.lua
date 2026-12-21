@@ -2610,6 +2610,7 @@ local function relayout_body(st)
   updateMap()
   if not elro.view_stay(not st.bg) then elro.recenter(true) end
   if elro.transitions and elro.transitions.native() then elro.transitions.refresh() end
+  if elro.regions and elro.regions.refresh then elro.regions.refresh() end
   if elro.starter and elro.starter.draw then elro.starter.draw() end
   elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
 end

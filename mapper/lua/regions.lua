@@ -207,3 +207,94 @@ function R.rooms_of(area)
   table.sort(out)
   return out
 end
+
+-- ---- mapborders: each area outlined on a map that holds several ----------------
+
+R.PALETTE = {
+  { 90, 170, 230 }, { 220, 110, 160 }, { 120, 220, 120 }, { 235, 185, 80 },
+  { 170, 130, 230 }, { 90, 210, 200 }, { 230, 130, 90 }, { 200, 200, 120 },
+}
+R.laid = R.laid or {}   -- [canvas] = how many rooms it had when its outlines were drawn
+R.auto = R.auto or {}   -- [canvas] = the region names drawn there
+
+function R.on()
+  if R.state == nil then
+    local ok, s = pcall(getMapUserData, "elro.borders")
+    R.state = ok and s == "on"
+  end
+  return R.state
+end
+
+local function native() return type(addMapOverlay) == "function" end
+
+local function drop(aid)
+  for _, name in ipairs(R.auto[aid] or {}) do R.clear(name) end
+  R.auto[aid], R.laid[aid] = nil, nil
+end
+
+-- outline every area on this canvas but the world, when it holds more than one
+function R.show(aid)
+  aid = tonumber(aid)
+  if not aid or not native() or not R.on() then return end
+  -- the world map: areas folded into it are a room or two each, outlined they would only scatter
+  if elro.canvas_base and elro.canvas_base(elro.areaName(aid)) == "world" then return end
+  local rooms = getAreaRooms(aid) or {}
+  local count = 0
+  for _ in pairs(rooms) do count = count + 1 end
+  if R.laid[aid] == count then return end
+  drop(aid)
+  R.laid[aid] = count
+  local groups, names = {}, {}
+  for _, id in pairs(rooms) do
+    local a = elro.real_area(id)
+    if a then
+      if not groups[a] then groups[a] = {} names[#names + 1] = a end
+      table.insert(groups[a], id)
+    end
+  end
+  if #names < 2 then return end
+  table.sort(names)
+  R.auto[aid] = {}
+  local n = 0
+  for _, a in ipairs(names) do
+    if a ~= "world" then
+      n = n + 1
+      local c = R.PALETTE[(n - 1) % #R.PALETTE + 1]
+      local name = "auto:" .. aid .. ":" .. a
+      R.draw(name, groups[a], { label = a, fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
+      table.insert(R.auto[aid], name)
+    end
+  end
+end
+
+-- after a relayout or the switch: the canvases on screen and under the player drawn again
+function R.refresh()
+  for aid in pairs(R.auto) do drop(aid) end
+  R.laid = {}
+  if not native() or not R.on() then return end
+  local here = elro.here and elro.here()
+  if here and roomExists(here) then R.show(getRoomArea(here)) end
+  local shown = elro.transitions and elro.transitions.shown
+  if shown then R.show(shown) end
+end
+
+function elro.cmd_borders(arg)
+  arg = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if arg ~= "on" and arg ~= "off" then
+    cecho(string.format("\n<green>[elro]: area borders %s. 'mapborders %s' to change it.\n<reset>",
+      R.on() and "on" or "off", R.on() and "off" or "on"))
+    if not native() then cecho("<grey>  This Mudlet cannot draw them: it needs one with map overlays.<reset>\n") end
+    return
+  end
+  R.state = arg == "on"
+  pcall(setMapUserData, "elro.borders", arg)
+  R.refresh()
+  if type(saveMap) == "function" then pcall(saveMap) end
+  cecho(R.state and "\n<green>[elro]: area borders ON: on a map that holds several areas, each is outlined and named.\n<reset>"
+    or "\n<green>[elro]: area borders off.\n<reset>")
+end
+
+if type(registerAnonymousEventHandler) == "function" then
+  if R.handler then killAnonymousEventHandler(R.handler) end
+  R.handler = registerAnonymousEventHandler("sysMapAreaChanged", function(_, aid) R.show(aid) end)
+end
