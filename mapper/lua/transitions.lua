@@ -232,9 +232,10 @@ function T.layout(aid)
     end
   end
 
-  -- place and send them
+  -- place and send them: the lines under the rooms, so they start inside the door, and the box over them
   local n = 0
   local function send(it, b, lines)
+    T.menus()
     n = n + 1
     local id = "t" .. n
     local name = b.name or b.text
@@ -242,20 +243,22 @@ function T.layout(aid)
     if b.home then fill, border = { 80, 62, 22 }, { 235, 195, 95 } end
     if b.tag then fill, border = mix(b.col, 0.4), b.col end
     if b.more then fill, border, text = { 55, 60, 75 }, { 90, 95, 110 }, { 220, 225, 235 } end
+    local shapes = {}
+    for _, l in ipairs(lines) do
+      shapes[#shapes + 1] = { points = l, under = true, width = 0.05, dash = b.depth > 1,
+        color = b.depth == 1 and { 150, 175, 220, 200 } or { 120, 135, 170, 170 } }
+    end
+    local l, r, bt, t = b.x - b.w / 2, b.x + b.w / 2, b.y - b.h / 2, b.y + b.h / 2
+    shapes[#shapes + 1] = { closed = true, points = { l, bt, r, bt, r, t, l, t }, radius = b.h * 0.25,
+      fill = fill, color = border, width = 0.04, text = b.text, textColor = text }
     local menu
     if not b.more then
-      menu = { "Show " .. name, "Walk to " .. name }
-      local src = b.depth == 1 and elro.can_merge(it.entry, it.doors[1].room)
-      if src then menu[3] = "Draw " .. src .. " on this map" end
+      menu = b.depth == 1 and elro.can_merge(it.entry, it.doors[1].room) and T.MENU_MERGE or T.MENU
     end
     addMapOverlay(aid, id, {
-      x = b.x, y = b.y, z = b.z, w = b.w, h = b.h, text = b.text,
-      fill = fill, border = border, textColor = text,
-      lineColor = b.depth == 1 and { 150, 175, 220, 200 } or { 120, 135, 170, 170 },
-      dashed = b.depth > 1, lines = lines,
+      z = b.z, clickable = true, menu = menu, shapes = shapes,
       tooltip = b.more and (b.more .. " more areas behind this one")
         or (name .. (b.tip and ("\n" .. b.tip) or "") .. "\nClick to view, double-click to walk there, right-click for more"),
-      menu = menu,
     })
     if not b.more then T.items[aid][id] = { area = it.area, entry = it.entry, name = name, door = it.doors and it.doors[1] and it.doors[1].room } end
   end
@@ -335,11 +338,37 @@ function T.layout(aid)
   end
 end
 
+-- ---- menus -----------------------------------------------------------------
+
+-- a box's right-click menu; Mudlet keeps a menu that boxes open out of the map's own
+T.MENU, T.MENU_MERGE = "elro_tr", "elro_tr_merge"
+T.ACTION = "elroTransitionMenu"
+
+function T.menus()
+  if T.menus_made then return end
+  T.menus_made = true
+  for _, m in ipairs({ T.MENU, T.MENU_MERGE }) do
+    addMapMenu(m, "", "Area")
+    addMapEvent(m .. "_show", T.ACTION, m, "Show that area", "show")
+    addMapEvent(m .. "_walk", T.ACTION, m, "Walk there", "walk")
+  end
+  addMapEvent(T.MENU_MERGE .. "_draw", T.ACTION, T.MENU_MERGE, "Draw that area on this map", "draw")
+end
+
+local function drop_menus()
+  if not T.menus_made then return end
+  T.menus_made = nil
+  -- takes the menu's events with it
+  removeMapMenu(T.MENU)
+  removeMapMenu(T.MENU_MERGE)
+end
+
 -- ---- switching -------------------------------------------------------------
 
 function T.clear_all()
   if not T.native() then return end
   clearMapOverlays()
+  drop_menus()
   T.items, T.laid = {}, {}
 end
 
@@ -397,24 +426,38 @@ function T.step(from, to)
   view(me(aid) or T.at[aid])
 end
 
+T.DOUBLE_CLICK = 0.5          -- Windows' default double-click time, in seconds
+
+local function item(aid, overlay)
+  return overlay and (T.items[tonumber(aid)] or {})[overlay]
+end
+
 if type(registerAnonymousEventHandler) == "function" then
   for _, h in ipairs(T.handlers or {}) do killAnonymousEventHandler(h) end
   T.handlers = {
-    registerAnonymousEventHandler("sysMapOverlayClicked", function(_, id, button, aid)
-      local it = (T.items[tonumber(aid)] or {})[id]
-      if not it then return end
-      if button == "double" then elro.gotoRoom(it.entry) else view(it.entry) end
-    end),
-    registerAnonymousEventHandler("sysMapOverlayMenu", function(_, id, entry, aid)
-      local it = (T.items[tonumber(aid)] or {})[id]
-      if not it then return end
-      if entry:find("^Walk to ") then elro.gotoRoom(it.entry)
-      elseif entry:find("^Draw ") then elro.merge_label(it.entry, it.door)
-      else view(it.entry) end
-    end),
-    registerAnonymousEventHandler("sysMapWindowMousePressed", function(_, button)
+    -- a click views the area once a double click can no longer follow, since viewing moves the box away
+    registerAnonymousEventHandler("sysMapWindowMousePressed", function(_, button, aid, x, y, z, room, overlay)
       if button == "BackButton" then T.step(T.back, T.fwd)
-      elseif button == "ForwardButton" then T.step(T.fwd, T.back) end
+      elseif button == "ForwardButton" then T.step(T.fwd, T.back)
+      elseif button == "LeftButton" then
+        local it = item(aid, overlay)
+        if not it then return end
+        if T.clickTimer then killTimer(T.clickTimer) end
+        T.clickTimer = tempTimer(T.DOUBLE_CLICK, function() T.clickTimer = nil view(it.entry) end)
+      end
+    end),
+    registerAnonymousEventHandler("sysMapWindowMouseDoubleClicked", function(_, button, aid, x, y, z, room, overlay)
+      local it = item(aid, overlay)
+      if button ~= "LeftButton" or not it then return end
+      if T.clickTimer then killTimer(T.clickTimer) T.clickTimer = nil end
+      elro.gotoRoom(it.entry)
+    end),
+    registerAnonymousEventHandler(T.ACTION, function(_, _, overlay, aid, what)
+      local it = item(aid, overlay)
+      if not it then return end
+      if what == "walk" then elro.gotoRoom(it.entry)
+      elseif what == "draw" then elro.merge_label(it.entry, it.door)
+      else view(it.entry) end
     end),
     registerAnonymousEventHandler("sysMapAreaChanged", function(_, aid, old)
       aid = tonumber(aid)
