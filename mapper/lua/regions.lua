@@ -5,14 +5,23 @@ elro.regions = R
 
 R.RADIUS = 0.35     -- corners rounded this much, in room units
 R.BRIDGE = 3        -- rooms in the set this close along an exit are joined by the cells between
+R.STRAIGHT = 8      -- ...and this close along a straight exit
 
 local function key(x, y) return x .. "," .. y end
 
--- the cells of the rooms on one level, the cells along exits between them, and any holes filled
-function R.cells(rooms, bridge)
+-- the cells of the rooms on one level, the cells along exits between them, and any holes filled.
+-- `blocked` (key = true): cells of other areas' rooms and other outlines, which only a room of
+-- this set may take
+function R.cells(rooms, bridge, blocked)
   bridge = bridge or R.BRIDGE
-  local set, inSet = {}, {}
-  for _, id in ipairs(rooms) do inSet[id] = true end
+  blocked = blocked or {}
+  local set, inSet, own = {}, {}, {}
+  for _, id in ipairs(rooms) do
+    inSet[id] = true
+    local x, y = getRoomCoordinates(id)
+    own[key(x, y)] = true
+  end
+  local function foreign(k) return blocked[k] and not own[k] end
   -- each cell says what is in it: a room, an exit line, or nothing (a filled hole)
   local rank = { room = 3, way = 2, fill = 1 }
   local function add(x, y, kind)
@@ -26,39 +35,87 @@ function R.cells(rooms, bridge)
       if inSet[to] then
         local tx, ty = getRoomCoordinates(to)
         local dx, dy = tx - x, ty - y
-        if math.max(math.abs(dx), math.abs(dy)) <= bridge then
-          -- one step at a time, across before up, so diagonal neighbours share an edge
-          local cx, cy = x, y
+        local reach = (dx == 0 or dy == 0) and math.max(bridge, R.STRAIGHT) or bridge
+        if math.max(math.abs(dx), math.abs(dy)) <= reach then
+          -- one step at a time, across before up, so diagonal neighbours share an edge;
+          -- a bridge over anything not this set's is left out whole
+          local cx, cy, path = x, y, {}
           while cx ~= tx or cy ~= ty do
-            if cx ~= tx then cx = cx + (tx > cx and 1 or -1) add(cx, cy, "way") end
-            if cy ~= ty then cy = cy + (ty > cy and 1 or -1) add(cx, cy, "way") end
+            if cx ~= tx then cx = cx + (tx > cx and 1 or -1) path[#path + 1] = { cx, cy } end
+            if cy ~= ty then cy = cy + (ty > cy and 1 or -1) path[#path + 1] = { cx, cy } end
+          end
+          local clear = true
+          for _, p in ipairs(path) do
+            if foreign(key(p[1], p[2])) then clear = false break end
+          end
+          if clear then
+            for _, p in ipairs(path) do add(p[1], p[2], "way") end
           end
         end
       end
     end
   end
-  -- holes: whatever the outside cannot reach becomes part of the region
-  local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+  local D4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+  -- one smoothing pass: a free cell with the set on both sides, or in an inner corner, joins it
+  local fills = {}
   for _, c in pairs(set) do
-    x0, y0, x1, y1 = math.min(x0, c[1]), math.min(y0, c[2]), math.max(x1, c[1]), math.max(y1, c[2])
-  end
-  if x0 == math.huge then return set end
-  x0, y0, x1, y1 = x0 - 1, y0 - 1, x1 + 1, y1 + 1
-  local out, stack = { [key(x0, y0)] = true }, { { x0, y0 } }
-  while #stack > 0 do
-    local c = table.remove(stack)
-    for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
-      local nx, ny = c[1] + d[1], c[2] + d[2]
-      local k = key(nx, ny)
-      if nx >= x0 and nx <= x1 and ny >= y0 and ny <= y1 and not out[k] and not set[k] then
-        out[k] = true
-        stack[#stack + 1] = { nx, ny }
+    for _, d in ipairs(D4) do
+      local x, y = c[1] + d[1], c[2] + d[2]
+      local k = key(x, y)
+      if not set[k] and not fills[k] and not foreign(k) then
+        local function s(ox, oy) return set[key(x + ox, y + oy)] ~= nil end
+        if (s(-1, 0) and s(1, 0)) or (s(0, -1) and s(0, 1))
+           or (s(-1, 0) and s(0, 1) and s(-1, 1)) or (s(1, 0) and s(0, 1) and s(1, 1))
+           or (s(-1, 0) and s(0, -1) and s(-1, -1)) or (s(1, 0) and s(0, -1) and s(1, -1)) then
+          fills[k] = { x, y }
+        end
       end
     end
   end
-  for x = x0, x1 do
-    for y = y0, y1 do
-      if not out[key(x, y)] then add(x, y, "fill") end
+  for _, p in pairs(fills) do add(p[1], p[2], "fill") end
+  -- holes: whatever the outside cannot reach becomes part of the region, piece by piece, so
+  -- pieces far apart do not flood the whole box between them
+  local seen, pieces = {}, {}
+  for k, c in pairs(set) do
+    if not seen[k] then
+      seen[k] = true
+      local b, stack = { c[1], c[2], c[1], c[2] }, { c }
+      while #stack > 0 do
+        local p = table.remove(stack)
+        b[1], b[2], b[3], b[4] = math.min(b[1], p[1]), math.min(b[2], p[2]), math.max(b[3], p[1]), math.max(b[4], p[2])
+        for _, d in ipairs(D4) do
+          local nk = key(p[1] + d[1], p[2] + d[2])
+          if set[nk] and not seen[nk] then seen[nk] = true stack[#stack + 1] = set[nk] end
+        end
+      end
+      pieces[#pieces + 1] = b
+    end
+  end
+  for _, b in ipairs(pieces) do
+    local x0, y0, x1, y1 = b[1] - 1, b[2] - 1, b[3] + 1, b[4] + 1
+    -- a hole holding anything not this set's stays open: the flood starts there too
+    local out, stack = { [key(x0, y0)] = true }, { { x0, y0 } }
+    for x = x0, x1 do
+      for y = y0, y1 do
+        local k = key(x, y)
+        if not set[k] and foreign(k) then out[k] = true stack[#stack + 1] = { x, y } end
+      end
+    end
+    while #stack > 0 do
+      local c = table.remove(stack)
+      for _, d in ipairs(D4) do
+        local nx, ny = c[1] + d[1], c[2] + d[2]
+        local k = key(nx, ny)
+        if nx >= x0 and nx <= x1 and ny >= y0 and ny <= y1 and not out[k] and not set[k] then
+          out[k] = true
+          stack[#stack + 1] = { nx, ny }
+        end
+      end
+    end
+    for x = x0, x1 do
+      for y = y0, y1 do
+        if not out[key(x, y)] and not set[key(x, y)] then add(x, y, "fill") end
+      end
     end
   end
   return set
@@ -111,7 +168,14 @@ function R.loops(set)
         if ndx ~= dx or ndy ~= dy then pts[#pts + 1] = cx pts[#pts + 1] = cy end
         dx, dy, cx, cy = ndx, ndy, n[3], n[4]
       end
-      if #pts >= 6 then loops[#loops + 1] = pts end
+      -- a hole's edge runs clockwise; a shape cannot be cut, so the hole is drawn filled and
+      -- what is inside it draws its own outline over that
+      local area2 = 0
+      for i = 1, #pts - 1, 2 do
+        local j = i + 2 > #pts and 1 or i + 2
+        area2 = area2 + pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+      end
+      if #pts >= 6 and area2 > 0 then loops[#loops + 1] = pts end
     end
   end
   return loops
@@ -119,21 +183,72 @@ end
 
 R.CHAR = 0.25      -- room units a label letter needs at full size
 
--- where a label fits: the longest run of empty cells in a row, nearest the middle, else just below
-function R.label_spot(set, text)
+-- the cells of the biggest separate piece of a set
+local function biggest_piece(set)
+  local seen, best = {}, {}
+  for k, c in pairs(set) do
+    if not seen[k] then
+      local piece, stack = {}, { c }
+      seen[k] = true
+      while #stack > 0 do
+        local p = table.remove(stack)
+        piece[#piece + 1] = p
+        for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+          local nk = key(p[1] + d[1], p[2] + d[2])
+          if set[nk] and not seen[nk] then seen[nk] = true stack[#stack + 1] = set[nk] end
+        end
+      end
+      if #piece > #best then best = piece end
+    end
+  end
+  return best
+end
+
+-- the free run of cells beside the piece nearest its middle, clear of `taken` and of the set
+local function outside_spot(set, piece, span, taken, mx, my)
+  local best
+  local function try(x0, y, extra)
+    for x = x0, x0 + span - 1 do
+      local k = key(x, y)
+      if set[k] or taken[k] then return end
+    end
+    local cx = x0 + (span - 1) / 2
+    local score = math.sqrt((cx - mx) ^ 2 + (y - my) ^ 2) + extra
+    if not best or score < best.score then best = { x = cx, y = y, x0 = x0, score = score } end
+  end
+  for _, c in ipairs(piece) do
+    local x, y = c[1], c[2]
+    try(x - span, y, 0)
+    try(x + 1, y, 0)
+    try(x - math.floor(span / 2), y - 1, 0.5)
+    try(x - math.floor(span / 2), y + 1, 0.5)
+  end
+  return best
+end
+
+-- where a label fits: the longest run of empty cells in a row, nearest the middle, else beside the
+-- biggest piece where nothing else is drawn
+function R.label_spot(set, text, taken)
+  taken = taken or {}
   local need = #text * R.CHAR + 0.3
+  local piece = biggest_piece(set)
   local sx, sy, n, ymin = 0, 0, 0, math.huge
+  for _, c in ipairs(piece) do
+    sx, sy, n = sx + c[1], sy + c[2], n + 1
+    ymin = math.min(ymin, c[2])
+  end
+  if n == 0 then return nil end
+  local mx, my = sx / n, sy / n
   local rows = {}
   for _, c in pairs(set) do
-    if c[3] == "room" then sx, sy, n = sx + c[1], sy + c[2], n + 1 end
-    ymin = math.min(ymin, c[2])
     if c[3] == "fill" then
       rows[c[2]] = rows[c[2]] or {}
       table.insert(rows[c[2]], c[1])
     end
   end
-  if n == 0 then return nil end
-  local mx, my = sx / n, sy / n
+  local function claim(x0, x1, y)
+    for x = x0, x1 do taken[key(x, y)] = true end
+  end
   local best
   for y, xs in pairs(rows) do
     table.sort(xs)
@@ -145,16 +260,26 @@ function R.label_spot(set, text)
       local cx = (xs[i] + xs[j]) / 2
       local score = math.min(w, need) * 10 - math.sqrt((cx - mx) ^ 2 + (y - my) ^ 2)
       if w >= 2 and w >= need * 0.6 and (not best or score > best.score) then
-        best = { x = cx, y = y, w = math.min(w, need), score = score }
+        best = { x = cx, y = y, w = math.min(w, need), score = score, x0 = xs[i], x1 = xs[j] }
       end
       i = j + 1
     end
   end
-  if best then return best.x, best.y, best.w end
+  if best then
+    claim(best.x0, best.x1, best.y)
+    return best.x, best.y, best.w
+  end
+  local span = math.ceil(need)
+  local out = outside_spot(set, piece, span, taken, mx, my)
+  if out then
+    claim(out.x0, out.x0 + span - 1, out.y)
+    return out.x, out.y, need
+  end
   return mx, ymin - 1, need
 end
 
--- R.draw(name, rooms, { fill = {r,g,b,a}, color = {r,g,b,a}, label = text, bridge = n }): one overlay per area and level
+-- R.draw(name, rooms, { fill = {r,g,b,a}, color = {r,g,b,a}, label = text, bridge = n,
+--   cells = { [z] = set }, taken = { [z] = cells labels keep off } }): one overlay per area and level
 function R.draw(name, rooms, opts)
   opts = opts or {}
   R.drawn = R.drawn or {}
@@ -172,13 +297,13 @@ function R.draw(name, rooms, opts)
   for k, lv in pairs(byLevel) do
     local shapes = {}
     local color = opts.color or { 90, 150, 220, 140 }
-    local set = R.cells(lv.rooms, opts.bridge)
+    local set = opts.cells and opts.cells[lv.z] or R.cells(lv.rooms, opts.bridge)
     for _, pts in ipairs(R.loops(set)) do
       shapes[#shapes + 1] = { points = pts, closed = true, under = true, radius = R.RADIUS,
         fill = opts.fill or { 90, 150, 220, 45 }, color = color, width = 0.06 }
     end
     local text = opts.label or name
-    local lx, ly, lw = R.label_spot(set, text)
+    local lx, ly, lw = R.label_spot(set, text, opts.taken and opts.taken[lv.z])
     if lx and text ~= "" then
       local h = 0.35
       shapes[#shapes + 1] = { closed = true, under = true, width = 0, text = text,
@@ -232,12 +357,10 @@ local function drop(aid)
   R.auto[aid], R.laid[aid] = nil, nil
 end
 
--- outline every area on this canvas but the world, when it holds more than one
+-- outline every area on this canvas but the hubs, when it holds more than one
 function R.show(aid)
   aid = tonumber(aid)
   if not aid or not native() or not R.on() then return end
-  -- the world map: areas folded into it are a room or two each, outlined they would only scatter
-  if elro.canvas_base and elro.canvas_base(elro.areaName(aid)) == "world" then return end
   local rooms = getAreaRooms(aid) or {}
   local count = 0
   for _ in pairs(rooms) do count = count + 1 end
@@ -255,13 +378,38 @@ function R.show(aid)
   if #names < 2 then return end
   table.sort(names)
   R.auto[aid] = {}
+  -- by level, every room here and each outline's cells as it is made: an outline keeps off
+  -- other areas' rooms and earlier outlines, and labels keep off all of them
+  local taken = {}
+  local function mark(z, k) taken[z] = taken[z] or {} taken[z][k] = true end
+  for _, id in pairs(rooms) do
+    local x, y, z = getRoomCoordinates(id)
+    mark(z, key(x, y))
+  end
+  local cells = {}
+  for _, a in ipairs(names) do
+    if not elro.is_hub(a) then
+      local byZ = {}
+      for _, id in ipairs(groups[a]) do
+        local _, _, z = getRoomCoordinates(id)
+        byZ[z] = byZ[z] or {}
+        table.insert(byZ[z], id)
+      end
+      cells[a] = {}
+      for z, list in pairs(byZ) do
+        cells[a][z] = R.cells(list, nil, taken[z])
+        for k in pairs(cells[a][z]) do mark(z, k) end
+      end
+    end
+  end
   local n = 0
   for _, a in ipairs(names) do
-    if a ~= "world" then
+    if not elro.is_hub(a) then
       n = n + 1
       local c = R.PALETTE[(n - 1) % #R.PALETTE + 1]
       local name = "auto:" .. aid .. ":" .. a
-      R.draw(name, groups[a], { label = a, fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
+      R.draw(name, groups[a], { label = a, taken = taken, cells = cells[a],
+        fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
       table.insert(R.auto[aid], name)
     end
   end
