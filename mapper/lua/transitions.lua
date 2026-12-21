@@ -14,6 +14,12 @@ T.EXIT_LEG = 0.75        -- a door's line runs this far out along its exit befor
 T.SEARCH = 14
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
+T.sent = T.sent or {}    -- [area] = the overlay ids sent there; other scripts' overlays are left alone
+
+function T.drop(aid)
+  for _, id in ipairs(T.sent[aid] or {}) do removeMapOverlay(aid, id) end
+  T.sent[aid] = nil
+end
 -- an earlier version filtered rooms in Mudlet; lift what it left in this session
 for aid in pairs(type(setMapAreaPart) == "function" and T.part or {}) do setMapAreaPart(aid, nil) end
 T.part = nil
@@ -106,7 +112,7 @@ function T.layout(aid)
   local rooms = area_rooms(aid)
   if T.laid[aid] == #rooms then return end
   T.laid[aid] = #rooms
-  clearMapOverlays(aid)
+  T.drop(aid)
   T.items[aid] = {}
 
   -- what of the shown area is drawn, by level, for the free-space test
@@ -255,6 +261,8 @@ function T.layout(aid)
     if not b.more then
       menu = b.depth == 1 and elro.can_merge(it.entry, it.doors[1].room) and T.MENU_MERGE or T.MENU
     end
+    T.sent[aid] = T.sent[aid] or {}
+    table.insert(T.sent[aid], id)
     addMapOverlay(aid, id, {
       z = b.z, clickable = true, menu = menu, shapes = shapes,
       tooltip = b.more and (b.more .. " more areas behind this one")
@@ -367,7 +375,7 @@ end
 
 function T.clear_all()
   if not T.native() then return end
-  clearMapOverlays()
+  for aid in pairs(T.sent) do T.drop(aid) end
   drop_menus()
   T.items, T.laid = {}, {}
 end
