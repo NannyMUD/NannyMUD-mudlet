@@ -15,10 +15,12 @@ T.SEARCH = 14
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
 T.sent = T.sent or {}    -- [area] = the overlay ids sent there; other scripts' overlays are left alone
+T.uses = T.uses or {}    -- [area] = { [menu] = true } for the menus its boxes open
 
 function T.drop(aid)
   for _, id in ipairs(T.sent[aid] or {}) do removeMapOverlay(aid, id) end
   T.sent[aid] = nil
+  T.uses[aid] = nil
 end
 -- an earlier version filtered rooms in Mudlet; lift what it left in this session
 for aid in pairs(type(setMapAreaPart) == "function" and T.part or {}) do setMapAreaPart(aid, nil) end
@@ -241,7 +243,6 @@ function T.layout(aid)
   -- place and send them: the lines under the rooms, so they start inside the door, and the box over them
   local n = 0
   local function send(it, b, lines)
-    T.menus()
     n = n + 1
     local id = "t" .. n
     local name = b.name or b.text
@@ -260,6 +261,9 @@ function T.layout(aid)
     local menu
     if not b.more then
       menu = b.depth == 1 and elro.can_merge(it.entry, it.doors[1].room) and T.MENU_MERGE or T.MENU
+      T.menu(menu)
+      T.uses[aid] = T.uses[aid] or {}
+      T.uses[aid][menu] = true
     end
     T.sent[aid] = T.sent[aid] or {}
     table.insert(T.sent[aid], id)
@@ -344,31 +348,45 @@ function T.layout(aid)
       send(it, mb, { { ax, ay, tx, ty } })
     end
   end
+  T.prune_menus()
 end
 
 -- ---- menus -----------------------------------------------------------------
 
--- a box's right-click menu; Mudlet keeps a menu that boxes open out of the map's own
+-- a box's right-click menu; Mudlet keeps a menu out of the map's own only while a box opens it,
+-- so each exists only while some box uses it
 T.MENU, T.MENU_MERGE = "elro_tr", "elro_tr_merge"
 T.ACTION = "elroTransitionMenu"
+T.made = T.made or {}
 
-function T.menus()
-  if T.menus_made then return end
-  T.menus_made = true
-  for _, m in ipairs({ T.MENU, T.MENU_MERGE }) do
-    addMapMenu(m, "", "Area")
-    addMapEvent(m .. "_show", T.ACTION, m, "Show that area", "show")
-    addMapEvent(m .. "_walk", T.ACTION, m, "Walk there", "walk")
+function T.menu(m)
+  if T.made[m] then return end
+  T.made[m] = true
+  addMapMenu(m, "", "Area")
+  if m == T.MENU_MERGE then
+    addMapEvent(m .. "_draw", T.ACTION, m, "Draw that area on this map", "draw")
   end
-  addMapEvent(T.MENU_MERGE .. "_draw", T.ACTION, T.MENU_MERGE, "Draw that area on this map", "draw")
+  addMapEvent(m .. "_show", T.ACTION, m, "Show that area", "show")
+  addMapEvent(m .. "_walk", T.ACTION, m, "Walk there", "walk")
+end
+
+function T.prune_menus()
+  for m in pairs(T.made) do
+    local used = false
+    for _, menus in pairs(T.uses) do
+      if menus[m] then used = true end
+    end
+    if not used then
+      T.made[m] = nil
+      -- takes the menu's events with it
+      removeMapMenu(m)
+    end
+  end
 end
 
 local function drop_menus()
-  if not T.menus_made then return end
-  T.menus_made = nil
-  -- takes the menu's events with it
-  removeMapMenu(T.MENU)
-  removeMapMenu(T.MENU_MERGE)
+  T.uses = {}
+  T.prune_menus()
 end
 
 -- ---- switching -------------------------------------------------------------
