@@ -71,11 +71,11 @@ end
 local function swatch(r) return string.format("<%s:%d,%d,%d> %-11s <r>", r.fg, r.col[1], r.col[2], r.col[3], r.name) end
 function lines(form)
   local full = form ~= "compact"
-  local out = { "<0,255,255>What the colours mean<r>" }
+  local out = {}
   for _, col in ipairs(elro.legend_groups()) do
     for _, g in ipairs(col) do
       if not L.SKIP[g.title] then
-        if full then out[#out + 1] = "" end
+        if full and #out > 0 then out[#out + 1] = "" end
         out[#out + 1] = "<0,200,200>" .. g.title .. "<r>"
         if full then
           for _, r in ipairs(g.rows) do out[#out + 1] = swatch(r) .. (L.SHORT[r.name] and (" " .. L.SHORT[r.name]) or "") end

@@ -461,16 +461,16 @@ end
 if type(registerAnonymousEventHandler) == "function" then
   for _, h in ipairs(T.handlers or {}) do killAnonymousEventHandler(h) end
   T.handlers = {
-    -- a click views the area once a double click can no longer follow, since viewing moves the box away
-    registerAnonymousEventHandler("sysMapWindowMousePressed", function(_, button, aid, x, y, z, room, overlay)
+    registerAnonymousEventHandler("sysMapWindowMousePressed", function(_, button)
       if button == "BackButton" then T.step(T.back, T.fwd)
-      elseif button == "ForwardButton" then T.step(T.fwd, T.back)
-      elseif button == "LeftButton" then
-        local it = item(aid, overlay)
-        if not it then return end
-        if T.clickTimer then killTimer(T.clickTimer) end
-        T.clickTimer = tempTimer(T.DOUBLE_CLICK, function() T.clickTimer = nil view(it.entry) end)
-      end
+      elseif button == "ForwardButton" then T.step(T.fwd, T.back) end
+    end),
+    -- a click, not a drag, views the area once a double click can no longer follow, since viewing moves the box away
+    registerAnonymousEventHandler("sysMapWindowOverlayClicked", function(_, button, aid, x, y, z, room, overlay)
+      local it = item(aid, overlay)
+      if button ~= "LeftButton" or not it then return end
+      if T.clickTimer then killTimer(T.clickTimer) end
+      T.clickTimer = tempTimer(T.DOUBLE_CLICK, function() T.clickTimer = nil view(it.entry) end)
     end),
     registerAnonymousEventHandler("sysMapWindowMouseDoubleClicked", function(_, button, aid, x, y, z, room, overlay)
       local it = item(aid, overlay)
