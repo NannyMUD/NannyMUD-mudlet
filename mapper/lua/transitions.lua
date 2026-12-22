@@ -1,6 +1,6 @@
--- Area transitions: in a Mudlet with map overlays, a box at each way out of the area shown for the
--- area it leads to, and smaller boxes for the areas behind that one. All the choices are made
--- here; Mudlet only draws the boxes and raises their clicks.
+-- Area transitions: in a Mudlet that can draw on the map (mapdraw.lua), a box at each way out of the
+-- area shown for the area it leads to, and smaller boxes for the areas behind that one. All the
+-- choices are made here; Mudlet only draws the boxes and reports their clicks.
 elro = elro or {}
 local T = elro.transitions or {}
 elro.transitions = T
@@ -14,11 +14,13 @@ T.EXIT_LEG = 0.75        -- a door's line runs this far out along its exit befor
 T.SEARCH = 14
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
-T.sent = T.sent or {}    -- [area] = the overlay ids sent there; other scripts' overlays are left alone
+T.sent = T.sent or {}    -- [area] = the drawing ids sent there; other scripts' drawings are left alone
 T.uses = T.uses or {}    -- [area] = { [menu] = true } for the menus its boxes open
 
 function T.drop(aid)
-  for _, id in ipairs(T.sent[aid] or {}) do removeMapOverlay(aid, id) end
+  for _, id in ipairs(T.sent[aid] or {}) do elro.mapdraw.remove(aid, id) end
+  -- also boxes drawn before the script was reloaded, which T.sent no longer lists
+  elro.mapdraw.sweep(aid, "^t%d+$")
   T.sent[aid] = nil
   T.uses[aid] = nil
 end
@@ -32,7 +34,7 @@ local DIRS = {
   southeast = { 0.7071, -0.7071 }, southwest = { -0.7071, -0.7071 },
 }
 
-function T.native() return type(addMapOverlay) == "function" end
+function T.native() return elro.mapdraw.native() end
 
 local function on()
   return T.native() and elro.flags and elro.flags.on and elro.flags.on()
@@ -256,7 +258,8 @@ function T.layout(aid)
         color = b.depth == 1 and { 150, 175, 220, 200 } or { 120, 135, 170, 170 } }
     end
     local l, r, bt, t = b.x - b.w / 2, b.x + b.w / 2, b.y - b.h / 2, b.y + b.h / 2
-    shapes[#shapes + 1] = { closed = true, points = { l, bt, r, bt, r, t, l, t }, radius = b.h * 0.25,
+    -- under the rooms with its lines, so the box and its lines are one picture that lights up as one
+    shapes[#shapes + 1] = { closed = true, under = true, points = { l, bt, r, bt, r, t, l, t }, radius = b.h * 0.25,
       fill = fill, color = border, width = 0.04, text = b.text, textColor = text }
     local menu
     if not b.more then
@@ -267,10 +270,12 @@ function T.layout(aid)
     end
     T.sent[aid] = T.sent[aid] or {}
     table.insert(T.sent[aid], id)
-    addMapOverlay(aid, id, {
+    elro.mapdraw.add(aid, id, {
       z = b.z, clickable = true, menu = menu, shapes = shapes,
       tooltip = b.more and (b.more .. " more areas behind this one")
         or (name .. (b.tip and ("\n" .. b.tip) or "") .. "\nClick to view, double-click to walk there, right-click for more"),
+      onClick = function(button) T.clicked(aid, id, button) end,
+      onDoubleClick = function(button) T.double_clicked(aid, id, button) end,
     })
     if not b.more then T.items[aid][id] = { area = it.area, entry = it.entry, name = name, door = it.doors and it.doors[1] and it.doors[1].room } end
   end
@@ -351,6 +356,17 @@ function T.layout(aid)
   T.prune_menus()
 end
 
+-- runs draw() with the area's boxes away and lays them again after it, so they lie over what it drew
+function T.over(aid, draw)
+  local had = T.sent[aid] ~= nil
+  if had then T.drop(aid) end
+  draw()
+  if had then
+    T.laid[aid] = nil
+    T.layout(aid)
+  end
+end
+
 -- ---- menus -----------------------------------------------------------------
 
 -- a box's right-click menu; Mudlet keeps a menu out of the map's own only while a box opens it,
@@ -394,6 +410,8 @@ end
 function T.clear_all()
   if not T.native() then return end
   for aid in pairs(T.sent) do T.drop(aid) end
+  -- also boxes from before a profile reset, in areas not shown since
+  if not on() then elro.mapdraw.sweep_all("^t%d+$") end
   drop_menus()
   T.items, T.laid = {}, {}
 end
@@ -454,8 +472,23 @@ end
 
 T.DOUBLE_CLICK = 0.5          -- Windows' default double-click time, in seconds
 
-local function item(aid, overlay)
-  return overlay and (T.items[tonumber(aid)] or {})[overlay]
+local function item(aid, id)
+  return id and (T.items[tonumber(aid)] or {})[id]
+end
+
+-- a click, not a drag, views the area once a double click can no longer follow, since viewing moves the box away
+function T.clicked(aid, id, button)
+  local it = item(aid, id)
+  if button ~= "LeftButton" or not it then return end
+  if T.clickTimer then killTimer(T.clickTimer) end
+  T.clickTimer = tempTimer(T.DOUBLE_CLICK, function() T.clickTimer = nil view(it.entry) end)
+end
+
+function T.double_clicked(aid, id, button)
+  local it = item(aid, id)
+  if button ~= "LeftButton" or not it then return end
+  if T.clickTimer then killTimer(T.clickTimer) T.clickTimer = nil end
+  elro.gotoRoom(it.entry)
 end
 
 if type(registerAnonymousEventHandler) == "function" then
@@ -465,21 +498,8 @@ if type(registerAnonymousEventHandler) == "function" then
       if button == "BackButton" then T.step(T.back, T.fwd)
       elseif button == "ForwardButton" then T.step(T.fwd, T.back) end
     end),
-    -- a click, not a drag, views the area once a double click can no longer follow, since viewing moves the box away
-    registerAnonymousEventHandler("sysMapWindowOverlayClicked", function(_, button, aid, x, y, z, room, overlay)
-      local it = item(aid, overlay)
-      if button ~= "LeftButton" or not it then return end
-      if T.clickTimer then killTimer(T.clickTimer) end
-      T.clickTimer = tempTimer(T.DOUBLE_CLICK, function() T.clickTimer = nil view(it.entry) end)
-    end),
-    registerAnonymousEventHandler("sysMapWindowMouseDoubleClicked", function(_, button, aid, x, y, z, room, overlay)
-      local it = item(aid, overlay)
-      if button ~= "LeftButton" or not it then return end
-      if T.clickTimer then killTimer(T.clickTimer) T.clickTimer = nil end
-      elro.gotoRoom(it.entry)
-    end),
-    registerAnonymousEventHandler(T.ACTION, function(_, _, overlay, aid, what)
-      local it = item(aid, overlay)
+    registerAnonymousEventHandler(T.ACTION, function(_, _, a, b, what)
+      local it = item(elro.mapdraw.menu_target(a, b))
       if not it then return end
       if what == "walk" then elro.gotoRoom(it.entry)
       elseif what == "draw" then elro.merge_label(it.entry, it.door)

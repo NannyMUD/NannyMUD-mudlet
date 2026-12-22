@@ -1,4 +1,4 @@
--- Regions: a soft backdrop under a set of rooms that follows their outline, drawn with map overlays.
+-- Regions: a soft backdrop under a set of rooms that follows their outline, drawn through mapdraw.lua.
 elro = elro or {}
 local R = elro.regions or {}
 elro.regions = R
@@ -279,7 +279,7 @@ function R.label_spot(set, text, taken)
 end
 
 -- R.draw(name, rooms, { fill = {r,g,b,a}, color = {r,g,b,a}, label = text, bridge = n,
---   cells = { [z] = set }, taken = { [z] = cells labels keep off } }): one overlay per area and level
+--   cells = { [z] = set }, taken = { [z] = cells labels keep off } }): a drawing per piece and one for the name, per area and level
 function R.draw(name, rooms, opts)
   opts = opts or {}
   R.drawn = R.drawn or {}
@@ -295,31 +295,35 @@ function R.draw(name, rooms, opts)
   end
   local made = {}
   for k, lv in pairs(byLevel) do
-    local shapes = {}
+    local base = "region:" .. name .. ":" .. lv.z .. ":"
+    -- also pieces drawn before a reload, which R.drawn no longer lists
+    elro.mapdraw.sweep(lv.aid, "^" .. base:gsub("%p", "%%%0"))
+    local function add(id, shapes)
+      elro.mapdraw.add(lv.aid, id, { z = lv.z, tooltip = opts.label or name, shapes = shapes })
+      made[#made + 1] = { aid = lv.aid, id = id }
+    end
     local color = opts.color or { 90, 150, 220, 140 }
     local set = opts.cells and opts.cells[lv.z] or R.cells(lv.rooms, opts.bridge)
-    for _, pts in ipairs(R.loops(set)) do
-      shapes[#shapes + 1] = { points = pts, closed = true, under = true, radius = R.RADIUS,
-        fill = opts.fill or { 90, 150, 220, 45 }, color = color, width = 0.06 }
+    -- a drawing per piece, so each is a label of its own size that the map editor moves alone
+    for i, pts in ipairs(R.loops(set)) do
+      add(base .. i, { { points = pts, closed = true, under = true, radius = R.RADIUS,
+        fill = opts.fill or { 90, 150, 220, 45 }, color = color, width = 0.06 } })
     end
     local text = opts.label or name
     local lx, ly, lw = R.label_spot(set, text, opts.taken and opts.taken[lv.z])
     if lx and text ~= "" then
       local h = 0.35
-      shapes[#shapes + 1] = { closed = true, under = true, width = 0, text = text,
+      add(base .. "name", { { closed = true, under = true, width = 0, text = text,
         points = { lx - lw / 2, ly - h, lx + lw / 2, ly - h, lx + lw / 2, ly + h, lx - lw / 2, ly + h },
-        textColor = { color[1], color[2], color[3], 235 } }
+        textColor = { color[1], color[2], color[3], 235 } } })
     end
-    local id = "region:" .. name .. ":" .. lv.z
-    addMapOverlay(lv.aid, id, { z = lv.z, tooltip = opts.label or name, shapes = shapes })
-    made[#made + 1] = { aid = lv.aid, id = id }
   end
   R.drawn[name] = made
   return made
 end
 
 function R.clear(name)
-  for _, o in ipairs((R.drawn or {})[name] or {}) do removeMapOverlay(o.aid, o.id) end
+  for _, o in ipairs((R.drawn or {})[name] or {}) do elro.mapdraw.remove(o.aid, o.id) end
   if R.drawn then R.drawn[name] = nil end
 end
 
@@ -350,12 +354,14 @@ function R.on()
   return R.state
 end
 
-local function native() return type(addMapOverlay) == "function" end
+local function native() return elro.mapdraw and elro.mapdraw.native() end
 
 local function drop(aid)
   for _, name in ipairs(R.auto[aid] or {}) do R.clear(name) end
   R.auto[aid], R.laid[aid] = nil, nil
 end
+
+local outline
 
 -- outline every area on this canvas but the hubs, when it holds more than one
 function R.show(aid)
@@ -365,8 +371,16 @@ function R.show(aid)
   local count = 0
   for _ in pairs(rooms) do count = count + 1 end
   if R.laid[aid] == count then return end
-  drop(aid)
-  R.laid[aid] = count
+  local function draw()
+    drop(aid)
+    R.laid[aid] = count
+    outline(aid, rooms)
+  end
+  -- the boxes of the ways out lie over the outlines
+  if elro.transitions and elro.transitions.over then elro.transitions.over(aid, draw) else draw() end
+end
+
+function outline(aid, rooms)
   local groups, names = {}, {}
   for _, id in pairs(rooms) do
     local a = elro.real_area(id)
@@ -419,7 +433,12 @@ end
 function R.refresh()
   for aid in pairs(R.auto) do drop(aid) end
   R.laid = {}
-  if not native() or not R.on() then return end
+  if not native() then return end
+  if not R.on() then
+    -- also outlines from before a profile reset, on maps not shown since
+    elro.mapdraw.sweep_all("^region:auto:")
+    return
+  end
   local here = elro.here and elro.here()
   if here and roomExists(here) then R.show(getRoomArea(here)) end
   local shown = elro.transitions and elro.transitions.shown
@@ -431,7 +450,7 @@ function elro.cmd_borders(arg)
   if arg ~= "on" and arg ~= "off" then
     cecho(string.format("\n<green>[elro]: area borders %s. 'mapborders %s' to change it.\n<reset>",
       R.on() and "on" or "off", R.on() and "off" or "on"))
-    if not native() then cecho("<grey>  This Mudlet cannot draw them: it needs one with map overlays.<reset>\n") end
+    if not native() then cecho("<grey>  This Mudlet cannot draw them: it needs one that can draw on the map.<reset>\n") end
     return
   end
   R.state = arg == "on"
