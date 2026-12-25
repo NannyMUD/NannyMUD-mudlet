@@ -76,16 +76,28 @@ local function ways(id)
   return out
 end
 
--- the areas drawn on a canvas besides the one named: all of them, and those of some size, largest first
-local function merged(rooms, name)
+-- a canvas's main area, or the player's name for it
+local function main_name(aid)
+  local area, title = elro.areaName(aid), elro.area_title(aid)
+  if title and title ~= area then return title end
+  return area and elro.canvas_base(area) or "?"
+end
+
+-- the areas drawn on a canvas besides the one named: all of them, and those of some size, the one
+-- entered first and then the largest
+local function merged(rooms, name, entered)
   local n, all, large = {}, {}, {}
   for _, id in ipairs(rooms) do
     local a = elro.real_area(id)
     if a and a ~= name then n[a] = (n[a] or 0) + 1 end
   end
   for a in pairs(n) do all[#all + 1] = a end
-  table.sort(all, function(a, b) if n[a] ~= n[b] then return n[a] > n[b] end return a < b end)
-  for _, a in ipairs(all) do if n[a] >= T.MERGED_MIN then large[#large + 1] = a end end
+  table.sort(all, function(a, b)
+    if (a == entered) ~= (b == entered) then return a == entered end
+    if n[a] ~= n[b] then return n[a] > n[b] end
+    return a < b
+  end)
+  for _, a in ipairs(all) do if n[a] >= T.MERGED_MIN or a == entered then large[#large + 1] = a end end
   return all, large
 end
 
@@ -347,7 +359,7 @@ function T.layout(aid)
 
   local names = { [elro.area_title(aid) or ""] = true }
   for _, it in ipairs(items) do
-    it.name = home(it.area) and elro.area_title(it.area) or elro.area_label(it.entry) or "?"
+    it.name = main_name(it.area)
     names[it.name] = true
   end
 
@@ -374,11 +386,12 @@ function T.layout(aid)
   -- the areas merged onto a box's map: rows on it, unless they have a box here, and all in its tooltip
   for _, it in ipairs(items) do
     if not home(it.area) then
-      local all, large = merged(area_rooms(it.area), it.name)
+      local entered = elro.real_area(it.entry)
+      local all, large = merged(area_rooms(it.area), it.name, entered)
       it.also, it.rows = all, {}
       -- a map the player named goes by that name alone
       if elro.area_title(it.area) == elro.areaName(it.area) and not it.list then
-        for _, a in ipairs(large) do if not names[a] then it.rows[#it.rows + 1] = a end end
+        for _, a in ipairs(large) do if a == entered or not names[a] then it.rows[#it.rows + 1] = a end end
       end
       if #it.rows > T.MERGED_ROWS then
         local over = #it.rows - T.MERGED_ROWS + 1
@@ -403,7 +416,7 @@ function T.layout(aid)
             local b = getRoomArea(w.to)
             if b ~= aid and b ~= par.area and not home(b) and not shown[b] and not found[b] then
               local vx, vy = xyz(id)
-              local name = elro.area_label(w.to) or "?"
+              local name = main_name(b)
               found[b] = true
               if not names[name] and not said[name] then
                 said[name] = true

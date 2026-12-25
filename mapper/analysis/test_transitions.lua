@@ -36,6 +36,7 @@ elro = {
   end,
   area_title = function(a) return title[a] or areas[a] end,
   areaName = function(a) return areas[a] end,
+  canvas_base = function(n) return (n:gsub(": .*", "")) end,
   is_hub = function(a) return a == hub end,
   real_area = function(id) return rooms[id].real or areas[rooms[id].a] end,
   area_label = function(id) return ({ "here", "alpha", "beta", "beta", "gamma" })[rooms[id].a] end,
@@ -110,6 +111,13 @@ local rows, tip = {}, ""
 for _, b in ipairs(boxes) do rows[b.text or ""] = true if b.tip:find("^alpha") then tip = b.tip end end
 check("a merged area is a row on the box", rows.alpha and rows.delta and not rows.speck)
 check("the tooltip has the small one too", tip:find("Also on that map: delta, speck", 1, true) ~= nil, tip)
+-- the heading is the map's main area though the way in leads to another, which comes first in the list
+rooms[10].real = "speck"
+boxes = layout()
+local order = {}
+for _, b in ipairs(boxes) do if b.tip:find("^alpha") and b.text then order[#order + 1] = b.text end end
+check("the main area heads the box, the one entered is next", table.concat(order, ",") == "alpha,speck,delta", table.concat(order, ","))
+rooms[10].real = nil
 title[2] = "Island"
 boxes = layout()
 rows = {}
