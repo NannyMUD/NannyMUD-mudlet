@@ -1325,13 +1325,18 @@ function elro.vert_stack(comps, lcs, adj, compOf)
     local foot = vert_foot(comps[ci], lc, adj)
     local par = parentOf[ci]
     local G, z, tx, ty
+    local straight = par ~= nil
     if par and groupOf[par.c] then
       G = groupOf[par.c]
       local p = par.p
       local v = (p.ca == ci) and p.a or p.b
       local u = (p.ca == ci) and p.b or p.a
       z = zOf[par.c] + ((vert_high(p) == v) and 1 or -1)
-      tx, ty = G.coord[u][1] - lc[v][1], G.coord[u][2] - lc[v][2]
+      -- a room its floor could not place has no spot to stand over
+      local gu, lv = G.coord[u], lc[v]
+      straight = gu ~= nil and lv ~= nil
+      tx, ty = 0, 0
+      if straight then tx, ty = gu[1] - lv[1], gu[2] - lv[2] end
     else
       G = { coord = {} }
       groups[#groups + 1] = G
@@ -1342,7 +1347,7 @@ function elro.vert_stack(comps, lcs, adj, compOf)
     levels[G][z] = L
     local dx, dy, r = stack_spot(L, foot, tx, ty)
     if par then
-      if r == 0 then par.p.honoured = true ; hon = hon + 1 else slid = slid + 1 end
+      if r == 0 and straight then par.p.honoured = true ; hon = hon + 1 else slid = slid + 1 end
     end
     stack_mark(L, foot, dx, dy)
     groupOf[ci], zOf[ci] = G, z

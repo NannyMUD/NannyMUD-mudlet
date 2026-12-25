@@ -17,6 +17,8 @@ T.SEARCH = 14
 T.COST = { back = 3, cover = 2.5, through = 3, cross = 1, road = 0.3 }
 T.PORTALS = 3            -- a room with ways of no direction into this many areas gets them as one list
 T.ROW, T.ROW_MAX, T.ROW_CHARS = 0.36, 2.4, 22   -- a row's height, width and letters at most
+T.MERGED_MIN = 5         -- rooms an area needs on another's map to be named on its box
+T.MERGED_ROWS, T.MERGED_ROW = 4, 0.3   -- such names at most, and a row's height
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
 T.sent = T.sent or {}    -- [area] = the drawing ids sent there; other scripts' drawings are left alone
@@ -72,6 +74,19 @@ local function ways(id)
     out[#out + 1] = { to = s.to, dx = 0, dy = 0 }
   end
   return out
+end
+
+-- the areas drawn on a canvas besides the one named: all of them, and those of some size, largest first
+local function merged(rooms, name)
+  local n, all, large = {}, {}, {}
+  for _, id in ipairs(rooms) do
+    local a = elro.real_area(id)
+    if a and a ~= name then n[a] = (n[a] or 0) + 1 end
+  end
+  for a in pairs(n) do all[#all + 1] = a end
+  table.sort(all, function(a, b) if n[a] ~= n[b] then return n[a] > n[b] end return a < b end)
+  for _, a in ipairs(all) do if n[a] >= T.MERGED_MIN then large[#large + 1] = a end end
+  return all, large
 end
 
 -- ---- layout ----------------------------------------------------------------
@@ -263,7 +278,8 @@ function T.layout(aid)
     if len(dx, dy) < 1e-9 then dx, dy = 0, 1 end
     local reach = math.abs(dx) * w / 2 + math.abs(dy) * h / 2
     local m = math.max(math.abs(dx), math.abs(dy))
-    local step = 1 + math.max(0, reach - 0.5)
+    -- a long box starts past the exit's arrow
+    local step = reach > 0.6 and reach + T.EXIT_LEG or 1 + math.max(0, reach - 0.5)
     local ix, iy = ax + dx / m * step, ay + dy / m * step
     local back = T.COST.back
     if grain then ix, iy, back = ax, ay, 0 end
@@ -287,7 +303,18 @@ function T.layout(aid)
     return bx, by
   end
 
-  local home = world_id()
+  -- names and floor tags on this map, which boxes and their lines keep off
+  for _, spots in pairs(elro.regions and elro.regions.names or {}) do
+    for _, s in ipairs(spots) do
+      if s.aid == aid then
+        placed[#placed + 1] = { x = (s.x0 + s.x1) / 2, y = s.y, w = s.x1 - s.x0, h = 0.5, z = s.z }
+      end
+    end
+  end
+
+  -- the ways back, one gold box each with nothing behind it: the world, and the hubs unless this is one
+  local hub = elro.is_hub(elro.areaName(aid) or "")
+  local function home(b) return b == world_id() or (not hub and elro.is_hub(elro.areaName(b) or "")) end
   -- first level: a box per canvas entered and per cluster of its doors
   local items, shown, byKey = {}, {}, {}
   for _, id in ipairs(rooms) do
@@ -320,7 +347,7 @@ function T.layout(aid)
 
   local names = { [elro.area_title(aid) or ""] = true }
   for _, it in ipairs(items) do
-    it.name = it.area == home and elro.area_title(home) or elro.area_label(it.entry) or "?"
+    it.name = home(it.area) and elro.area_title(it.area) or elro.area_label(it.entry) or "?"
     names[it.name] = true
   end
 
@@ -328,7 +355,7 @@ function T.layout(aid)
   local lists, byRoom = {}, {}
   for _, it in ipairs(items) do
     local d = it.doors[1]
-    local only = it.area ~= home
+    local only = not home(it.area)
     for _, o in ipairs(it.doors) do only = only and o.room == d.room and len(o.dx, o.dy) < 1e-9 end
     if only then
       byRoom[d.room] = byRoom[d.room] or {}
@@ -344,20 +371,37 @@ function T.layout(aid)
     end
   end
 
+  -- the areas merged onto a box's map: rows on it, unless they have a box here, and all in its tooltip
+  for _, it in ipairs(items) do
+    if not home(it.area) then
+      local all, large = merged(area_rooms(it.area), it.name)
+      it.also, it.rows = all, {}
+      -- a map the player named goes by that name alone
+      if elro.area_title(it.area) == elro.areaName(it.area) and not it.list then
+        for _, a in ipairs(large) do if not names[a] then it.rows[#it.rows + 1] = a end end
+      end
+      if #it.rows > T.MERGED_ROWS then
+        local over = #it.rows - T.MERGED_ROWS + 1
+        while #it.rows >= T.MERGED_ROWS do table.remove(it.rows) end
+        it.rows[#it.rows + 1] = "+" .. over
+      end
+    end
+  end
+
   -- second level: what each first box's canvas leads to, nearest its entry first. Nothing behind a
-  -- list, and no name that is on the map already.
+  -- list, and no name that is on the map already. On a hub's map only the tooltip says it.
   local more = {}
   local firsts = #items
   for p = 1, firsts do
     local par = items[p]
-    if par.area ~= home and not par.list then
+    if not home(par.area) and not par.list then
       local ex, ey = xyz(par.entry)
       local found, list, said = {}, {}, {}
       for _, id in ipairs(area_rooms(par.area)) do
         for _, w in ipairs(ways(id)) do
           if roomExists(w.to) and not skip(w.to) then
             local b = getRoomArea(w.to)
-            if b ~= aid and b ~= par.area and b ~= home and not shown[b] and not found[b] then
+            if b ~= aid and b ~= par.area and not home(b) and not shown[b] and not found[b] then
               local vx, vy = xyz(id)
               local name = elro.area_label(w.to) or "?"
               found[b] = true
@@ -371,13 +415,18 @@ function T.layout(aid)
         end
       end
       table.sort(list, function(a, b) if a.dist ~= b.dist then return a.dist < b.dist end return a.entry < b.entry end)
-      for i, c in ipairs(list) do
-        if i <= T.MAX_CHILDREN then
-          shown[c.area], names[c.name] = true, true
-          items[#items + 1] = c
+      if hub then
+        par.behind = {}
+        for i, c in ipairs(list) do par.behind[i] = c.name end
+      else
+        for i, c in ipairs(list) do
+          if i <= T.MAX_CHILDREN then
+            shown[c.area], names[c.name] = true, true
+            items[#items + 1] = c
+          end
         end
+        if #list > T.MAX_CHILDREN then more[p] = #list - T.MAX_CHILDREN end
       end
-      if #list > T.MAX_CHILDREN then more[p] = #list - T.MAX_CHILDREN end
     end
   end
 
@@ -399,8 +448,16 @@ function T.layout(aid)
     end
     local l, r, bt, t = b.x - b.w / 2, b.x + b.w / 2, b.y - b.h / 2, b.y + b.h / 2
     -- under the rooms with its lines, so the box and its lines are one picture that lights up as one
-    shapes[#shapes + 1] = { closed = true, under = true, points = { l, bt, r, bt, r, t, l, t }, radius = b.h * 0.25,
-      fill = fill, color = border, width = 0.04, text = b.text, textColor = text }
+    shapes[#shapes + 1] = { closed = true, under = true, points = { l, bt, r, bt, r, t, l, t }, radius = (b.rows and b.head or b.h) * 0.25,
+      fill = fill, color = border, width = 0.04, text = not b.rows and b.text or nil, textColor = text }
+    if b.rows then
+      local function row(top, h, what, color)
+        shapes[#shapes + 1] = { closed = true, under = true, width = 0, text = what, textColor = color,
+          points = { l, top - h, r, top - h, r, top, l, top } }
+      end
+      row(t, b.head, b.text, text)
+      for i, a in ipairs(b.rows) do row(t - b.head - (i - 1) * T.MERGED_ROW, T.MERGED_ROW, a, { 190, 200, 215 }) end
+    end
     local menu
     if not b.more then
       menu = b.depth == 1 and elro.can_merge(it.entry, it.doors[1].room) and T.MENU_MERGE or T.MENU
@@ -413,11 +470,20 @@ function T.layout(aid)
     elro.mapdraw.add(aid, id, {
       z = b.z, clickable = true, menu = menu, shapes = shapes,
       tooltip = b.more and (b.more .. " more areas behind this one")
-        or (name .. (b.tip and ("\n" .. b.tip) or "") .. "\nClick to view, double-click to walk there, right-click for more"),
+        or (name .. (b.tip and ("\n" .. b.tip) or "") .. (b.notes or "") .. "\nClick to view, double-click to walk there, right-click for more"),
       onClick = function(button) T.clicked(aid, id, button) end,
       onDoubleClick = function(button) T.double_clicked(aid, id, button) end,
     })
     if not b.more then T.items[aid][id] = { area = it.area, entry = it.entry, name = name, door = it.doors and it.doors[1] and it.doors[1].room } end
+  end
+
+  local function few(list)
+    local n = #list - 10
+    return table.concat(list, ", ", 1, math.min(#list, 10)) .. (n > 0 and (" and " .. n .. " more") or "")
+  end
+  local function notes(it)
+    return (it.also and #it.also > 0 and ("\nAlso on that map: " .. few(it.also)) or "")
+      .. (it.behind and #it.behind > 0 and ("\nBehind it: " .. few(it.behind)) or "")
   end
 
   -- the way out of a door is kept free for its own box
@@ -449,7 +515,7 @@ function T.layout(aid)
     local tx, ty = edge_towards(whole, d.x, d.y)
     placed[#placed + 1] = whole
     for i, it in ipairs(rows) do
-      it.box = { text = it.row, name = it.name, tip = getRoomName(it.entry), depth = 1, col = colour_of(it.entry), w = w, h = T.ROW, z = d.z,
+      it.box = { text = it.row, name = it.name, tip = getRoomName(it.entry), notes = notes(it), depth = 1, col = colour_of(it.entry), w = w, h = T.ROW, z = d.z,
         x = whole.x, y = whole.y + whole.h / 2 - T.ROW / 2 - (i - 1) * pitch }
       send(it, it.box, i == 1 and { { d.x, d.y, tx, ty } } or {})
     end
@@ -460,11 +526,14 @@ function T.layout(aid)
     return { d.x + d.dx * T.EXIT_LEG, d.y + d.dy * T.EXIT_LEG, d.x, d.y }
   end
   for i, it in ipairs(items) do if not it.list then
-    local isHome = it.area == home
+    local isHome = home(it.area)
     local name = it.name
     local tag = it.depth == 1 and not isHome and elro.starter and elro.starter.flag and elro.starter.flag(it.area)
     local w, h = box_size(name, it.depth, isHome)
-    local b = { text = name, tip = tag and tag.tip, depth = it.depth, home = isHome, col = colour_of(it.entry), w = w, h = h }
+    local rows, head = it.depth == 1 and it.rows and #it.rows > 0 and it.rows or nil, h
+    for _, a in ipairs(rows or {}) do w = math.max(w, (#a * 0.33 + 0.4) * T.MERGED_ROW) end
+    if rows then h = head + #rows * T.MERGED_ROW + 0.06 end
+    local b = { text = name, rows = rows, head = head, notes = notes(it), tip = tag and tag.tip, depth = it.depth, home = isHome, col = colour_of(it.entry), w = w, h = h }
     local lines = {}
     if it.depth == 1 then
       local sx, sy, cnt, starts = 0, 0, 0, { item = it }

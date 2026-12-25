@@ -322,6 +322,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapborders(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapfloors</name>
+				<script>elro.with_rest(matches[2], elro.cmd_floors)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapfloors(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>maplandmarks</name>
 				<script>elro.with_rest(matches[2], elro.cmd_landmarks)</script>
 				<command></command>
@@ -902,6 +909,7 @@ elro.modules = { "border.lua", "geom.lua", "keys.lua", "core.lua", "tune.lua", "
                  "audit.lua", "topo.lua", "levers.lua", "eqw.lua", "eqlevers.lua", "place.lua",
                  "walk.lua", "render.lua", "vert.lua" }
 function elro.load_modules()
+  local again = elro.regions ~= nil
   local ok, list = pcall(dofile, elro.src_dir .. "/modules.lua")
   if ok and type(list) == "table" then elro.modules = list end
   -- One line for the whole load; a module that fails still gets its own, in red.
@@ -924,6 +932,11 @@ function elro.load_modules()
   -- amount of re-sourcing CODE heals stale DATA. Re-materializing is lazy, so
   -- this costs only a re-read of the rooms actually touched next.
   if type(elro.cs_reset) == "function" then elro.cs_reset() end
+  -- After an update, what the earlier version drew on the map is drawn again by this one. Not on the
+  -- first load, when the map and its settings may not be there yet.
+  if again and elro.redraw_round then
+    tempTimer(0, function() elro.redraw_round() updateMap() end)
+  end
 end
 
 elro.load_modules()</script>

@@ -1,0 +1,103 @@
+-- Offline checks for the Options tab in lua/legend.lua: each box shows its state and runs its command
+local text, links = "", {}
+local function widget()
+  return setmetatable({}, { __index = function(_, k)
+    if k == "get_width" or k == "get_height" then return function() return 600 end end
+    if k == "clear" then return function() text, links = "", {} end end
+    if k == "cecho" or k == "echo" or k == "decho" then
+      return function(_, s) text = text .. s:gsub("<[%a_]+>", "") end
+    end
+    if k == "cechoLink" then
+      return function(_, s, f, tip)
+        s = s:gsub("<[%a_]+>", "")
+        text = text .. s
+        links[#links + 1] = { s, f, tip }
+      end
+    end
+    return function() end
+  end })
+end
+local class = { new = function() return widget() end }
+Geyser = { Container = class, Label = class, MiniConsole = class }
+function getMudletHomeDir() return os.getenv("TEMP") or "." end
+function cecho() end
+
+local timers = {}
+function tempTimer(_, f) timers[#timers + 1] = f end
+local native, conf, ran = false, { showUpperLowerLevels = false, mapStitchAreas = false }, nil
+function getConfig(k) return conf[k] end
+local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true }
+elro = {
+  miniBox = widget(), terrainOn = true, glyphs = true, prompts = true,
+  legend_groups = function() return {} end,
+  mapdraw = { native = function() return native end },
+  starter = { words_on = function() return st.starter end },
+  prompts_on = function() return elro.prompts end,
+}
+for _, k in ipairs({ "flags", "regions", "floors", "mobs", "descs" }) do elro[k] = { on = function() return st[k] end } end
+elro.legendPane = { _closed = false }
+elro.miniBox.hidden = false
+dofile("lua/legend.lua")
+local L = elro.legendPane
+local function set(t, k) return function(a) ran = a t[k] = a == "on" end end
+local fns = {
+  cmd_terrain = set(elro, "terrainOn"), cmd_glyphs = set(elro, "glyphs"), cmd_landmarks = set(st, "starter"),
+  cmd_flags = set(st, "flags"), cmd_borders = set(st, "regions"), cmd_floors = set(st, "floors"),
+  cmd_mobs = set(st, "mobs"), cmd_descs = set(st, "descs"), cmd_prompts = set(elro, "prompts"),
+  cmd_mapecho = set(elro, "mapEcho"), cmd_levels = set(conf, "showUpperLowerLevels"), cmd_stitch = set(conf, "mapStitchAreas"),
+  cmd_stubs = function(a) ran = a if a == "edges" or a == "classic" then elro.stubMode = a else elro.stubsShown = a == "on" end end,
+  vert_report = function(a) ran = a elro.vertPack, elro.vertStack = a ~= "off", a == "stack" end,
+}
+for k, f in pairs(fns) do elro[k] = f end
+for _, f in ipairs(timers) do f() end
+
+local fails = 0
+local function check(name, ok, detail)
+  if not ok then fails = fails + 1 end
+  print((ok and "ok   " or "FAIL ") .. name .. (detail and (" " .. detail) or ""))
+end
+local rows, picks = {}, {}
+for _, g in ipairs(L.OPTIONS) do
+  for k = 2, #g do rows[#rows + 1] = g[k] if g[k].pick then picks[#picks + 1] = #rows end end
+end
+
+L.show_tab("options")
+check("two rows wait for a newer Mudlet", #links == #rows - 2 and text:find("newer Mudlet", 1, true) ~= nil, #links .. " of " .. #rows)
+native = true
+L.show_tab("options")
+check("a line for every row", #links == #rows)
+local bad = {}
+for i, row in ipairs(rows) do
+  if not elro[L.RUN[row[2]:match("^%S+")]] then bad[#bad + 1] = row[2] end
+  if not row.pick then
+    local before = links[i][1]
+    links[i][2]()
+    local mid = links[i][1]
+    links[i][2]()
+    if before:sub(1, 3) == mid:sub(1, 3) or links[i][1] ~= before then bad[#bad + 1] = before end
+  end
+end
+check("each click turns its box, and the next turns it back", #bad == 0, table.concat(bad, ","))
+bad = {}
+for n = #picks, 1, -1 do
+  local i = picks[n]
+  links[i][2]()
+  if links[i][1]:sub(1, 3) ~= "(o)" then bad[#bad + 1] = rows[i][2] end
+  ran = nil
+  links[i][2]()
+  if ran then bad[#bad + 1] = rows[i][2] .. " again" end
+end
+check("a choice is marked, and clicking it again runs nothing", #bad == 0, table.concat(bad, ","))
+elro.vertPack = false
+L.options_changed()
+check("with mapvert off neither floor choice is marked", not L.OPTIONS[2][2][3]() and not L.OPTIONS[2][3][3]())
+elro.terrainOn = false
+L.options_changed()
+check("a typed command shows in the box", links[1][1]:sub(1, 3) == "[ ]", links[1][1])
+L.show_tab("colours")
+local had = text
+L.options_changed()
+check("other tabs are left alone", text == had)
+
+print(fails == 0 and "all passed" or (fails .. " failed"))
+os.exit(fails == 0 and 0 or 1)

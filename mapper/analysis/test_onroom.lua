@@ -339,6 +339,43 @@ eq(elro.declWait[0], nil, "gmcp: 0 is no destination, nothing waits for it")
 gmcp = nil
 elro.current = nil
 
+-- ---- the backdrop follows new rooms, without waiting for a relayout ----------
+reset_map()
+local a15 = addAreaName("mistral")
+addRoom(20) ; setRoomArea(20, a15) ; setRoomCoordinates(20, 5, 5, 0) ; setRoomUserData(20, "sarea", "mistral")
+elro.cs_reset() ; elro.dirty = {} ; elro.smap = {}
+local had = { T = elro.transitions, R = elro.regions, F = elro.floors, timer = tempTimer, here = elro.here }
+local shown, waits, fire = 0, {}, nil
+elro.transitions = { native = function() return true end, laid = {}, drop = function() end, layout = function() end }
+elro.regions = { on = function() return true end, laid = {}, show = function() shown = shown + 1 end }
+elro.floors = { on = function() return false end, laid = {}, show = function() end }
+elro.markDirty = function() end
+elro.here = function() return elro.current end
+elro.drawCost, elro.drawnAt, elro.growTimer = {}, {}, nil
+tempTimer = function(s, fn)
+  if debug.getinfo(2, "f").func ~= elro.canvas_grew then return had.timer(s, fn) end
+  waits[#waits + 1] = s ; fire = fn ; return #waits
+end
+elro.onRoom(21, 20, "east", "the meadows", "mistral", "east,west", "")
+elro.onRoom(22, 21, "east", "the meadows", "mistral", "east,west", "")
+eq(#waits, 1, "two quick steps share one redraw")
+eq(waits[1] <= 0.1, true, "...which comes at once")
+fire()
+eq(shown, 1, "...and draws the backdrop")
+elro.onRoom(21, 22, "west", "the meadows", "mistral", "east,west", "")
+fire() ; waits = {}   -- walked back, the exit is confirmed: a change
+elro.onRoom(22, 21, "east", "the meadows", "mistral", "east,west", "")
+elro.onRoom(21, 22, "west", "the meadows", "mistral", "east,west", "")
+eq(#waits, 0, "a walk over known rooms redraws nothing")
+elro.drawCost[a15], elro.drawnAt[a15] = 0.1, os.clock()
+elro.onRoom(23, 22, "east", "the meadows", "mistral", "east,west", "")
+eq(waits[1] and waits[1] > 0.8, true, "a dearer map is redrawn less often")
+fire()
+elro.drawCost[a15] = 1
+elro.onRoom(24, 23, "east", "the meadows", "mistral", "east,west", "")
+eq(#waits, 1, "a map slow to draw waits for the relayout")
+elro.transitions, elro.regions, elro.floors, tempTimer, elro.here = had.T, had.R, had.F, had.timer, had.here
+
 cecho = realcecho
 print(string.format("test_onroom: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

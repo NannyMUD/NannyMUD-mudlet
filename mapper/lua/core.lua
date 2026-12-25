@@ -721,7 +721,7 @@ function elro.set_vertpack(mode)
     pcall(setMapUserData, "elro.vertPack", mode)
     if type(saveMap) == "function" then pcall(saveMap) end
   end
-  cecho(string.format("\n<green>[elro]: vertical packing %s (full relayout)\n<reset>",
+  cecho(string.format("\n<green>[elro]: vertical packing %s. Every map is redrawn, the one you are on first\n<reset>",
     mode == "stack" and "STACKED -- each floor on its own level, over its stair"
     or mode == "on" and "ON -- up/down links group their floors side by side"
     or "OFF -- every floor packs on its own"))
@@ -2541,6 +2541,65 @@ local function relayout_todo(all)
   return order, w2
 end
 
+-- A canvas's borders, patches and boxes drawn again. The boxes come last: they keep off the names,
+-- and laid already they would be laid again after each of the others.
+elro.drawCost, elro.drawnAt = elro.drawCost or {}, elro.drawnAt or {}   -- [canvas] = seconds it took, when
+local function draw_round(aid)
+  local T, R, F = elro.transitions, elro.regions, elro.floors
+  local t = os.clock()
+  T.drop(aid)
+  T.laid[aid], R.laid[aid], F.laid[aid] = nil, nil, nil
+  R.show(aid)
+  F.show(aid)
+  T.layout(aid)
+  updateMap()
+  elro.drawnAt[aid] = os.clock()
+  elro.drawCost[aid] = elro.drawnAt[aid] - t
+end
+
+local function drawn_round()
+  local T = elro.transitions
+  return T and T.native and T.native() and elro.regions and elro.floors
+end
+
+-- Borders, patches and boxes of the maps on screen made again, and of the others when next shown.
+-- The boxes come off first and go back last, else they are laid again after each of the others.
+function elro.redraw_round()
+  local boxes = elro.transitions and elro.transitions.native() and elro.transitions
+  if boxes then boxes.clear_all() end
+  if elro.regions and elro.regions.refresh then elro.regions.refresh() end
+  if elro.floors and elro.floors.refresh then elro.floors.refresh() end
+  if boxes then boxes.refresh() end
+end
+
+-- A canvas has its new coordinates: what is drawn round its rooms is out of date. Redrawn now where
+-- it is on screen, since a full run can go on for long; elsewhere when it is next shown.
+function elro.canvas_moved(aid)
+  if not drawn_round() then return end
+  local T, R, F = elro.transitions, elro.regions, elro.floors
+  T.laid[aid], R.laid[aid], F.laid[aid] = nil, nil, nil
+  local here = elro.here and elro.here()
+  local mine = here and getRoomArea(here) == aid
+  if not mine and T.shown ~= aid then return end
+  draw_round(aid)
+  if mine and (T.shown == nil or T.shown == aid) and not elro.view_stay(false) then elro.recenter(true) end
+end
+
+-- A canvas got a room or an exit while the player walks: the backdrop follows without waiting for the
+-- relayout, for at most a tenth of the time. One slow to draw is left to the relayout.
+elro.growMax = elro.growMax or 0.25   -- seconds
+function elro.canvas_grew(aid)
+  if elro.growTimer or not drawn_round() or not (elro.regions.on() or elro.floors.on()) then return end
+  local cost = elro.drawCost[aid] or 0
+  if cost > elro.growMax then return end
+  local wait = math.max(0.05, 10 * cost - (os.clock() - (elro.drawnAt[aid] or 0)))
+  elro.growTimer = tempTimer(wait, function()
+    elro.growTimer = nil
+    local here = elro.here and elro.here()
+    if here and roomExists(here) then draw_round(getRoomArea(here)) end
+  end)
+end
+
 -- The relayout body, shared by flush/flush_dirty and by the foreground and
 -- background paths (bg_tick is a no-op off the coroutine).
 local function relayout_body(st)
@@ -2591,6 +2650,7 @@ local function relayout_body(st)
         elro.dirty[aid] = nil
         st.n = st.n + 1 ; st.clean = (st.clean or 0) + 1
       end
+      if not (g and g.mixed and elro.bgDropMixed) then elro.canvas_moved(aid) end
       if tf then
         cecho(string.format("\n<yellow>[time] layout_one '%s': %s (%d rooms)%s<reset>",
           tostring(elro.areaName(aid)), ms(ta, os.clock()), #elro.cs_area_rooms(aid),
@@ -2609,8 +2669,7 @@ local function relayout_body(st)
   elro._viewSwap = true
   updateMap()
   if not elro.view_stay(not st.bg) then elro.recenter(true) end
-  if elro.transitions and elro.transitions.native() then elro.transitions.refresh() end
-  if elro.regions and elro.regions.refresh then elro.regions.refresh() end
+  elro.redraw_round()
   if elro.starter and elro.starter.draw then elro.starter.draw() end
   elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
 end
@@ -3324,6 +3383,7 @@ function elro.cmd_glyphs(arg)
     if ch ~= "" then n = n + 1 end
     elro.glyph_paint(id, ch)
   end
+  if arg == "on" or arg == "off" then elro.paint_pref_save("glyphs") end
   if type(updateMap) == "function" then pcall(updateMap) end
   cecho(string.format("\n<green>[elro]: glyphs %s (auto special exits %s) -- %d room(s) glyphed.\n<reset>",
         elro.glyphs and "on" or "off", elro.glyphAuto and "on" or "off", n))
@@ -3334,6 +3394,20 @@ end
 -- room user data; every colour is derived from it on repaint.
 
 if elro.terrainOn == nil then elro.terrainOn = true end
+
+-- mapterrain and mapglyphs are kept in the map; the rooms there are painted that way already
+local PAINT_PREFS = { terrainOn = "elro.terrainOn", glyphs = "elro.glyphsOn" }
+function elro.paint_prefs_load()
+  for field, key in pairs(PAINT_PREFS) do
+    local ok, s = pcall(getMapUserData, key)
+    if ok and (s == "on" or s == "off") then elro[field] = s == "on" end
+  end
+end
+function elro.paint_pref_save(field)
+  pcall(setMapUserData, PAINT_PREFS[field], elro[field] and "on" or "off")
+  if type(saveMap) == "function" then pcall(saveMap) end
+end
+if type(tempTimer) == "function" then tempTimer(2, function() elro.paint_prefs_load() end) end
 
 -- highlightRoom's alpha order is (rim, centre), contrary to the onEdgeHi* knob
 -- names. A two-stop gradient cannot cut a clean hole, so the secondary mark is a
@@ -3877,6 +3951,7 @@ function elro.cmd_terrain(arg)
   end
   elro.terrain_env_init()
   local n = elro.terrain_repaint()
+  if arg ~= "" then elro.paint_pref_save("terrainOn") end
   if type(updateMap) == "function" then pcall(updateMap) end
   cecho(string.format("\n<green>[elro]: terrain colours %s -- repainted, %d room(s) with known terrain.\n<reset>",
         elro.terrainOn and "on" or "off", n))
@@ -5560,6 +5635,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
     elro.dirty[effAid] = true
     -- level signal, bumped whether or not autoflush is on
     elro.gchg = (elro.gchg or 0) + 1
+    elro.canvas_grew(effAid)
     if elro.autoflush then
       local urgent = collided
       if not urgent then
@@ -5672,6 +5748,8 @@ function elro.with_rest(text, fn, ...)
     text = (text:gsub("^%s+", ""):gsub("%s+$", ""))
   end
   fn(text, ...)
+  -- an option's box beside the map follows the typed command
+  if elro.legendPane and elro.legendPane.options_changed then elro.legendPane.options_changed() end
   if rest and rest:match("%S") and type(expandAlias) == "function" then expandAlias(rest, false) end
 end
 

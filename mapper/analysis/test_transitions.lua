@@ -23,6 +23,7 @@ function roomExists(id) return rooms[id] ~= nil end
 function addMapMenu() end
 function addMapEvent() end
 function removeMapMenu() end
+local areas, title, hub = { "here", "alpha", "beta", "beta: hall", "gamma" }, {}, nil
 elro = {
   flags = { on = function() return true end },
   mapdraw = { native = function() return true end, sweep = function() end, remove = function() end,
@@ -33,7 +34,10 @@ elro = {
     for _, to in ipairs(rooms[id].sp) do o[#o + 1] = { to = to } end
     return o
   end,
-  area_title = function(a) return a == 1 and "here" or nil end,
+  area_title = function(a) return title[a] or areas[a] end,
+  areaName = function(a) return areas[a] end,
+  is_hub = function(a) return a == hub end,
+  real_area = function(id) return rooms[id].real or areas[rooms[id].a] end,
   area_label = function(id) return ({ "here", "alpha", "beta", "beta", "gamma" })[rooms[id].a] end,
 }
 dofile("lua/transitions.lua")
@@ -83,6 +87,47 @@ check("two portals: boxes of their own, and the area behind", #boxes == 3 and te
 rooms[40].a = 4
 boxes = layout()
 check("no second box of the same name", #boxes == 2, #boxes)
+
+-- a hub is a way back: its own box with nothing behind it
+rooms[40].a = 5
+hub = "alpha"
+boxes = layout()
+check("nothing behind a hub", #boxes == 2, #boxes)
+
+-- on a hub's own map the tooltip says what is behind a box
+hub = "here"
+boxes = layout()
+local behind
+for _, b in ipairs(boxes) do if b.text == "alpha" then behind = b.tip:find("Behind it: gamma", 1, true) end end
+check("on a hub's map only the tooltip says what is behind", #boxes == 2 and behind, #boxes)
+hub = nil
+
+-- areas merged onto a map are named on its box, small ones only in the tooltip
+for i = 1, 6 do room(100 + i, 2, i, 3) rooms[100 + i].real = "delta" end
+room(110, 2, 0, 9) rooms[110].real = "speck"
+boxes = layout()
+local rows, tip = {}, ""
+for _, b in ipairs(boxes) do rows[b.text or ""] = true if b.tip:find("^alpha") then tip = b.tip end end
+check("a merged area is a row on the box", rows.alpha and rows.delta and not rows.speck)
+check("the tooltip has the small one too", tip:find("Also on that map: delta, speck", 1, true) ~= nil, tip)
+title[2] = "Island"
+boxes = layout()
+rows = {}
+for _, b in ipairs(boxes) do rows[b.text or ""] = true end
+check("a map the player named shows no rows", not rows.delta)
+title[2] = nil
+
+-- boxes keep off names on the map
+elro.regions = { names = { a = { { aid = 1, z = 0, x0 = -3, x1 = 3, y = 1 }, { aid = 1, z = 0, x0 = -3, x1 = 3, y = -1 } } } }
+boxes = layout()
+local off = true
+for _, b in ipairs(boxes) do
+  for _, y in ipairs({ 1, -1 }) do
+    if b.l < 3 and b.r > -3 and b.b < y + 0.25 and b.t > y - 0.25 then off = false end
+  end
+end
+check("boxes keep off names", off)
+elro.regions = nil
 
 print(fails == 0 and "all transition checks pass" or (fails .. " transition checks FAILED"))
 os.exit(fails == 0 and 0 or 1)

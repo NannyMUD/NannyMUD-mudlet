@@ -4,6 +4,7 @@
 elro.legendPane = elro.legendPane or {}
 local L = elro.legendPane
 L.FONT_MIN = 5
+L.TAB_W, L.TAB_H = 60, 20
 -- the biggest font: two steps under the main window's, which the player chose to be readable
 local function font_max()
   local ok, f = pcall(getFontSize, "main")
@@ -30,7 +31,7 @@ local lines
 local function width(fs, form)
   local n = 0
   for _, l in ipairs(lines(form)) do n = math.max(n, #(l:gsub("<[^>]*>", ""))) end
-  return math.ceil(n * cell(fs)) + 30
+  return math.max(L.TAB_W * 3 + 24, math.ceil(n * cell(fs)) + 30)     -- never under the tabs and the X
 end
 
 -- a mapupdate keeps the pane built by the version before: size it again on the next refresh
@@ -108,7 +109,6 @@ local function fit_form(h)
   return "compact", L.FONT_MIN
 end
 
-L.TAB_H = 20
 L.tab = L.tab or "colours"
 
 -- the Marks tab: every mark, its name walks there, x forgets it
@@ -138,12 +138,104 @@ local function fill_marks(c)
   c:cecho("\n<grey>Typing a mark's name walks there.<reset>")
 end
 
+-- the Options tab, in groups. A row is { text, command, on(), needs() }: a box that runs the command
+-- with on or off, or with `pick` one of several choices, whose command is run as it stands
+local function drawn() return elro.mapdraw and elro.mapdraw.native() end
+local function config(key)
+  return function()
+    local ok, v = pcall(getConfig, key)
+    return ok and v == true
+  end
+end
+local function has_config(key)
+  return function()
+    local ok, v = pcall(getConfig, key)
+    return ok and v ~= nil
+  end
+end
+local function vert(mode)
+  return function()
+    if not elro.vertpack_loaded and elro.load_vertpack then elro.load_vertpack() end
+    if elro.vertPack == false then return mode == "off" end
+    return (elro.vertStack and "stack" or "on") == mode
+  end
+end
+local function stubs(mode)
+  return function()
+    if not elro.stubshow_loaded and elro.load_stubshow then elro.load_stubshow() end
+    return (elro.stubMode or "edges") == mode
+  end
+end
+L.RUN = {
+  mapterrain = "cmd_terrain", mapglyphs = "cmd_glyphs", mapstubs = "cmd_stubs", maplandmarks = "cmd_landmarks",
+  mapflags = "cmd_flags", mapborders = "cmd_borders", mapfloors = "cmd_floors", maplevels = "cmd_levels",
+  mapvert = "vert_report", mapmobs = "cmd_mobs", mapdesc = "cmd_descs", mapprompts = "cmd_prompts",
+  mapecho = "cmd_mapecho", mapstitch = "cmd_stitch",
+}
+L.OPTIONS = {
+  { "ON THE MAP",
+    { "Terrain colours", "mapterrain", function() return elro.terrainOn end },
+    { "Room letters", "mapglyphs", function() return elro.glyphs end },
+    { "Unexplored exits", "mapstubs", function() stubs("edges")() return elro.stubsShown ~= false end },
+    { "Landmark names", "maplandmarks", function() return elro.starter.words_on() end },
+    { "Ways to other areas", "mapflags", function() return elro.flags.on() end },
+    { "Area borders", "mapborders", function() return elro.regions.on() end, drawn },
+    { "Floor patches", "mapfloors", function() return elro.floors.on() end, drawn },
+    { "Levels above, below", "maplevels", config("showUpperLowerLevels"), has_config("showUpperLowerLevels") },
+    { "Neighbours in 3D", "mapstitch", config("mapStitchAreas"), has_config("mapStitchAreas") } },
+  { "FLOORS",
+    { "Side by side", "mapvert on", vert("on"), pick = true },
+    { "On own levels, for 3D", "mapvert stack", vert("stack"), pick = true } },
+  { "UNEXPLORED EXITS AS",
+    { "Short lines", "mapstubs edges", stubs("edges"), pick = true },
+    { "Mudlet's stubs", "mapstubs classic", stubs("classic"), pick = true } },
+  { "KEPT FOR EACH ROOM",
+    { "Monsters seen", "mapmobs", function() return elro.mobs.on() end },
+    { "Description", "mapdesc", function() return elro.descs.on() end } },
+  { "IN THE GAME WINDOW",
+    { "Only last prompt", "mapprompts", function() return elro.prompts_on() end },
+    { "Report map redraws", "mapecho", function() return elro.mapEcho == true end } },
+}
+
+-- runs what a row stands for; a choice already made does nothing
+function L.switch(row)
+  local cmd, arg = row[2]:match("^(%S+)%s*(.*)$")
+  local on = row[3]()
+  if row.pick and on then return end
+  elro[L.RUN[cmd]](row.pick and arg or (on and "off" or "on"))
+  L.options_changed()
+end
+
+local function fill_options(c)
+  local greyed
+  for i, g in ipairs(L.OPTIONS) do
+    if i > 1 and L._form ~= "compact" then c:echo("\n") end
+    c:decho("<0,200,200>" .. g[1] .. "<r>\n")
+    for k = 2, #g do
+      local row = g[k]
+      if row[4] and not row[4]() then
+        greyed = true
+        c:cecho("<dim_grey>[ ] " .. row[1] .. "<reset>\n")
+      else
+        local on = row[3]()
+        local box = row.pick and (on and "(o)" or "( )") or (on and "[x]" or "[ ]")
+        c:cechoLink((on and "<green>" or "<grey>") .. box .. (on and "<white> " or " ") .. row[1] .. "<reset>",
+          function() L.switch(row) end, row[2] .. (row.pick and "" or on and " off" or " on"), true)
+        c:echo("\n")
+      end
+    end
+  end
+  if greyed then c:cecho("\n<grey>Dim: needs a newer Mudlet.<reset>") end
+end
+
 local function fill()
   local c = L.console
   if not c then return end
   L.lines = lines(L._form)
   c:clear()
-  if L.tab == "marks" then fill_marks(c) else c:decho(table.concat(L.lines, "\n")) end
+  if L.tab == "marks" then fill_marks(c)
+  elseif L.tab == "options" then fill_options(c)
+  else c:decho(table.concat(L.lines, "\n")) end
 end
 
 local TAB_CSS = "color: %s; background-color: %s; border-radius: 3px; qproperty-alignment: AlignCenter;"
@@ -159,19 +251,29 @@ function L.show_tab(key)
   fill()
 end
 
+-- the tabs along the top; a pane kept from before a mapupdate gets the ones it lacks
+local function make_tabs()
+  for i, t in ipairs({ { "colours", "Colours" }, { "options", "Options" }, { "marks", "Marks" } }) do
+    local l = L.tabL[t[1]]
+    if not l then
+      l = Geyser.Label:new({ name = "elroLegendTab_" .. t[1], x = 0, y = 1, width = L.TAB_W - 2, height = L.TAB_H - 2 }, L.box)
+      L.tabL[t[1]] = l
+    end
+    l:move((i - 1) * L.TAB_W + 2, 1)
+    l:resize(L.TAB_W - 2, L.TAB_H - 2)
+    l:echo(t[2])
+    l:setClickCallback(function() L.show_tab(t[1]) end)
+  end
+  style_tabs()
+end
+
 local function build()
   if L.box or not elro.miniBox or type(Geyser) ~= "table" then return L.box ~= nil end
   local w = width(font_max())
   local ok = pcall(function()
     L.box = Geyser.Container:new({ name = "elroLegendBox", x = -w, y = 0, width = w, height = "100%" }, elro.miniBox)
     L.tabL = {}
-    for i, t in ipairs({ { "colours", "Colours" }, { "marks", "Marks" } }) do
-      local l = Geyser.Label:new({ name = "elroLegendTab" .. i, x = (i - 1) * 64 + 2, y = 1, width = 62, height = L.TAB_H - 2 }, L.box)
-      l:echo(t[2])
-      l:setClickCallback(function() L.show_tab(t[1]) end)
-      L.tabL[t[1]] = l
-    end
-    style_tabs()
+    make_tabs()
     L.console = Geyser.MiniConsole:new({
       name = "elroLegendConsole", x = 0, y = L.TAB_H, width = "100%", height = "100%-" .. L.TAB_H .. "px",
       fontSize = font_max(), color = "black", scrollBar = false, autoWrap = false,
@@ -258,8 +360,12 @@ end
 
 -- marks added, renamed or dropped
 function L.marks_changed() if L.box and L.tab == "marks" then fill() end end
+-- an option changed, by a click or its command
+function L.options_changed() if L.box and L.tab == "options" then fill() end end
 
 -- a mapupdate: a pane from before the tabs is built again; any other keeps its widgets
 if L.box and not L.tabL then pcall(function() L.box:hide() end) ; L.box = nil end
-if L.box then fill() end
+if L.box then pcall(make_tabs) end
+-- once the modules after this one are loaded
+if L.box and type(tempTimer) == "function" then tempTimer(0, function() fill() end) end
 if type(tempTimer) == "function" then tempTimer(2, function() L.refresh() end) end

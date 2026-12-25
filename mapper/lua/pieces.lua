@@ -100,7 +100,7 @@ local function fixed(area)
     or area == elro.FRONTIER_AREA or area == elro.COIN_AREA
 end
 
--- hubs: so many areas lead to them that nothing is drawn on their maps unasked, and they get no outline
+-- hubs: so many areas lead to them that nothing is drawn on their maps unasked, nor listed behind them
 elro.HUBS = { antharis = true, brom = true }
 function elro.is_hub(area)
   return area == "world" or area == "world 2" or elro.HUBS[area] == true
@@ -131,6 +131,7 @@ function elro.cmd_name(arg)
   elro.cs_areas_dirty()
   if elro.transitions and elro.transitions.refresh then elro.transitions.refresh() end
   if elro.regions and elro.regions.refresh then elro.regions.refresh() end
+  if elro.floors and elro.floors.refresh then elro.floors.refresh() end
   if elro.dock_title then elro.dock_title() end
   updateMap()
   cecho("\n<green>[elro]: the map of '" .. area .. "' is now named '" .. to .. "'." ..

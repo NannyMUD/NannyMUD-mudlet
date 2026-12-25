@@ -204,13 +204,31 @@ local function biggest_piece(set)
   return best
 end
 
--- the free run of cells beside the piece nearest its middle, clear of `taken` and of the set
-local function outside_spot(set, piece, span, taken, mx, my)
+-- marks the cells along lines between rooms: mark(level, x, y)
+function R.line_cells(rooms, mark)
+  local z = {}
+  for _, id in ipairs(rooms) do z[id] = select(3, getRoomCoordinates(id)) end
+  local function line(id, to)
+    if z[to] ~= z[id] then return end
+    local x, y = getRoomCoordinates(id)
+    local tx, ty = getRoomCoordinates(to)
+    local n = math.max(math.abs(tx - x), math.abs(ty - y)) * 2
+    for i = 1, n - 1 do mark(z[id], x + (tx - x) * i / n, y + (ty - y) * i / n) end
+  end
+  for _, id in ipairs(rooms) do
+    for _, to in pairs(getRoomExits(id) or {}) do line(id, to) end
+    for _, s in ipairs(elro.special_list and elro.special_list(id) or {}) do line(id, s.to) end
+  end
+end
+
+-- the free run of cells beside the piece nearest its middle, clear of `taken`, `busy` and the set,
+-- `gap` cells away from it
+local function outside_spot(set, piece, span, taken, busy, mx, my, gap)
   local best
   local function try(x0, y, extra)
     for x = x0, x0 + span - 1 do
       local k = key(x, y)
-      if set[k] or taken[k] then return end
+      if set[k] or taken[k] or busy[k] then return end
     end
     local cx = x0 + (span - 1) / 2
     local score = math.sqrt((cx - mx) ^ 2 + (y - my) ^ 2) + extra
@@ -218,18 +236,21 @@ local function outside_spot(set, piece, span, taken, mx, my)
   end
   for _, c in ipairs(piece) do
     local x, y = c[1], c[2]
-    try(x - span, y, 0)
-    try(x + 1, y, 0)
-    try(x - math.floor(span / 2), y - 1, 0.5)
-    try(x - math.floor(span / 2), y + 1, 0.5)
+    try(x - span - gap, y, 0)
+    try(x + 1 + gap, y, 0)
+    try(x - math.floor(span / 2), y - 1 - gap, 0.5)
+    try(x - math.floor(span / 2), y + 1 + gap, 0.5)
   end
   return best
 end
 
 -- where a label fits: the longest run of empty cells in a row, nearest the middle, else beside the
--- biggest piece where nothing else is drawn
-function R.label_spot(set, text, taken)
-  taken = taken or {}
+-- biggest piece where nothing else is drawn. Given `busy`, cells under other names or lines, those are
+-- not empty, and with no spot left there is no label. Where there is no spot clear of `taken`, one over
+-- other outlines will do if `busy` allows it and `over` is set
+function R.label_spot(set, text, taken, busy, over)
+  local must = not busy
+  taken, busy = taken or {}, busy or {}
   local need = #text * R.CHAR + 0.3
   local piece = biggest_piece(set)
   local sx, sy, n, ymin = 0, 0, 0, math.huge
@@ -241,13 +262,13 @@ function R.label_spot(set, text, taken)
   local mx, my = sx / n, sy / n
   local rows = {}
   for _, c in pairs(set) do
-    if c[3] == "fill" then
+    if c[3] == "fill" and not busy[key(c[1], c[2])] then
       rows[c[2]] = rows[c[2]] or {}
       table.insert(rows[c[2]], c[1])
     end
   end
   local function claim(x0, x1, y)
-    for x = x0, x1 do taken[key(x, y)] = true end
+    for x = x0, x1 do taken[key(x, y)], busy[key(x, y)] = true, true end
   end
   local best
   for y, xs in pairs(rows) do
@@ -270,16 +291,17 @@ function R.label_spot(set, text, taken)
     return best.x, best.y, best.w
   end
   local span = math.ceil(need)
-  local out = outside_spot(set, piece, span, taken, mx, my)
+  local out = outside_spot(set, piece, span, taken, busy, mx, my, 0)
+  for gap = 0, over and not out and 1 or -1 do out = out or outside_spot(set, piece, span, {}, busy, mx, my, gap) end
   if out then
     claim(out.x0, out.x0 + span - 1, out.y)
     return out.x, out.y, need
   end
-  return mx, ymin - 1, need
+  if must then return mx, ymin - 1, need end
 end
 
 -- R.draw(name, rooms, { fill = {r,g,b,a}, color = {r,g,b,a}, label = text, bridge = n,
---   cells = { [z] = set }, taken = { [z] = cells labels keep off } }): a drawing per piece and one for the name, per area and level
+--   untagged = true for no name, over = true for a name over other outlines, later = a list that gets the name to draw instead, cells = { [z] = set }, within = { [z] = the cells its name belongs in }, taken and busy = { [z] = cells labels keep off } }): a drawing per piece and one for the name, per area and level
 function R.draw(name, rooms, opts)
   opts = opts or {}
   R.drawn = R.drawn or {}
@@ -299,7 +321,11 @@ function R.draw(name, rooms, opts)
     -- also pieces drawn before a reload, which R.drawn no longer lists
     elro.mapdraw.sweep(lv.aid, "^" .. base:gsub("%p", "%%%0"))
     local function add(id, shapes)
-      elro.mapdraw.add(lv.aid, id, { z = lv.z, tooltip = opts.label or name, shapes = shapes })
+      local spec = { z = lv.z, tooltip = opts.label or name, shapes = shapes }
+      local isName = id:match(":name$")
+      R.specs[id] = isName and spec or nil
+      if isName and opts.later then table.insert(opts.later, { lv.aid, id, spec })
+      else elro.mapdraw.add(lv.aid, id, spec) end
       made[#made + 1] = { aid = lv.aid, id = id }
     end
     local color = opts.color or { 90, 150, 220, 140 }
@@ -309,9 +335,12 @@ function R.draw(name, rooms, opts)
       add(base .. i, { { points = pts, closed = true, under = true, radius = R.RADIUS,
         fill = opts.fill or { 90, 150, 220, 45 }, color = color, width = 0.06 } })
     end
-    local text = opts.label or name
-    local lx, ly, lw = R.label_spot(set, text, opts.taken and opts.taken[lv.z])
-    if lx and text ~= "" then
+    local text = opts.untagged and "" or opts.label or name
+    local lx, ly, lw
+    if text ~= "" then lx, ly, lw = R.label_spot(opts.within and opts.within[lv.z] or set, text, opts.taken and opts.taken[lv.z], opts.busy and opts.busy[lv.z], opts.over) end
+    if lx then
+      R.names[name] = R.names[name] or {}
+      table.insert(R.names[name], { aid = lv.aid, z = lv.z, x0 = lx - lw / 2, x1 = lx + lw / 2, y = ly, id = base .. "name" })
       local h = 0.35
       add(base .. "name", { { closed = true, under = true, width = 0, text = text,
         points = { lx - lw / 2, ly - h, lx + lw / 2, ly - h, lx + lw / 2, ly + h, lx - lw / 2, ly + h },
@@ -322,7 +351,12 @@ function R.draw(name, rooms, opts)
   return made
 end
 
+R.names = R.names or {}   -- [name] = where its label is, per level
+R.specs = R.specs or {}   -- [drawing id] = what a label's drawing was made from
+
 function R.clear(name)
+  for _, s in ipairs(R.names[name] or {}) do R.specs[s.id] = nil end
+  R.names[name] = nil
   for _, o in ipairs((R.drawn or {})[name] or {}) do elro.mapdraw.remove(o.aid, o.id) end
   if R.drawn then R.drawn[name] = nil end
 end
@@ -337,7 +371,7 @@ function R.rooms_of(area)
   return out
 end
 
--- ---- mapborders: each area outlined on a map that holds several ----------------
+-- ---- mapborders: each area on a map outlined ----------------
 
 R.PALETTE = {
   { 90, 170, 230 }, { 220, 110, 160 }, { 120, 220, 120 }, { 235, 185, 80 },
@@ -345,6 +379,8 @@ R.PALETTE = {
 }
 R.laid = R.laid or {}   -- [canvas] = how many rooms it had when its outlines were drawn
 R.auto = R.auto or {}   -- [canvas] = the region names drawn there
+R.floors = R.floors or {}   -- [canvas] = { [first room of a floor off the ground] = its cells }
+R.colors = R.colors or {}   -- [canvas] = { [area] = the colour of its outline }
 
 function R.on()
   if R.state == nil then
@@ -358,12 +394,87 @@ local function native() return elro.mapdraw and elro.mapdraw.native() end
 
 local function drop(aid)
   for _, name in ipairs(R.auto[aid] or {}) do R.clear(name) end
-  R.auto[aid], R.laid[aid] = nil, nil
+  R.auto[aid], R.laid[aid], R.colors[aid], R.floors[aid] = nil, nil, nil, nil
+end
+
+-- a colour per area, the largest area first: its own by name, or the next one no touching area has
+local function pick_colors(names, groups, cells)
+  local owner, touch = {}, {}
+  for _, a in ipairs(names) do
+    touch[a] = {}
+    for z, set in pairs(cells[a]) do
+      for k in pairs(set) do owner[z .. ":" .. k] = a end
+    end
+  end
+  for _, a in ipairs(names) do
+    for z, set in pairs(cells[a]) do
+      for _, c in pairs(set) do
+        for ox = -1, 1 do
+          for oy = -1, 1 do
+            local b = owner[z .. ":" .. key(c[1] + ox, c[2] + oy)]
+            if b and b ~= a then touch[a][b], touch[b][a] = true, true end
+          end
+        end
+      end
+    end
+  end
+  local order, index, chosen = {}, {}, {}
+  for i, a in ipairs(names) do order[i], index[a] = a, i end
+  table.sort(order, function(a, b)
+    if #groups[a] ~= #groups[b] then return #groups[a] > #groups[b] end
+    return a < b
+  end)
+  for _, a in ipairs(order) do
+    local used = {}
+    for b in pairs(touch[a]) do if chosen[b] then used[chosen[b]] = true end end
+    for step = 0, #R.PALETTE - 1 do
+      local i = (index[a] - 1 + step) % #R.PALETTE + 1
+      if not used[i] then chosen[a] = i break end
+    end
+    chosen[a] = chosen[a] or (index[a] - 1) % #R.PALETTE + 1
+  end
+  local out = {}
+  for a, i in pairs(chosen) do out[a] = R.PALETTE[i] end
+  return out
 end
 
 local outline
 
--- outline every area on this canvas but the hubs, when it holds more than one
+-- the cells of one area's rooms on one level: the ground's, and each other floor's by itself, so the
+-- ground does not run up the stairs. Returns all of them, the ground's, and the floors' by first room
+local function area_cells(list, floor_of, blocked)
+  local ground, floors, order = {}, {}, {}
+  for _, id in ipairs(list) do
+    local f = floor_of[id]
+    if not f or f.level == 0 then ground[#ground + 1] = id
+    else
+      local first = f.rooms[1]
+      if not floors[first] then floors[first] = {} order[#order + 1] = first end
+      table.insert(floors[first], id)
+    end
+  end
+  -- the ground may close round this area's own floors, not round another area's rooms
+  local own = {}
+  for _, first in ipairs(order) do
+    for _, id in ipairs(floors[first]) do
+      local x, y = getRoomCoordinates(id)
+      own[key(x, y)] = true
+    end
+  end
+  for k in pairs(own) do blocked[k] = nil end
+  local base = R.cells(ground, nil, blocked)
+  for k in pairs(own) do blocked[k] = true end
+  local all, each = {}, {}
+  for k, c in pairs(base) do all[k] = c end
+  for _, first in ipairs(order) do
+    each[first] = R.cells(floors[first], nil, blocked)
+    for k, c in pairs(each[first]) do all[k], blocked[k] = c, true end
+  end
+  for k in pairs(all) do blocked[k] = true end
+  return all, #ground > 0 and base or all, each
+end
+
+-- outline every area on this canvas
 function R.show(aid)
   aid = tonumber(aid)
   if not aid or not native() or not R.on() then return end
@@ -372,6 +483,8 @@ function R.show(aid)
   for _ in pairs(rooms) do count = count + 1 end
   if R.laid[aid] == count then return end
   local function draw()
+    -- floor patches lie over the outlines, so they are drawn again after them
+    if elro.floors then elro.floors.drop(aid) end
     drop(aid)
     R.laid[aid] = count
     outline(aid, rooms)
@@ -389,7 +502,7 @@ function outline(aid, rooms)
       table.insert(groups[a], id)
     end
   end
-  if #names < 2 then return end
+  if #names == 0 then return end
   table.sort(names)
   R.auto[aid] = {}
   -- by level, every room here and each outline's cells as it is made: an outline keeps off
@@ -400,33 +513,53 @@ function outline(aid, rooms)
     local x, y, z = getRoomCoordinates(id)
     mark(z, key(x, y))
   end
-  local cells = {}
+  local list = {}
+  for _, id in pairs(rooms) do list[#list + 1] = id end
+  local floor_of = {}
+  for _, f in ipairs(elro.floors and elro.floors.find and elro.floors.find(list) or {}) do
+    for _, id in ipairs(f.rooms) do floor_of[id] = f end
+  end
+  local cells, grounds = {}, {}
+  R.floors[aid] = {}
   for _, a in ipairs(names) do
-    if not elro.is_hub(a) then
-      local byZ = {}
-      for _, id in ipairs(groups[a]) do
-        local _, _, z = getRoomCoordinates(id)
-        byZ[z] = byZ[z] or {}
-        table.insert(byZ[z], id)
-      end
-      cells[a] = {}
-      for z, list in pairs(byZ) do
-        cells[a][z] = R.cells(list, nil, taken[z])
-        for k in pairs(cells[a][z]) do mark(z, k) end
-      end
+    local byZ = {}
+    for _, id in ipairs(groups[a]) do
+      local _, _, z = getRoomCoordinates(id)
+      byZ[z] = byZ[z] or {}
+      table.insert(byZ[z], id)
+    end
+    cells[a], grounds[a] = {}, {}
+    for z, ids in pairs(byZ) do
+      local each
+      cells[a][z], grounds[a][z], each = area_cells(ids, floor_of, taken[z])
+      for first, set in pairs(each) do R.floors[aid][first] = set end
     end
   end
-  local n = 0
-  for _, a in ipairs(names) do
-    if not elro.is_hub(a) then
-      n = n + 1
-      local c = R.PALETTE[(n - 1) % #R.PALETTE + 1]
-      local name = "auto:" .. aid .. ":" .. a
-      R.draw(name, groups[a], { label = a, taken = taken, cells = cells[a],
-        fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
-      table.insert(R.auto[aid], name)
-    end
+  -- names keep off rooms and lines
+  local ids, busy = {}, {}
+  local function mark_busy(z, x, y)
+    busy[z] = busy[z] or {}
+    busy[z][key(math.floor(x + 0.5), math.floor(y + 0.5))] = true
   end
+  for _, id in pairs(rooms) do
+    ids[#ids + 1] = id
+    local x, y, z = getRoomCoordinates(id)
+    mark_busy(z, x, y)
+  end
+  R.line_cells(ids, mark_busy)
+  -- the names after every outline: a label lies over those made before it
+  local later = {}
+  R.colors[aid] = pick_colors(names, groups, cells)
+  for _, a in ipairs(names) do
+    local c = R.colors[aid][a]
+    local name = "auto:" .. aid .. ":" .. a
+    -- an area alone on its map is named in the map's title
+    R.draw(name, groups[a], { label = a, untagged = #names == 1, taken = taken, busy = busy, over = true,
+      cells = cells[a], within = grounds[a], later = later,
+      fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
+    table.insert(R.auto[aid], name)
+  end
+  for _, l in ipairs(later) do elro.mapdraw.add(l[1], l[2], l[3]) end
 end
 
 -- after a relayout or the switch: the canvases on screen and under the player drawn again
@@ -456,8 +589,9 @@ function elro.cmd_borders(arg)
   R.state = arg == "on"
   pcall(setMapUserData, "elro.borders", arg)
   R.refresh()
+  if elro.floors then elro.floors.refresh() end
   if type(saveMap) == "function" then pcall(saveMap) end
-  cecho(R.state and "\n<green>[elro]: area borders ON: on a map that holds several areas, each is outlined and named.\n<reset>"
+  cecho(R.state and "\n<green>[elro]: area borders ON: each area is outlined, and named on a map that holds several.\n<reset>"
     or "\n<green>[elro]: area borders off.\n<reset>")
 end
 

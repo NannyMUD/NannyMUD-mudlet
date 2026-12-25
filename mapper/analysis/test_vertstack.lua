@@ -39,6 +39,30 @@ end
 
 local function at(G, r) return G.coord[r][1], G.coord[r][2], elro._vertZ[r] end
 
+-- a stair room its floor has no place for: the floor still lands, one level up
+do
+  reset_map() ; AID = addAreaName("loose")
+  room(1) ; room(2) ; link(1, 2, "east")
+  room(10) ; room(11) ; link(10, 11, "east")
+  stair(2, 10)
+  elro.cs_reset()
+  for _, gone in ipairs({ 2, 10 }) do
+    local comps, lcs, adj, compOf = scene({
+      { rooms = { 1, 2 }, at = { [1] = { 0, 0 }, [2] = { 1, 0 } } },
+      { rooms = { 10, 11 }, at = { [10] = { 0, 0 }, [11] = { 1, 0 } } },
+    })
+    lcs[gone == 2 and 1 or 2][gone] = nil
+    elro._vertZ = {}
+    local ok, groups = pcall(elro.vert_stack, comps, lcs, adj, compOf)
+    eq(ok, true, "no error with room " .. gone .. " unplaced")
+    if ok then
+      eq(#groups, 1, "one group")
+      eq(math.abs(elro._vertZ[11] - elro._vertZ[1]), 1, "a level apart")
+      eq(elro._vertStats.honoured, 0, "the stair is not called straight")
+    end
+  end
+end
+
 -- one stair: the upper floor one level up, its stair room straight over the other end
 do
   reset_map() ; AID = addAreaName("one")
