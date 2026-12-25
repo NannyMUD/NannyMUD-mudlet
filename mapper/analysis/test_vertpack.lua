@@ -990,8 +990,8 @@ do
   local g1 = run()
   eq(#g1, 2, "vertScaleCap=1: the dock that needed scale 2 DECLINES")
   eq(elro._vertStats.honoured, 0, "...nothing honoured")
-  elro.TUNE.vertScaleCap = 6                -- explicit, not `capWas`: the default IS 1 now,
-  local g2 = run()                          -- which would make this half of the contrast vacuous
+  elro.TUNE.vertScaleCap = 6                -- explicit, not `capWas`: a default of 1
+  local g2 = run()                          -- would make this half of the contrast vacuous
   eq(#g2, 1, "...and at cap 6 the same fixture docks again")
   eq(elro._vertStats.honoured, 1, "...honoured")
   elro.TUNE.vertScaleCap = capWas
@@ -1058,7 +1058,7 @@ do
 end
 
 do
-  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out; default is 1
+  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out
   -- ...and the knob's SECOND read site, `vert_realised`: a link nobody placed, at a
   -- canonical offset, with a room sitting dead on its run. Default refuses it the straight
   -- line; vertROE grants it, so the two sites stay in step. ⚠ If they ever drifted, the
@@ -1075,7 +1075,7 @@ do
 end
 
 do
-  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out; default is 1
+  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out
   -- ⛔⛔ THE NARROWING, and it is the whole point of the knob's name. It shipped first as
   -- `vertROE`, relaxing ALL THREE room-on-edge refusals; the user cut it down the same day:
   -- *"But ROE is too accepting. It should accept ONLY the vert edges cutting through rooms.
@@ -1140,7 +1140,7 @@ end
 -- term ties, and the INDEX decides -- which is ray 1, every time. Reproducing a tie-break
 -- bug needs a fixture where the earlier terms actually tie.
 do
-  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out; default is 1
+  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture needs the step-out
   reset_map() ; AID = addAreaName("dannoc_towers")
   local M = { [8659] = {16,35}, [8660] = {15,36}, [8661] = {15,35}, [8662] = {15,34},
               [8663] = {15,33}, [8664] = {15,32}, [8665] = {15,31}, [8666] = {16,31},
@@ -1516,7 +1516,7 @@ end
 -- why that matters: leave a second one open and the piston takes it, and the assertion
 -- ends up describing the search order rather than the rule.
 do
-  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture asserts scale 2; default is 1
+  local capWas = elro.TUNE.vertScaleCap ; elro.TUNE.vertScaleCap = 6  -- fixture asserts scale 2
   elro.vertPiston = true
   reset_map() ; AID = addAreaName("piston-shrink")
   local rooms1 = { 1, 2, 3, 4 }

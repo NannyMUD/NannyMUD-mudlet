@@ -313,6 +313,9 @@ cd "$(dirname "$0")/.." || exit 1
 # ⛔ Six test_vertpack fixtures asserted the step-out and so encoded the OLD default; they now
 # pin `TUNE.vertScaleCap = 6` themselves. A fixture that needs a non-default knob must SAY so.
 
+# RE-CUT 2026-12-26: TUNE.vertScaleCap 1 -> 3, the user's call, now that patches and tags say which
+# floor is which. Only pendant_loop moves: a floor on its own level docks at its stair instead.
+
 K='-'
 out="${1:-$OUT/canary_out.txt}"
 : > "$out"

@@ -95,7 +95,7 @@ local TUNE = {
   -- How far out along the vertical ray the dock search will step before declining.
   -- The angle is the invariant and the magnitude is free, so this is "how long a
   -- connector is still readable as one link".
-  vertScaleCap      = 1,
+  vertScaleCap      = 3,
   -- Length of the rung-2 stub, in cells. Longer than draw_demoted's: this one starts at
   -- the room centre and IS the whole statement of the exit's direction; under 0.5 the
   -- angle stops being readable at map zoom.
