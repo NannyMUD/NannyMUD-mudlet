@@ -502,7 +502,7 @@ end
 -- The shipped hints (nanny_hints.lua) onto the map as onRoom would store them, so rooms
 -- already explored follow them at the next relayout without being walked again.
 function elro.seed_shipped_hints()
-  local sh = elro.shippedHints
+  local sh = elro.shipped()
   if type(sh) ~= "table" then return end
   for sa, t in pairs(sh.areas or {}) do
     if elro.hintArea[sa] == nil then elro.hintArea[sa] = t end
@@ -3219,7 +3219,7 @@ elro.hook_verbs = { enter = true, exit = true, out = true, ["in"] = true }
 -- A spell gate is an object someone left, not an exit of the room. The game's text calls
 -- elro.gate_seen(); the next "enter gate" out of that room is then a jump, unless the edge
 -- was recorded by hand. Cleared on every move.
-function elro.gate_seen() elro.gateAt = elro.current end
+function elro.gate_seen() if elro.nanny() then elro.gateAt = elro.current end end
 
 function elro.is_gate_cmd(cmd)
   local w = {}
@@ -4960,7 +4960,7 @@ end
 if type(tempRegexTrigger) == "function" then
   if elro._exitsT and type(killTrigger) == "function" then pcall(killTrigger, elro._exitsT) end
   -- in xml mode the line may still carry its <exit> tag when this sees it
-  elro._exitsT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() elro.hid_moved() end)
+  elro._exitsT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() if elro.nanny() then elro.hid_moved() end end)
 end
 
 -- mapupdate [file]: replace this package with the newest release, in one command.
@@ -5132,6 +5132,7 @@ function elro.nmp_fields(text)
 end
 
 function elro.nmp_line(text)
+  elro.nanny_seen()
   elro.nmp_room(elro.nmp_fields(text))
 end
 
@@ -5165,7 +5166,7 @@ function elro.nmp_room(f)
     return
   end
   local was, recording = elro.current, elro.rec ~= nil
-  elro.onRoom(id, from, f.dir, f.name, f.area, f.exits, f.terr, f.mha, f.mh, f.decl)
+  elro.onRoom(id, from, f.dir, f.name, f.area, f.exits, f.terr, f.mha, f.mh, f.decl, f.given)
   elro.hid_note(was, id, from, recording)
 end
 
@@ -5188,6 +5189,7 @@ end
 function elro.gmcp_room()
   local t = type(gmcp) == "table" and type(gmcp.Room) == "table" and gmcp.Room.Info
   if type(t) ~= "table" then return end
+  if t.from ~= nil and t.cmd ~= nil then elro.nanny_seen() end
   local ex, decl = {}, {}
   if type(t.exits) == "table" then
     for d, to in pairs(t.exits) do
@@ -5200,7 +5202,16 @@ function elro.gmcp_room()
     end
   end
   table.sort(ex)
-  elro.nmp_room({ id = t.num, from = t.from or 0, dir = t.cmd, name = t.name, area = elro.gmcp_area(t),
+  local from, cmd, given = t.from, t.cmd, elro.given_parse(t.coords)
+  -- a game with coordinates does not name the move: it is the last room's way out to this one
+  elro._ownMoves = elro._ownMoves or given ~= nil
+  local last = elro._lastWays
+  if elro._ownMoves and not from and last and last.id == elro.current and last.id ~= tonumber(t.num) then
+    cmd = elro.move_dir(last.ways, tonumber(t.num))
+    from = cmd and last.id
+  end
+  elro._lastWays = elro._ownMoves and { id = tonumber(t.num), ways = decl } or nil
+  elro.nmp_room({ id = t.num, from = from or 0, dir = cmd, given = given, name = t.name, area = elro.gmcp_area(t),
                   exits = table.concat(ex, ","), decl = decl,
                   terr = type(t.terrain) == "table" and table.concat(t.terrain, ",") or "" })
 end
@@ -5344,7 +5355,7 @@ function elro.offgrid()
   elro.onOff(0)
 end
 
-function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
+function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl, given)
   if not id then return end
   elro.offmap = nil            -- any mapped room ends an excursion off the map
   if elro._shown then
@@ -5406,6 +5417,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
     elro.cs_dirty(id) ; elro.cs_lists_dirty()
   end
   setRoomName(id, elro.strip_ansi((name ~= nil and name ~= "") and name or ("room " .. id)))
+  if given and elro.given_store(id, given) then changed = true end
   local rec = elro.cs_room(id)                 -- nil only if the room vanished under us
   local sa = (area ~= nil and area ~= "") and area or "world"
   if not rec or rec.sarea ~= sa then setRoomUserData(id, "sarea", sa) ; touched[id] = true end
@@ -5421,7 +5433,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
   end
   mha, mh = tidy(mha), tidy(mh)
   -- a server that sends no hints: the ones shipped with the client (nanny_hints.lua)
-  local sh = elro.shippedHints
+  local sh = elro.shipped()
   if type(sh) == "table" then
     mha = mha or (sh.areas and sh.areas[sa])
     mh = mh or (sh.rooms and sh.rooms[id])
@@ -5563,6 +5575,10 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
           local del = elro.delta[dir]
           if fx and del and not fromUnplaced then
             local gx, gy = fx + del[1], fy + del[2]
+            local was = given and elro.given_of(fromId)
+            if was and was[4] == given[4] and was[3] == given[3] then
+              gx, gy = fx + given[1] - was[1], fy + given[2] - was[2]
+            end
             -- stacked floors: up and down are a level, not the same cell
             local gz = fz + (elro.vertStack == true and del[3] or 0)
             -- effAid, not fromId's area: collide against the canvas this room lands on

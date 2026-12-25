@@ -25,6 +25,7 @@ function cecho() end
 local timers = {}
 function tempTimer(_, f) timers[#timers + 1] = f end
 local native, conf, ran = false, { showUpperLowerLevels = false, mapStitchAreas = false }, nil
+local nanny = true
 function getConfig(k) return conf[k] end
 local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true }
 elro = {
@@ -33,6 +34,7 @@ elro = {
   mapdraw = { native = function() return native end },
   starter = { words_on = function() return st.starter end },
   prompts_on = function() return elro.prompts end,
+  nanny = function() return nanny end,
 }
 for _, k in ipairs({ "flags", "regions", "floors", "mobs", "descs" }) do elro[k] = { on = function() return st[k] end } end
 elro.legendPane = { _closed = false }
@@ -88,6 +90,11 @@ for n = #picks, 1, -1 do
   if ran then bad[#bad + 1] = rows[i][2] .. " again" end
 end
 check("a choice is marked, and clicking it again runs nothing", #bad == 0, table.concat(bad, ","))
+nanny = false
+L.show_tab("options")
+check("another game has no rows for what only NannyMUD has", #links == #rows - 3 and not text:find("Monsters", 1, true) and not text:find("KEPT", 1, true))
+nanny = true
+L.show_tab("options")
 elro.vertPack = false
 L.options_changed()
 check("with mapvert off neither floor choice is marked", not L.OPTIONS[2][2][3]() and not L.OPTIONS[2][3][3]())

@@ -104,7 +104,7 @@ end
 -- hubs: so many areas lead to them that nothing is drawn on their maps unasked, nor listed behind them
 elro.HUBS = { antharis = true, brom = true }
 function elro.is_hub(area)
-  return area == "world" or area == "world 2" or elro.HUBS[area] == true
+  return area == "world" or area == "world 2" or (elro.HUBS[area] == true and elro.nanny())
 end
 
 -- mapname [name]: name the canvas the player stands on; bare, take the name away

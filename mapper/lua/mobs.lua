@@ -173,6 +173,11 @@ end
 -- A room listing starts at its <short>; its <monster> lines wait for the prompt, when the
 -- room the move led to is known.
 B.pending, B.listing = B.pending or {}, B.listing or false
+-- the tags are cut from NannyMUD's text only
+if NannyXml and NannyXml.strip then
+  local strip = NannyXml.strip
+  NannyXml.strip = function() if elro.nanny() then strip() end end
+end
 if NannyXml and NannyXml.listen then
   NannyXml.listen("mobs", function(class, text)
     if class == "short" then B.listing, B.pending = true, {}
@@ -305,6 +310,10 @@ function elro.cmd_mobs(arg)
     return
   end
   local anyway = arg == "on anyway"
+  if arg ~= "off" and (arg == "on" or anyway) and not elro.nanny() then
+    say("monsters can only be noted on NannyMUD, whose text marks them.")
+    return
+  end
   if arg == "on" or arg == "off" or anyway then
     B.state = arg ~= "off"
     pcall(setMapUserData, "elro.mobs", B.state and "on" or "off")

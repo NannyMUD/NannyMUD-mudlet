@@ -630,6 +630,7 @@ end
 
 -- The piston pass over one group, run after every dock is finished. Returns tried, applied.
 local function vert_piston(G, adj, links, hon, cap, gi)
+  if elro._givenFloors then return 0, 0 end   -- it stretches a floor; the game's coordinates stand
   local rooms, radj = vert_rigid(G, adj, hon)
   if #rooms < 3 then return 0, 0 end
   local gl = vert_gl(G, links)
@@ -887,6 +888,7 @@ end
 -- The make-room pass, run when the packer is about to decline. Returns the `vert_ray`
 -- result of a dock that now fits (piston left applied), or nil after reverting everything.
 local function vert_makeroom(G, adj, links, hon, lc, comp, foot, u, v, sgn, cap, prefOi, prefK)
+  if elro._givenFloors then return nil, 0 end
   local rooms, radj = vert_rigid(G, adj, hon)
   if #rooms < 3 then return nil end
   local T = vert_btree(rooms, radj)
@@ -1256,7 +1258,10 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
       local u = p and ((p.ca == ci) and p.b or p.a)
       if G and G.coord[u] and lc[v] then
         local gi = placedIn[par.c]
-        local z = (zOf[par.c] or 0) + ((vert_high(p) == v) and 1 or -1)
+        local sgn = (vert_high(p) == v) and 1 or -1
+        -- the game's own floors rarely leave room at a stair: the nearest free spot beside them
+        local flat = elro._givenFloors
+        local z = flat and 0 or (zOf[par.c] or 0) + sgn
         levels[gi] = levels[gi] or {}
         local L = levels[gi][z] or {}
         if z == 0 then
@@ -1264,7 +1269,8 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
           L = {}
           for _, t in ipairs({ G.cell, G.ecell }) do for k in pairs(t) do L[k] = true end end
         end
-        local dx, dy = stack_spot(L, feet[ci], G.coord[u][1] - lc[v][1], G.coord[u][2] - lc[v][2])
+        local dx, dy = stack_spot(L, feet[ci], G.coord[u][1] - lc[v][1],
+          G.coord[u][2] - lc[v][2] + (flat and 2 * sgn or 0))
         if z == 0 then vert_merge(G, comps[ci], lc, feet[ci], dx, dy)
         else
           -- positions only: on another level it must not block the flat docks on level 0
@@ -1275,7 +1281,7 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
         end
         placedIn[ci] = gi
         place_level(ci, gi, z, dx, dy)
-        p.stacked = true ; nStacked = nStacked + 1
+        p.stacked = not flat ; nStacked = nStacked + 1
         elro.tr(string.format("vert: STACKED comp %d on level %d instead", ci, z))
       else
         groups[#groups + 1] = vert_group(comps[ci], lc, feet[ci])

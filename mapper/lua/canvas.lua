@@ -1315,6 +1315,10 @@ function elro.compose_spqr_adj(rooms, adj, space)
       comps[#comps + 1] = c
     end
   end
+  -- floors the game gave coordinates for are laid out already
+  local given = elro.given_layouts(comps, adj)
+  elro._givenFloors = given ~= nil
+  given = given or {}
   -- component of each room: the only input the vertical pack needs from here
   local compOf = {}
   for ci, c in ipairs(comps) do
@@ -1340,7 +1344,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
   for ci, comp in ipairs(comps) do
     elro.bg_tick("classify")
     local info = { adj = adj }
-    if #comp >= 4 and #comp <= cap then
+    if #comp >= 4 and #comp <= cap and not given[ci] then
       local cc = elro.core_classify(comp, adj, space)
       info.cc = cc
       elro.tr("compose_spqr_adj: classified, trees=" .. #(cc.trees or {}))
@@ -1350,7 +1354,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
     -- Shared-edge topology only (no sizing): `elro.faceUse` (edge -> bounded faces using it)
     -- feeds `eqw_shared_grow`'s lexicographic `sg` term in the closure pick key. Runs on the
     -- post-cut `walk_adj` shadow, the same graph the walk reads.
-    if #comp >= 4 then
+    if #comp >= 4 and not given[ci] then
       local _, frep = elro.facefit(comp, elro.walk_adj(info.adj), true)
       if frep and frep.useN then
         local U = elro.faceUse or {} ; elro.faceUse = U
@@ -1363,7 +1367,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
       end
     end
     -- the crossing-cost want-list needs the full facefit; measurement only, nothing else published
-    if TUNE.crossCostTau > 0 and #comp >= 4 then
+    if TUNE.crossCostTau > 0 and #comp >= 4 and not given[ci] then
       elro.facefit(comp, elro.walk_adj(info.adj))
     end
     perComp[ci] = info
@@ -1421,6 +1425,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
   elro.tr("compose_spqr_adj: " .. #comps .. " component(s), cap=" .. cap)
   for ci, comp in ipairs(comps) do
     elro.bg_tick("component")
+    if given[ci] then lcs[ci] = given[ci] else
     local info = perComp[ci]
     local adj = info.adj
     local cc = info.cc
@@ -1562,6 +1567,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
     -- the shelf pack is deferred to the foot of this function: a docked pair must be packed as one bbox
     lcs[ci] = lc
     elro.tr("  compose_spqr: comp size=" .. #comp .. " DONE (laid out)")
+    end
   end
 
   -- Assemble, then shelf-pack. With no groups every component is its own group.
