@@ -129,9 +129,7 @@ function elro.cmd_name(arg)
   elro.kv_save("elro.canvasName", names())
   setAreaName(cur, to)
   elro.cs_areas_dirty()
-  if elro.transitions and elro.transitions.refresh then elro.transitions.refresh() end
-  if elro.regions and elro.regions.refresh then elro.regions.refresh() end
-  if elro.floors and elro.floors.refresh then elro.floors.refresh() end
+  elro.redraw_round()
   if elro.dock_title then elro.dock_title() end
   updateMap()
   cecho("\n<green>[elro]: the map of '" .. area .. "' is now named '" .. to .. "'." ..

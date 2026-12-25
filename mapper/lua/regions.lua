@@ -598,7 +598,5 @@ function elro.cmd_borders(arg)
     or "\n<green>[elro]: area borders off.\n<reset>")
 end
 
-if type(registerAnonymousEventHandler) == "function" then
-  if R.handler then killAnonymousEventHandler(R.handler) end
-  R.handler = registerAnonymousEventHandler("sysMapAreaChanged", function(_, aid) R.show(aid) end)
-end
+-- a map coming on screen is elro.canvas_show's; lifts the handler an earlier version left in this session
+if R.handler then killAnonymousEventHandler(R.handler) R.handler = nil end

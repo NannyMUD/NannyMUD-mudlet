@@ -163,8 +163,13 @@ local function svg_label(aid, z, shapes, onTop, name, lit)
   for lab in pairs(M.mine[aid]) do
     if there[lab] then top = math.max(top, lab) else M.mine[aid][lab] = nil end
   end
-  while id >= 0 and id < top and #fill < 200 do
-    fill[#fill + 1] = id
+  if id >= 0 and id < top then
+    -- the picture itself comes last; one of a few pixels fills the numbers
+    deleteMapLabel(aid, id)
+    repeat
+      id = createMapImageLabel(aid, path, x, y, z, 0.1, 0.1, 1, onTop, true)
+      fill[#fill + 1] = id
+    until id < 0 or id >= top - 1 or #fill >= 1000
     id = make()
   end
   for _, f in ipairs(fill) do deleteMapLabel(aid, f) end

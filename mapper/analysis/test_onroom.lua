@@ -374,6 +374,26 @@ fire()
 elro.drawCost[a15] = 1
 elro.onRoom(24, 23, "east", "the meadows", "mistral", "east,west", "")
 eq(#waits, 1, "a map slow to draw waits for the relayout")
+-- a map coming on screen: every layer in one round, and only if something is out of date
+do
+  local n = 0
+  for _ in pairs(getAreaRooms(a15)) do n = n + 1 end
+  local log = {}
+  local function layer(name, fn)
+    local L = { laid = {}, on = function() return true end, native = function() return true end }
+    L[fn] = function(aid) L.laid[aid] = n ; log[#log + 1] = name end
+    return L
+  end
+  local T, R, F = layer("boxes", "layout"), layer("borders", "show"), layer("patches", "show")
+  T.drop, T.recheck = function() end, function() log[#log + 1] = "check" end
+  elro.transitions, elro.regions, elro.floors = T, R, F
+  elro.canvas_show(a15)
+  eq(table.concat(log, " "), "borders patches boxes", "first shown: each layer once, the boxes last")
+  log = {} ; elro.canvas_show(a15)
+  eq(table.concat(log, " "), "check", "shown again: nothing drawn")
+  log = {} ; F.laid[a15] = nil ; elro.canvas_show(a15)
+  eq(table.concat(log, " "), "borders patches boxes", "one layer out of date: one round")
+end
 elro.transitions, elro.regions, elro.floors, tempTimer, elro.here = had.T, had.R, had.F, had.timer, had.here
 
 cecho = realcecho

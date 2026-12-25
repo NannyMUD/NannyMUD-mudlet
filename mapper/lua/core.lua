@@ -2562,6 +2562,29 @@ local function drawn_round()
   return T and T.native and T.native() and elro.regions and elro.floors
 end
 
+-- A map comes on screen: drawn if it never was or its rooms changed, all layers in one round
+function elro.canvas_show(aid)
+  if not drawn_round() then return end
+  local T, R, F = elro.transitions, elro.regions, elro.floors
+  local n = 0
+  for _ in pairs(getAreaRooms(aid) or {}) do n = n + 1 end
+  if n == 0 then return end
+  if (T.on() and T.laid[aid] ~= n) or (R.on() and R.laid[aid] ~= n) or (F.on() and F.laid[aid] ~= n) then
+    draw_round(aid)
+  else T.recheck(aid) end
+end
+
+-- After a relayout: the maps it moved have been drawn or marked (canvas_moved); on the others only
+-- what the boxes say may have changed, which is looked at when they are next shown.
+local function round_after_run()
+  if not drawn_round() then return end
+  local T = elro.transitions
+  for aid in pairs(T.laid) do T.check[aid] = true end
+  local here = elro.here and elro.here()
+  if here and roomExists(here) then elro.canvas_show(getRoomArea(here)) end
+  if T.shown then elro.canvas_show(T.shown) end
+end
+
 -- Borders, patches and boxes of the maps on screen made again, and of the others when next shown.
 -- The boxes come off first and go back last, else they are laid again after each of the others.
 function elro.redraw_round()
@@ -2589,7 +2612,7 @@ end
 -- relayout, for at most a tenth of the time. One slow to draw is left to the relayout.
 elro.growMax = elro.growMax or 0.25   -- seconds
 function elro.canvas_grew(aid)
-  if elro.growTimer or not drawn_round() or not (elro.regions.on() or elro.floors.on()) then return end
+  if elro.growTimer or not drawn_round() then return end
   local cost = elro.drawCost[aid] or 0
   if cost > elro.growMax then return end
   local wait = math.max(0.05, 10 * cost - (os.clock() - (elro.drawnAt[aid] or 0)))
@@ -2669,7 +2692,7 @@ local function relayout_body(st)
   elro._viewSwap = true
   updateMap()
   if not elro.view_stay(not st.bg) then elro.recenter(true) end
-  elro.redraw_round()
+  round_after_run()
   if elro.starter and elro.starter.draw then elro.starter.draw() end
   elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
 end

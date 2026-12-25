@@ -21,15 +21,32 @@ T.MERGED_MIN = 5         -- rooms an area needs on another's map to be named on 
 T.MERGED_ROWS, T.MERGED_ROW = 4, 0.3   -- such names at most, and a row's height
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
+T.sig = T.sig or {}      -- [area] = what its boxes said when they were laid
+T.check = T.check or {}  -- [area] = true when an area they name may have changed since
 T.sent = T.sent or {}    -- [area] = the drawing ids sent there; other scripts' drawings are left alone
+T.queue = T.queue or {}  -- [area] = boxes laid out but not on the map yet, each { id, drawing }
+T.SLICE = 0.03           -- seconds of boxes put on the map at a time, so a full map does not hold up the game
 T.uses = T.uses or {}    -- [area] = { [menu] = true } for the menus its boxes open
 
 function T.drop(aid)
   for _, id in ipairs(T.sent[aid] or {}) do elro.mapdraw.remove(aid, id) end
   -- also boxes drawn before the script was reloaded, which T.sent no longer lists
   elro.mapdraw.sweep(aid, "^t%d+$")
-  T.sent[aid] = nil
+  T.sent[aid], T.queue[aid] = nil, nil
   T.uses[aid] = nil
+end
+
+-- puts the boxes waiting for a map on it, a slice now and the rest in later ones
+local function pour(aid, queue)
+  if T.queue[aid] ~= queue then return end   -- dropped, or laid out again, since
+  local t = os.clock()
+  repeat
+    queue.at = queue.at + 1
+    local q = queue[queue.at]
+    if q then elro.mapdraw.add(aid, q[1], q[2]) end
+  until not q or os.clock() - t > T.SLICE
+  if queue.at >= #queue then T.queue[aid] = nil
+  else tempTimer(0.01, function() pour(aid, queue) updateMap() end) end
 end
 -- an earlier version filtered rooms in Mudlet; lift what it left in this session
 for aid in pairs(type(setMapAreaPart) == "function" and T.part or {}) do setMapAreaPart(aid, nil) end
@@ -43,11 +60,12 @@ local DIRS = {
 
 function T.native() return elro.mapdraw.native() end
 
-local function on()
+function T.on()
   return T.native() and elro.flags and elro.flags.on and elro.flags.on()
 end
+local on = T.on
 
-local function skip(id) return id == elro.OFF_ROOM or id == elro.FRONTIErightROOM end
+local function skip(id) return id == elro.OFF_ROOM or id == elro.FRONTIER_ROOM end
 
 local function xyz(id)
   local x, y, z = getRoomCoordinates(id)
@@ -145,6 +163,10 @@ end
 
 local function side(ax, ay, bx, by, x, y) return (bx - ax) * (y - ay) - (by - ay) * (x - ax) end
 local function crosses(a, x1, y1, x2, y2)
+  -- most are far apart
+  local ax, ay, bx, by = a[1], a[2], a[3], a[4]
+  if (ax < x1 and ax < x2 and bx < x1 and bx < x2) or (ax > x1 and ax > x2 and bx > x1 and bx > x2)
+     or (ay < y1 and ay < y2 and by < y1 and by < y2) or (ay > y1 and ay > y2 and by > y1 and by > y2) then return false end
   return side(a[1], a[2], a[3], a[4], x1, y1) * side(a[1], a[2], a[3], a[4], x2, y2) < -1e-9
     and side(x1, y1, x2, y2, a[1], a[2]) * side(x1, y1, x2, y2, a[3], a[4]) < -1e-9
 end
@@ -161,11 +183,159 @@ local function mix(c, amount)
   return { math.floor(g[1] + (c[1] - g[1]) * amount), math.floor(g[2] + (c[2] - g[2]) * amount), math.floor(g[3] + (c[3] - g[3]) * amount) }
 end
 
+-- what the boxes of a map say: the items, the lists among them, how many are left out behind each,
+-- and which canvases count as a way back
+local function gather(aid, rooms)
+  -- the ways back, one gold box each with nothing behind it: the world, and the hubs unless this is one
+  local hub = elro.is_hub(elro.areaName(aid) or "")
+  local function home(b) return b == world_id() or (not hub and elro.is_hub(elro.areaName(b) or "")) end
+  -- first level: a box per canvas entered and per cluster of its doors
+  local items, shown, byKey = {}, {}, {}
+  for _, id in ipairs(rooms) do
+    local x, y, z = xyz(id)
+    for _, w in ipairs(ways(id)) do
+      if roomExists(w.to) and not skip(w.to) then
+        local b = getRoomArea(w.to)
+        if b ~= aid then
+          local found
+          for _, i in ipairs(byKey[b] or {}) do
+            for _, d in ipairs(items[i].doors) do
+              if d.z == z and len(d.x - x, d.y - y) <= T.CLUSTER then found = i break end
+            end
+            if found then break end
+          end
+          if not found then
+            items[#items + 1] = { area = b, entry = w.to, depth = 1, doors = {}, dx = 0, dy = 0 }
+            found = #items
+            byKey[b] = byKey[b] or {}
+            table.insert(byKey[b], found)
+            shown[b] = true
+          end
+          local it = items[found]
+          table.insert(it.doors, { room = id, x = x, y = y, z = z, dx = w.dx, dy = w.dy })
+          it.dx, it.dy = it.dx + w.dx, it.dy + w.dy
+        end
+      end
+    end
+  end
+
+  local names = { [elro.area_title(aid) or ""] = true }
+  for _, it in ipairs(items) do
+    it.name = main_name(it.area)
+    names[it.name] = true
+  end
+
+  -- a room of portals: their boxes become the rows of one list
+  local lists, byRoom = {}, {}
+  for _, it in ipairs(items) do
+    local d = it.doors[1]
+    local only = not home(it.area)
+    for _, o in ipairs(it.doors) do only = only and o.room == d.room and len(o.dx, o.dy) < 1e-9 end
+    if only then
+      byRoom[d.room] = byRoom[d.room] or {}
+      table.insert(byRoom[d.room], it)
+    end
+  end
+  for _, id in ipairs(rooms) do
+    local rows = byRoom[id]
+    if rows and #rows >= T.PORTALS then
+      table.sort(rows, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.entry < b.entry end)
+      for _, it in ipairs(rows) do it.list = rows end
+      lists[#lists + 1] = rows
+    end
+  end
+
+  -- the areas merged onto a box's map: rows on it, unless they have a box here, and all in its tooltip
+  for _, it in ipairs(items) do
+    if not home(it.area) then
+      local entered = elro.real_area(it.entry)
+      local all, large = merged(area_rooms(it.area), it.name, entered)
+      it.also, it.rows = all, {}
+      -- a map the player named goes by that name alone
+      if elro.area_title(it.area) == elro.areaName(it.area) and not it.list then
+        for _, a in ipairs(large) do if a == entered or not names[a] then it.rows[#it.rows + 1] = a end end
+      end
+      if #it.rows > T.MERGED_ROWS then
+        local over = #it.rows - T.MERGED_ROWS + 1
+        while #it.rows >= T.MERGED_ROWS do table.remove(it.rows) end
+        it.rows[#it.rows + 1] = "+" .. over
+      end
+    end
+  end
+
+  -- second level: what each first box's canvas leads to, nearest its entry first. Nothing behind a
+  -- list, and no name that is on the map already. On a hub's map only the tooltip says it.
+  local more = {}
+  local firsts = #items
+  for p = 1, firsts do
+    local par = items[p]
+    if not home(par.area) and not par.list then
+      local ex, ey = xyz(par.entry)
+      local found, list, said = {}, {}, {}
+      for _, id in ipairs(area_rooms(par.area)) do
+        for _, w in ipairs(ways(id)) do
+          if roomExists(w.to) and not skip(w.to) then
+            local b = getRoomArea(w.to)
+            if b ~= aid and b ~= par.area and not home(b) and not shown[b] and not found[b] then
+              local vx, vy = xyz(id)
+              local name = main_name(b)
+              found[b] = true
+              if not names[name] and not said[name] then
+                said[name] = true
+                list[#list + 1] = { area = b, entry = w.to, depth = 2, parent = p, name = name,
+                  via = id, vdx = w.dx, vdy = w.dy, dist = len(vx - ex, vy - ey) }
+              end
+            end
+          end
+        end
+      end
+      table.sort(list, function(a, b) if a.dist ~= b.dist then return a.dist < b.dist end return a.entry < b.entry end)
+      if hub then
+        par.behind = {}
+        for i, c in ipairs(list) do par.behind[i] = c.name end
+      else
+        for i, c in ipairs(list) do
+          if i <= T.MAX_CHILDREN then
+            shown[c.area], names[c.name] = true, true
+            items[#items + 1] = c
+          end
+        end
+        if #list > T.MAX_CHILDREN then more[p] = #list - T.MAX_CHILDREN end
+      end
+    end
+  end
+  return items, lists, more, home
+end
+
+-- the same for two gatherings whose boxes would come out alike
+local function signature(items, more)
+  local out = {}
+  for i, it in ipairs(items) do
+    local doors = {}
+    for _, d in ipairs(it.doors or {}) do doors[#doors + 1] = table.concat({ d.room, d.x, d.y, d.z, d.dx, d.dy }, ",") end
+    out[i] = table.concat({ it.name, it.area, it.entry, it.depth, it.parent or 0, it.via or 0, more[i] or 0,
+      table.concat(doors, ";"), table.concat(it.rows or {}, ","), table.concat(it.also or {}, ","),
+      table.concat(it.behind or {}, ",") }, "|")
+  end
+  return table.concat(out, "\n")
+end
+
+-- a map whose own rooms are as they were: laid again only if an area behind its ways out changed
+function T.recheck(aid)
+  if not T.check[aid] then return end
+  T.check[aid] = nil
+  if not on() or not T.laid[aid] then return end
+  local items, _, more = gather(aid, area_rooms(aid))
+  if signature(items, more) == T.sig[aid] then return end
+  T.laid[aid] = nil
+  T.layout(aid)
+end
+
 function T.layout(aid)
   if not on() then return end
   local rooms = area_rooms(aid)
   if T.laid[aid] == #rooms then return end
-  T.laid[aid] = #rooms
+  T.laid[aid], T.check[aid] = #rooms, nil
   T.drop(aid)
   T.items[aid] = {}
 
@@ -324,127 +494,12 @@ function T.layout(aid)
     end
   end
 
-  -- the ways back, one gold box each with nothing behind it: the world, and the hubs unless this is one
-  local hub = elro.is_hub(elro.areaName(aid) or "")
-  local function home(b) return b == world_id() or (not hub and elro.is_hub(elro.areaName(b) or "")) end
-  -- first level: a box per canvas entered and per cluster of its doors
-  local items, shown, byKey = {}, {}, {}
-  for _, id in ipairs(rooms) do
-    local x, y, z = xyz(id)
-    for _, w in ipairs(ways(id)) do
-      if roomExists(w.to) and not skip(w.to) then
-        local b = getRoomArea(w.to)
-        if b ~= aid then
-          local found
-          for _, i in ipairs(byKey[b] or {}) do
-            for _, d in ipairs(items[i].doors) do
-              if d.z == z and len(d.x - x, d.y - y) <= T.CLUSTER then found = i break end
-            end
-            if found then break end
-          end
-          if not found then
-            items[#items + 1] = { area = b, entry = w.to, depth = 1, doors = {}, dx = 0, dy = 0 }
-            found = #items
-            byKey[b] = byKey[b] or {}
-            table.insert(byKey[b], found)
-            shown[b] = true
-          end
-          local it = items[found]
-          table.insert(it.doors, { room = id, x = x, y = y, z = z, dx = w.dx, dy = w.dy })
-          it.dx, it.dy = it.dx + w.dx, it.dy + w.dy
-        end
-      end
-    end
-  end
-
-  local names = { [elro.area_title(aid) or ""] = true }
-  for _, it in ipairs(items) do
-    it.name = main_name(it.area)
-    names[it.name] = true
-  end
-
-  -- a room of portals: their boxes become the rows of one list
-  local lists, byRoom = {}, {}
-  for _, it in ipairs(items) do
-    local d = it.doors[1]
-    local only = not home(it.area)
-    for _, o in ipairs(it.doors) do only = only and o.room == d.room and len(o.dx, o.dy) < 1e-9 end
-    if only then
-      byRoom[d.room] = byRoom[d.room] or {}
-      table.insert(byRoom[d.room], it)
-    end
-  end
-  for _, id in ipairs(rooms) do
-    local rows = byRoom[id]
-    if rows and #rows >= T.PORTALS then
-      table.sort(rows, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.entry < b.entry end)
-      for _, it in ipairs(rows) do it.list = rows end
-      lists[#lists + 1] = rows
-    end
-  end
-
-  -- the areas merged onto a box's map: rows on it, unless they have a box here, and all in its tooltip
-  for _, it in ipairs(items) do
-    if not home(it.area) then
-      local entered = elro.real_area(it.entry)
-      local all, large = merged(area_rooms(it.area), it.name, entered)
-      it.also, it.rows = all, {}
-      -- a map the player named goes by that name alone
-      if elro.area_title(it.area) == elro.areaName(it.area) and not it.list then
-        for _, a in ipairs(large) do if a == entered or not names[a] then it.rows[#it.rows + 1] = a end end
-      end
-      if #it.rows > T.MERGED_ROWS then
-        local over = #it.rows - T.MERGED_ROWS + 1
-        while #it.rows >= T.MERGED_ROWS do table.remove(it.rows) end
-        it.rows[#it.rows + 1] = "+" .. over
-      end
-    end
-  end
-
-  -- second level: what each first box's canvas leads to, nearest its entry first. Nothing behind a
-  -- list, and no name that is on the map already. On a hub's map only the tooltip says it.
-  local more = {}
-  local firsts = #items
-  for p = 1, firsts do
-    local par = items[p]
-    if not home(par.area) and not par.list then
-      local ex, ey = xyz(par.entry)
-      local found, list, said = {}, {}, {}
-      for _, id in ipairs(area_rooms(par.area)) do
-        for _, w in ipairs(ways(id)) do
-          if roomExists(w.to) and not skip(w.to) then
-            local b = getRoomArea(w.to)
-            if b ~= aid and b ~= par.area and not home(b) and not shown[b] and not found[b] then
-              local vx, vy = xyz(id)
-              local name = main_name(b)
-              found[b] = true
-              if not names[name] and not said[name] then
-                said[name] = true
-                list[#list + 1] = { area = b, entry = w.to, depth = 2, parent = p, name = name,
-                  via = id, vdx = w.dx, vdy = w.dy, dist = len(vx - ex, vy - ey) }
-              end
-            end
-          end
-        end
-      end
-      table.sort(list, function(a, b) if a.dist ~= b.dist then return a.dist < b.dist end return a.entry < b.entry end)
-      if hub then
-        par.behind = {}
-        for i, c in ipairs(list) do par.behind[i] = c.name end
-      else
-        for i, c in ipairs(list) do
-          if i <= T.MAX_CHILDREN then
-            shown[c.area], names[c.name] = true, true
-            items[#items + 1] = c
-          end
-        end
-        if #list > T.MAX_CHILDREN then more[p] = #list - T.MAX_CHILDREN end
-      end
-    end
-  end
+  local items, lists, more, home = gather(aid, rooms)
+  T.sig[aid] = signature(items, more)
 
   -- place and send them: the lines under the rooms, so they start inside the door, and the box over them
-  local n = 0
+  local n, queue = 0, { at = 0 }
+  T.queue[aid] = queue
   local function send(it, b, lines)
     n = n + 1
     local id = "t" .. n
@@ -480,13 +535,13 @@ function T.layout(aid)
     end
     T.sent[aid] = T.sent[aid] or {}
     table.insert(T.sent[aid], id)
-    elro.mapdraw.add(aid, id, {
+    queue[#queue + 1] = { id, {
       z = b.z, clickable = true, menu = menu, shapes = shapes,
       tooltip = b.more and (b.more .. " more areas behind this one")
         or (name .. (b.tip and ("\n" .. b.tip) or "") .. (b.notes or "") .. "\nClick to view, double-click to walk there, right-click for more"),
       onClick = function(button) T.clicked(aid, id, button) end,
       onDoubleClick = function(button) T.double_clicked(aid, id, button) end,
-    })
+    } }
     if not b.more then T.items[aid][id] = { area = it.area, entry = it.entry, name = name, door = it.doors and it.doors[1] and it.doors[1].room } end
   end
 
@@ -613,6 +668,7 @@ function T.layout(aid)
     end
   end end
   T.prune_menus()
+  pour(aid, queue)
 end
 
 -- runs draw() with the area's boxes away and lays them again after it, so they lie over what it drew
@@ -672,7 +728,7 @@ function T.clear_all()
   -- also boxes from before a profile reset, in areas not shown since
   if not on() then elro.mapdraw.sweep_all("^t%d+$") end
   drop_menus()
-  T.items, T.laid = {}, {}
+  T.items, T.laid, T.check = {}, {}, {}
 end
 
 -- after the switch or a map change: start again from the area the player is in
@@ -690,11 +746,10 @@ function T.refresh()
   if on() and T.shown and #area_rooms(T.shown) > 0 then T.layout(T.shown) end
 end
 
--- the player moved: the boxes of their area, made again if it grew
+-- the player moved: their map drawn if it has not been; one that grew is elro.canvas_grew's
 function T.on_room()
   local id = me()
-  if not on() or not id then return end
-  T.layout(getRoomArea(id))
+  if on() and id and not T.laid[getRoomArea(id)] then elro.canvas_show(getRoomArea(id)) end
 end
 
 T.at = T.at or {}            -- [area] = the room it was last viewed at
@@ -702,7 +757,7 @@ T.back, T.fwd = T.back or {}, T.fwd or {}
 
 local function view(entry)
   T.at[getRoomArea(entry)] = entry
-  T.layout(getRoomArea(entry))
+  elro.canvas_show(getRoomArea(entry))
   centerview(entry, false)
 end
 
@@ -767,7 +822,7 @@ if type(registerAnonymousEventHandler) == "function" then
     registerAnonymousEventHandler("sysMapAreaChanged", function(_, aid, old)
       aid = tonumber(aid)
       if aid then arrived(aid, tonumber(old)) end
-      if on() and aid then T.layout(aid) end
+      if aid then elro.canvas_show(aid) end
     end),
     registerAnonymousEventHandler("gmcp.Room.Info", function()
       if on() then tempTimer(0, T.on_room) end

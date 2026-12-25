@@ -137,5 +137,48 @@ end
 check("boxes keep off names", off)
 elro.regions = nil
 
+-- a map not touched by a relayout keeps its boxes, unless what they say has changed
+rooms, title, hub = {}, {}, nil
+room(1, 1, 0, 0, { east = 10 })
+room(10, 2, 0, 0, { west = 1 })
+layout()
+drawn, T.check[1] = {}, true
+T.recheck(1)
+check("nothing changed behind a box: kept", #drawn == 0 and T.laid[1] == 1, #drawn)
+room(11, 2, 1, 0, { east = 40 })
+room(40, 5, 0, 0)
+T.recheck(1)
+check("not looked at again until the next relayout", #drawn == 0, #drawn)
+T.check[1] = true
+T.recheck(1)
+check("a new area behind it: laid again", #drawn == 2, #drawn)
+
+-- the placeholder for unexplored exits is no area
+elro.FRONTIER_ROOM = 99
+room(99, 5, 0, 0)
+room(1, 1, 0, 0, { east = 99 })
+check("no box for unexplored exits", #layout() == 0)
+
+-- a full map of boxes goes on in slices, and a map dropped meanwhile gets no more
+rooms = {}
+for i = 1, 6 do
+  room(i, 1, i * 8, 0, { north = 100 + i })
+  room(100 + i, 2, 0, i)
+end
+local clock, now, later = os.clock, 0, {}
+os.clock = function() now = now + 0.02 return now end
+tempTimer = function(_, f) later[#later + 1] = f end
+function updateMap() end
+layout()
+check("some boxes at once, the rest later", #drawn > 0 and #drawn < 6 and #later == 1, #drawn)
+while #later > 0 do table.remove(later)() end
+check("all of them in the end", #drawn == 6 and T.queue[1] == nil, #drawn)
+layout()
+local had = #drawn
+T.drop(1)
+while #later > 0 do table.remove(later)() end
+check("none after the map is dropped", #drawn == had, #drawn)
+os.clock = clock
+
 print(fails == 0 and "all transition checks pass" or (fails .. " transition checks FAILED"))
 os.exit(fails == 0 and 0 or 1)
