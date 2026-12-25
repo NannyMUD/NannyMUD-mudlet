@@ -486,6 +486,9 @@ function R.show(aid)
     -- floor patches lie over the outlines, so they are drawn again after them
     if elro.floors then elro.floors.drop(aid) end
     drop(aid)
+    -- ones from an earlier session go first too: a number freed later would put a box under an outline
+    elro.mapdraw.sweep(aid, "^region:auto:")
+    elro.mapdraw.sweep(aid, "^region:floor:")
     R.laid[aid] = count
     outline(aid, rooms)
   end

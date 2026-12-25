@@ -1258,12 +1258,20 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
         local gi = placedIn[par.c]
         local z = (zOf[par.c] or 0) + ((vert_high(p) == v) and 1 or -1)
         levels[gi] = levels[gi] or {}
-        local dx, dy = stack_spot(levels[gi][z] or {}, feet[ci],
-                                  G.coord[u][1] - lc[v][1], G.coord[u][2] - lc[v][2])
-        -- positions only: on another level it must not block the flat docks on level 0
-        for _, r in ipairs(comps[ci]) do
-          local q = lc[r]
-          if q then G.coord[r] = { q[1] + dx, q[2] + dy } end
+        local L = levels[gi][z] or {}
+        if z == 0 then
+          -- back on the flat docks' level (up again from a cellar): what they have put there counts
+          L = {}
+          for _, t in ipairs({ G.cell, G.ecell }) do for k in pairs(t) do L[k] = true end end
+        end
+        local dx, dy = stack_spot(L, feet[ci], G.coord[u][1] - lc[v][1], G.coord[u][2] - lc[v][2])
+        if z == 0 then vert_merge(G, comps[ci], lc, feet[ci], dx, dy)
+        else
+          -- positions only: on another level it must not block the flat docks on level 0
+          for _, r in ipairs(comps[ci]) do
+            local q = lc[r]
+            if q then G.coord[r] = { q[1] + dx, q[2] + dy } end
+          end
         end
         placedIn[ci] = gi
         place_level(ci, gi, z, dx, dy)

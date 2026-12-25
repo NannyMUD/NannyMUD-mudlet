@@ -175,6 +175,29 @@ end)() == 0)
 T.clear_all()
 check("boxes off after a reset", next(labels) == nil)
 
+-- ---- a number freed below, as Mudlet numbers labels: the lowest free one ----
+reset()
+local create = createMapImageLabel
+createMapImageLabel = function(...)
+  nextLabel = 0
+  while labels[nextLabel] do nextLabel = nextLabel + 1 end
+  return create(...)
+end
+local square = { { points = { 0, 0, 1, 1 }, under = true } }
+labels[0] = { aid = 5, Name = "someone else's", Text = "x" }
+M.add(5, "region:a", { z = 0, shapes = square })
+M.add(5, "region:b", { z = 0, shapes = square })
+labels[0] = nil
+M.add(5, "t1", { z = 0, shapes = square })
+local n = 0
+for _ in pairs(labels) do n = n + 1 end
+check("a drawing lies over the earlier ones though a lower number is free",
+  getMapLabelId(5, "elro:t1:under") > getMapLabelId(5, "elro:region:b:under") and n == 3, n)
+labels = {}
+M.add(5, "t2", { z = 0, shapes = square })
+check("labels gone with their map hold no numbers", getMapLabelId(5, "elro:t2:under") == 0)
+createMapImageLabel = create
+
 -- ---- a Mudlet without label callbacks ----
 setMapLabelClickCallback = nil
 reset()

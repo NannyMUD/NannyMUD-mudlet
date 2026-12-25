@@ -113,6 +113,26 @@ elro.regions.show(1)
 F.show(1)
 check("the same after the borders are redrawn", layered())
 
+-- drawings an earlier session left in the map are gone before the first new one is numbered
+local noSweep = elro.mapdraw.sweep
+elro.mapdraw.sweep = function(a, pattern)
+  local ids = {}
+  for id in pairs(at) do if id:match(pattern) then ids[#ids + 1] = id end end
+  for _, id in ipairs(ids) do elro.mapdraw.remove(a, id) end
+end
+for id in pairs(at) do at[id] = nil end
+for n in pairs(byNumber) do byNumber[n] = nil end
+elro.regions.drawn, elro.regions.names, elro.regions.specs, elro.regions.auto, elro.regions.laid = {}, {}, {}, {}, {}
+F.drawn, F.laid = {}, {}
+for i = 1, 9 do elro.mapdraw.add(1, "region:floor:1:" .. i .. ":0:1") end
+elro.regions.show(1)
+F.show(1)
+local below = layered()
+elro.mapdraw.add(1, "t1")
+for id, n in pairs(at) do if id ~= "t1" and n > at.t1 then below = false end end
+check("a box lies over everything after a restart", below, at.t1)
+elro.mapdraw.sweep = noSweep
+
 -- nine areas in a row along a hub: neighbours differ
 rooms, exits, area = {}, {}, {}
 local id = 0

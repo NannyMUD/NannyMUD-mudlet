@@ -63,6 +63,53 @@ do
   end
 end
 
+-- side by side: a cellar with no room beside its stair goes a level down, and what is up again from
+-- it is back on level 0, where a later floor must see it
+do
+  reset_map() ; AID = addAreaName("again")
+  local hall, spot = {}, {}
+  for x = 0, 4 do
+    for y = 0, 4 do
+      local id = 100 + x * 10 + y
+      room(id) ; hall[#hall + 1] = id ; spot[id] = { x, y }
+      if x > 0 then link(id - 10, id, "east") end
+      if y > 0 then link(id - 1, id, "north") end
+    end
+  end
+  room(1) ; room(2) ; link(1, 2, "east")          -- the cellar, under the middle of the hall
+  stair(1, 122)
+  local wing, wingAt = {}, {}                     -- up again from it: a long north-south wing
+  for i = 0, 7 do
+    room(20 + i) ; wing[#wing + 1] = 20 + i ; wingAt[20 + i] = { 0, i }
+    if i > 0 then link(19 + i, 20 + i, "north") end
+  end
+  stair(2, 20)
+  room(40) ; stair(141, 40)                       -- a landing over the hall's edge, and a loft over that
+  for i = 50, 53 do room(i) end                  -- which bends back towards the wing
+  link(50, 51, "north") ; link(51, 52, "west") ; link(52, 53, "west") ; stair(40, 50)
+  elro.cs_reset()
+  local comps, lcs, adj, compOf = scene({
+    { rooms = hall, at = spot },
+    { rooms = { 1, 2 }, at = { [1] = { 0, 0 }, [2] = { 1, 0 } } },
+    { rooms = wing, at = wingAt },
+    { rooms = { 40 }, at = { [40] = { 0, 0 } } },
+    { rooms = { 50, 51, 52, 53 }, at = { [50] = { 0, 0 }, [51] = { 0, 1 }, [52] = { -1, 1 }, [53] = { -2, 1 } } },
+  })
+  elro._vertZ = {}
+  local groups = elro.vert_assemble(comps, lcs, adj, compOf)
+  eq(#groups, 1, "again: one group")
+  eq(elro._vertZ[1], -1, "the cellar is a level down")
+  eq(elro._vertZ[20], 0, "up again from it is level 0")
+  local seen, clash = {}, nil
+  for r in pairs(compOf) do
+    local x, y, z = at(groups[1], r)
+    local k = x .. ":" .. y .. ":" .. z
+    if seen[k] then clash = seen[k] .. " and " .. r end
+    seen[k] = r
+  end
+  eq(clash, nil, "no two rooms share a cell")
+end
+
 -- one stair: the upper floor one level up, its stair room straight over the other end
 do
   reset_map() ; AID = addAreaName("one")

@@ -8,6 +8,7 @@ elro.mapdraw = M
 M.items = M.items or {}       -- [area] = { [id] = true } for the drawings on the map
 M.found = M.found or {}       -- [area] = true once drawings from before a reload are in M.items
 M.byLabel = M.byLabel or {}   -- [area] = { [label id] = drawing id }
+M.mine = M.mine or {}         -- [area] = { [label] = true } for every label of the mapper's drawings
 M.PIXELS_MAX = 2000000        -- the picture kept with a label, for hit tests, stays under this many pixels
 
 function M.native()
@@ -152,8 +153,23 @@ local function svg_label(aid, z, shapes, onTop, name, lit)
   local path = doc and write(doc, "elro_mapdraw.svg")
   if not path then return nil end
   local zoom = math.max(1, math.min(32, math.sqrt(M.PIXELS_MAX / math.max(w * h, 1e-9))))
-  local id = createMapImageLabel(aid, path, x, y, z, w, h, zoom, onTop, true)
+  local function make() return createMapImageLabel(aid, path, x, y, z, w, h, zoom, onTop, true) end
+  local id = make()
   if type(id) ~= "number" or id < 0 then return nil end
+  -- Mudlet gives a label the lowest free number and draws higher ones over it: numbers freed below
+  -- the mapper's others are filled until this one lies over them
+  M.mine[aid] = M.mine[aid] or {}
+  local top, fill, there = -1, {}, getMapLabels(aid) or {}
+  for lab in pairs(M.mine[aid]) do
+    if there[lab] then top = math.max(top, lab) else M.mine[aid][lab] = nil end
+  end
+  while id >= 0 and id < top and #fill < 200 do
+    fill[#fill + 1] = id
+    id = make()
+  end
+  for _, f in ipairs(fill) do deleteMapLabel(aid, f) end
+  if id < 0 then return nil end
+  M.mine[aid][id] = true
   setMapLabelName(aid, id, name)
   local hoverPath = lit and write((M.svg(lit, bounds)), "elro_mapdraw_lit.svg")
   if hoverPath then setMapLabelHoverImage(aid, id, hoverPath) end
@@ -204,6 +220,7 @@ function M.remove(aid, id)
     local lab = getMapLabelId(aid, M.name(id, side))
     if lab then
       if M.byLabel[aid] then M.byLabel[aid][lab] = nil end
+      if M.mine[aid] then M.mine[aid][lab] = nil end
       deleteMapLabel(aid, lab)
     end
   end
@@ -217,7 +234,11 @@ local function find(aid)
   for lab, text in pairs(getMapLabels(aid) or {}) do
     local t = text == "" and getMapLabel(aid, lab)
     local id = type(t) == "table" and t.Name and t.Name:match("^elro:(.+):[a-z]+$")
-    if id then M.items[aid][id] = true end
+    if id then
+      M.items[aid][id] = true
+      M.mine[aid] = M.mine[aid] or {}
+      M.mine[aid][lab] = true
+    end
   end
 end
 

@@ -7,6 +7,7 @@ elro.CHANGES = {
   { version = "next", items = {
     { "mapgoto finds an area that is merged into another area's map, by its own name, and walks between two areas drawn on one map.", "maphelp mapgoto" },
     { "The pane beside the map has an Options tab: a box for each thing the map can draw, from terrain colours to area borders, how floors and unexplored exits are drawn, and what is kept for each room, each changed with a click. mapterrain and mapglyphs are now remembered.", "maphelp maplegend" },
+    { "With 'mapvert on', a floor reached down one stair and up another is no longer drawn on top of other rooms.", "maphelp mapvert" },
     { "'mapvert stack' no longer stops partway through the maps, and a map's borders, boxes and floor patches follow its rooms as soon as it is redrawn.", "maphelp mapvert" },
     { "mapfloors on lays a patch under each floor above or below an area's main one, blue for up and brown for down, tagged with how far, so you see which rooms make up a floor. Needs a Mudlet that can draw on the map.", "maphelp mapfloors" },
     { "The boxes at the ways out of an area also name the other areas drawn on that map, such as ones you merged. The other big hubs are one gold box like the world map, with nothing listed behind. On the maps of the hubs themselves the smaller boxes are gone: point at a box to read what lies behind it. Boxes keep off area names, and area names off rooms and lines.", "maphelp mapflags" },
