@@ -308,5 +308,29 @@ do
   eq(getRoomUserData(4, "occl"), "1", "a room on the edge's own level is")
 end
 
+-- a passage whose only exit to the map cannot be drawn true: the floor up its stair docks at the stair
+do
+  reset_map() ; AID = addAreaName("cutoff")
+  for i = 1, 5 do room(i) end
+  link(1, 2, "east") ; link(2, 3, "east") ; link(2, 4, "north") ; link(4, 5, "north")
+  for i = 10, 14 do room(i) end
+  for i = 10, 13 do link(i, i + 1, "north") end
+  setExit(10, 2, "south")                       -- north of 2 is room 4, so this one is set aside
+  room(20) ; room(21) ; link(20, 21, "east") ; stair(14, 20)
+  elro.cs_reset()
+  elro._vertZ = {}
+  local coord = elro.compose_spqr(AID)
+  local a, b = coord[14], coord[20]
+  eq(a ~= nil and b ~= nil, true, "cutoff: both ends of the stair are placed")
+  eq(math.max(math.abs(a[1] - b[1]), math.abs(a[2] - b[2])), 2, "the floor docks beside its stair")
+  local seen, clash = {}, nil
+  for r, p in pairs(coord) do
+    local k = p[1] .. ":" .. p[2] .. ":" .. (elro._vertZ[r] or 0)
+    if seen[k] then clash = seen[k] .. " and " .. r end
+    seen[k] = r
+  end
+  eq(clash, nil, "cutoff: no two rooms share a cell")
+end
+
 print(string.format("test_vertstack: %d check(s), %d failure(s)", ntest, fail))
 os.exit(fail == 0 and 0 or 1)

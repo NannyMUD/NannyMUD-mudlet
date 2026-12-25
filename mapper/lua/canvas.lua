@@ -1416,6 +1416,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
   local lcs = {}    -- per-component local coordinates, shelf-packed after the loop
   local PAD = math.max(2, (elro.spacing or 1) * 2)
   local shelfX, shelfY, shelfH = 0, 0, 0
+  local norph = 0
   elro._vertLinks = nil   -- the vertical side table for the renderer
   elro.tr("compose_spqr_adj: " .. #comps .. " component(s), cap=" .. cap)
   for ci, comp in ipairs(comps) do
@@ -1556,6 +1557,8 @@ function elro.compose_spqr_adj(rooms, adj, space)
         elro.step_snap(lc, "walk leftovers slid (" .. elro.tcount(leftover) .. " rooms)")
       end
     end
+    -- rooms demotion cut off, before the floors dock: a stair among them needs a position
+    norph = norph + elro.place_orphans(comp, adj, lc)
     -- the shelf pack is deferred to the foot of this function: a docked pair must be packed as one bbox
     lcs[ci] = lc
     elro.tr("  compose_spqr: comp size=" .. #comp .. " DONE (laid out)")
@@ -1608,8 +1611,6 @@ function elro.compose_spqr_adj(rooms, adj, space)
   end
   elro.step_snap(gcoord, string.format("compose: %d component(s) shelf-packed as %d group(s)",
     #comps, #groups))
-  -- last: rooms demotion isolated, placed after shelf-packing so every cell is visible
-  local norph = elro.place_orphans(rooms, adj, gcoord)
   if norph > 0 then
     elro.tr(string.format("compose: placed %d orphaned room(s) the walk could not reach", norph))
   end

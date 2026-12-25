@@ -388,7 +388,9 @@ accepted set refutes; `demotion_set` is what the walk actually drops from the eq
 extras, conflict extras, refuted soft edges, and trap sinks — rooms more than eight others claim
 to be adjacent to, which are teleports by pigeonhole). Demoted edges still exist in the graph and
 are drawn as magenta corridors; a room whose every edge was demoted is an orphan, placed from its
-demoted exit as a hint only.
+demoted exit as a hint only. Orphans are placed inside their own component, before the vertical
+docking: placed after it, a stair among them had no position yet, and the floors it leads to went
+to the shelf row, far from it.
 
 ## 6. Topology (topo.lua)
 
