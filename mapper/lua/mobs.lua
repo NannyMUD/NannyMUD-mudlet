@@ -15,6 +15,9 @@ function B.on()
   return B.state
 end
 
+-- another map is loaded, which has its own settings
+function B.forget() B.state, B.ign, B.globs, B.pl = nil, nil, nil, nil end
+
 -- a room's monsters as { name, count, last }, most seen first
 function B.list(id)
   local t = {}

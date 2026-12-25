@@ -36,7 +36,7 @@ S.ENV = 940                                  -- after the terrain table's 901..9
 S.COLOUR = { 150, 40, 200 }
 S.AREA_ENV = 941                             -- the room where a newbie area starts
 S.AREA_COLOUR = { 40, 205, 225 }
-S.labels = S.labels or {}                    -- { area, label id }
+S.labels = S.labels or {}                    -- { area, label id, its text }
 
 -- what a flag into area `aid` says when the area holds a newbie area or a healer, or nil
 S.HEAL_COLOUR = { 255, 95, 140 }
@@ -79,10 +79,15 @@ end
 
 function S.clear()
   for _, L in ipairs(S.labels) do
-    if type(deleteMapLabel) == "function" then pcall(deleteMapLabel, L[1], L[2]) end
+    -- a name deleted by hand frees its number, which a label of the player's may have now
+    local ok, ls = pcall(getMapLabels, L[1])
+    if ok and type(ls) == "table" and ls[L[2]] == (L[3] or ls[L[2]]) then pcall(deleteMapLabel, L[1], L[2]) end
   end
   S.labels = {}
 end
+
+-- another map is loaded, which has its own setting
+function S.forget() S.labels, S.wordsOn = {}, nil end
 
 -- the names under landmarks, on unless the player turned them off for this map
 function S.words_on()
@@ -140,7 +145,7 @@ function S.word(p, aid, x, y, z)
   -- just below the room's square; temporary, gold with a dark outline, no background
   local ok, lid = pcall(createMapLabel, aid, p.label, x - w / 2, y - 0.27, z, 255, 208, 96, 0, 0, 0,
     zoom, S.LABEL_PT, true, false, font, 255, 0, true, 0, 0, 0)
-  if ok and lid and (tonumber(lid) or -1) >= 0 then S.labels[#S.labels + 1] = { aid, lid } end
+  if ok and lid and (tonumber(lid) or -1) >= 0 then S.labels[#S.labels + 1] = { aid, lid, p.label } end
 end
 
 -- the starter rooms, merged like mapimport: anything this map already has is kept

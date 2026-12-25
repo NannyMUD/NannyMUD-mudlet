@@ -34,12 +34,13 @@ function elro.rooms_of_area(name, part)
       table.insert(byArea[a], id)
     end
   end
-  local hit, many
-  for a, rooms in pairs(byArea) do
+  local exact, hit, many
+  for a in pairs(byArea) do
     local l = a:lower()
-    if l == want then return a, rooms end
+    if l == want and (not exact or a == name) then exact = a end
     if part and l:find(want, 1, true) then hit, many = a, hit ~= nil end
   end
+  if exact then return exact, byArea[exact] end
   if hit and not many then return hit, byArea[hit] end
 end
 
@@ -141,6 +142,7 @@ function elro.cmd_merge(src, at)
   local redraws = at ~= nil             -- from the menu, which redraws at once
   if elro.merge == nil then elro.load_merge() end
   src = (src or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  for area, given in pairs(names()) do if given == src then src = area end end
   at = at or elro.current
   local cur = at and roomExists(at) and getRoomArea(at)
   local into = cur and elro.canvas_base(elro.areaName(cur))
@@ -152,6 +154,11 @@ function elro.cmd_merge(src, at)
           "' that nothing on the map joins to it; it goes back by itself once a way is walked. " ..
           "'mapsteal <room,...>' draws single rooms here.\n<reset>") return
   end
+  local real = elro.rooms_of_area(src)
+  if not real then
+    cecho("\n<yellow>[elro]: no area named '" .. src .. "' on your map.\n<reset>") return
+  end
+  src = real
   if src == into then
     cecho("\n<red>[elro]: can't merge an area into itself.\n<reset>") return
   end

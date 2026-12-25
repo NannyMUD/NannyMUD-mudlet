@@ -731,13 +731,20 @@ function T.clear_all()
   T.items, T.laid, T.check = {}, {}, {}
 end
 
--- after the switch or a map change: start again from the area the player is in
+-- another map is loaded: the boxes and the views stepped through were the old one's
+function T.forget()
+  T.sent, T.queue, T.items, T.laid, T.sig, T.check = {}, {}, {}, {}, {}, {}
+  T.at, T.back, T.fwd = {}, {}, {}
+  if T.native() then drop_menus() end
+end
+
 -- the player's room, if it is in `aid` (any area when nil)
 local function me(aid)
   local id = elro.here and elro.here()
   if id and (aid == nil or getRoomArea(id) == aid) then return id end
 end
 
+-- after the switch or a map change: start again from the area the player is in
 function T.refresh()
   T.clear_all()
   local id = me()

@@ -5,6 +5,8 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "Boxes, borders, floor patches and landmark names come back at once after you load another map or look at one with mapimport, and mapwipe keeps your settings.", "maphelp mapwipe" },
+    { "mapmerge takes an area's name in any case and says so when your map has no such area. 'mapwin' opens the map again where it was. A label of your own is no longer taken for a landmark's name.", "maphelp mapmerge" },
     { "mapgoto <area> and mapnear start where the walk before them ends, and send nothing while you are off the map. mapsearch and 'mapnotes in' find an area drawn on another's map by its own name.", "maphelp mapgoto" },
     { "'mapterrain off' holds after a restart, a command given while the map is being laid out is no longer lost, and an exit you delete shows as unexplored again.", "maphelp mapterrain" },
     { "mapgoto finds an area that is merged into another area's map, by its own name, and walks between two areas drawn on one map.", "maphelp mapgoto" },

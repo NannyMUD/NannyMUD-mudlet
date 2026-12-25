@@ -206,5 +206,11 @@ M.remove(7, "o")
 M.sweep(7, "o")
 check("without label callbacks, nothing is drawn", not M.native() and next(labels) == nil)
 
+-- text Mudlet's SVG reader would refuse: half a letter, a single old-style byte, a control character
+for text, want in pairs({ ["sm\195\182rg\195"] = "sm\195\182rg", ["r\228ksm"] = "rksm", ["a\27b"] = "a b", ["\226\134\146 x"] = "\226\134\146 x" }) do
+  local doc = elro.mapdraw.svg({ { closed = true, points = { 0, 0, 4, 0, 4, 1, 0, 1 }, text = text } })
+  check("text made readable", doc:match(">([^<]*)</text>") == want, doc:match(">([^<]*)</text>"))
+end
+
 print(fails == 0 and "all mapdraw checks pass" or (fails .. " mapdraw checks FAILED"))
 os.exit(fails == 0 and 0 or 1)

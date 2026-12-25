@@ -13,7 +13,7 @@ H.sections = {
     { "maplegend [pane]", "what the colours, dots, letters and lines mean",
       "What the colours, dots, letters and lines on the map mean, and how to read a room. The colours are also listed down the right of the map pane until you close that with its X. Its Options tab has a box for each thing the map can draw, such as terrain colours, area borders and floor patches, how floors and unexplored exits are drawn, and what is kept for each room: click to change one, the same as its command, which shows when you point at it. To bring it back: 'maplegend pane', 'Legend' in the map's right-click menu, or the menu on the map's title strip; each closes it again too." },
     { "mapwin [dock [width]|embed|left|right|lock|unlock|reset]", "open, close or move the map window",
-      "Bare, open or close Mudlet's own map window (the same as its Map button). 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes; again closes it, 'mapwin dock <width>' sets its width. 'mapwin embed' is a small window over a top corner of the text instead; there 'left' and 'right' pick the corner, 'lock' removes the frame, 'unlock' brings it back and 'reset' restores the first size. Mudlet can show the map in only one of these per session: to change over, close the one you have, restart Mudlet, then open the other." },
+      "Bare, close the map, or open it again where it was. 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes; again closes it, 'mapwin dock <width>' sets its width. 'mapwin embed' is a small window over a top corner of the text instead; there 'left' and 'right' pick the corner, 'lock' removes the frame, 'unlock' brings it back and 'reset' restores the first size. Mudlet can show the map in only one of these per session: to change over, close the one you have, restart Mudlet, then open the other." },
     { "mapupdate", "install the newest release",
       "Replace this package with the newest release, NannyBasics too if you have it. Shortly after Mudlet starts you are told when one is out. It downloads first, so a failed download changes nothing; your map lives in the profile and is untouched." },
     { "mapprompts [on|off]", "show one prompt for a burst of commands",
@@ -69,7 +69,7 @@ H.sections = {
   } },
   { title = "Fixing the map", rows = {
     { "mapwipe [area] [confirm]", "delete the whole map, or one area",
-      "Delete the whole map, or every room the game put in one area. Without 'confirm' it only says what it would delete." },
+      "Delete the whole map, or every room the game put in one area. Without 'confirm' it only says what it would delete. Your settings stay, such as mapborders and mapterrain." },
     { "mapdelroom <id>|sel", "delete a room and its exits",
       "Delete a room and every exit to or from it, then redraw; 'sel' is every room selected on the map (also in its right-click menu as 'Delete rooms'). Use this rather than Mudlet's own delete: it clears the room's records and drawn lines too." },
     { "mapdeledge <from> <to>", "delete the exits from one room to another",

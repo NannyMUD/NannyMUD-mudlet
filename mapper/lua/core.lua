@@ -6996,18 +6996,37 @@ function elro.map_replaced()
   elro.mergeAt, elro.canvasName, elro.lastRec = nil, nil, nil
   elro.hints_loaded = nil
   elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
+  elro.promptsOn, elro.strict = nil, nil
+  for _, m in ipairs({ "mapdraw", "transitions", "regions", "floors", "flags", "starter", "descs", "mobs" }) do
+    if elro[m] and elro[m].forget then elro[m].forget() end
+  end
   elro.smap_index_dirty()
   elro.stub_count_dirty()
   elro.cs_reset()
+  -- once whoever loaded it is done: mapimport loads another map and then ours again
+  if elro._replacedT then killTimer(elro._replacedT) end
+  elro._replacedT = tempTimer(0, function()
+    elro._replacedT = nil
+    elro.mark_aliases_rebuild()
+    -- the file may hold flags of an earlier session
+    if elro.flags then elro.flags[elro.flags.native() and "sweep" or "redraw_all"]() end
+    round_after_run()
+    if elro.starter and elro.starter.draw then elro.starter.draw() end
+  end)
 end
 if type(registerAnonymousEventHandler) == "function" then
   if elro._mapLoadedH then pcall(killAnonymousEventHandler, elro._mapLoadedH) end
-  elro._mapLoadedH = registerAnonymousEventHandler("sysMapLoaded", function()
-    elro.map_replaced()
-    -- once whoever loaded it is done: mapimport loads another map and then ours again
-    tempTimer(0, function() elro.mark_aliases_rebuild() end)
-  end)
+  elro._mapLoadedH = registerAnonymousEventHandler("sysMapLoaded", function() elro.map_replaced() end)
 end
+
+-- the player's choices kept in the map's data, which a full wipe writes back
+local CHOICES = {
+  "elro.vertPack", "elro.stitch", "elro.levels", "elro.terrainOn", "elro.glyphsOn", "elro.mapEcho",
+  "elro.stubsShown", "elro.stubMode", "elro.stubHalo", "elro.stubHaloMin", "elro.areamin", "elro.hintsOff",
+  "elro.prompts", "elro.strict", "elro.descs", "elro.flags", "elro.borders", "elro.floors",
+  "elro.landmarkWords", "elro.mobs", "elro.mobs.seen", "elro.mobs.ignore", "elro.mobs.players",
+  "elro.manual.twoway",
+}
 
 -- mapwipe: delete the whole map, or every room the SERVER reported in one area.
 -- Scoped on `sarea` (room user data, written by onRoom), NOT on the canvas the rooms were
@@ -7054,12 +7073,17 @@ function elro.map_wipe(arg)
 
   elro.bg_cancel(true)
   if not af then
+    local kept = {}
+    for _, k in ipairs(CHOICES) do
+      local ok, v = pcall(getMapUserData, k)
+      if ok and type(v) == "string" and v ~= "" then kept[k] = v end
+    end
     deleteMap()
     elro.map_replaced()
     elro.dirty = {}
-    -- the stub preference lives in the map's data; without it the next load converts again
+    for k, v in pairs(kept) do pcall(setMapUserData, k, v) end
+    -- without a stub mode the next load converts the map again
     if elro.set_stubmode then elro.set_stubmode(elro.stubMode or "edges") end
-    if elro.stubsShown == false then pcall(setMapUserData, "elro.stubsShown", "off") end
     elro.current = nil
     if type(saveMap) == "function" then pcall(saveMap) end
     elro.mark_aliases_rebuild()

@@ -236,6 +236,9 @@ function F.show(aid)
   if elro.transitions and elro.transitions.over then elro.transitions.over(aid, draw) else draw() end
 end
 
+-- another map is loaded, which has its own setting
+function F.forget() F.drawn, F.laid, F.state = {}, {}, nil end
+
 -- after a relayout or the switch: the canvases on screen and under the player drawn again
 function F.refresh()
   for aid in pairs(F.drawn) do F.drop(aid) end

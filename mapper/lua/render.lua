@@ -976,8 +976,6 @@ function elro.draw_residual(coord)
             -- inbound index for the marking pass below
             if not inbound[b] then inbound[b] = {} end
             table.insert(inbound[b], { a = a, d = d, de = de })
-            if false then
-            end
           end
         end
       end

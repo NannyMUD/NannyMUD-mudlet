@@ -27,8 +27,26 @@ local function paint(c)
   return string.format("rgb(%d,%d,%d)", c[1], c[2], c[3]), (c[4] or 255) / 255
 end
 
+-- without control characters and broken letters: one of either and Mudlet draws nothing of the picture
+local function clean(s)
+  s = s:gsub("%c", " ")
+  return (s:gsub("[\128-\255]+", function(run)
+    local out, i = {}, 1
+    while i <= #run do
+      local b = run:byte(i)
+      local n = b >= 240 and b < 245 and 4 or b >= 224 and b < 240 and 3 or b >= 194 and b < 224 and 2 or 0
+      local letter = run:sub(i, i + n - 1)
+      if n > 0 and #letter == n and letter:find("^.[\128-\191]+$") then
+        out[#out + 1] = letter
+        i = i + n
+      else i = i + 1 end
+    end
+    return table.concat(out)
+  end))
+end
+
 local function escape(s)
-  return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
+  return (clean(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
 
 -- a closed loop with its corners rounded by up to r, as path data; to(x, y) gives the picture's coordinates
@@ -262,6 +280,9 @@ function M.sweep_all(pattern)
   if not M.native() then return end
   for _, aid in pairs(getAreaTable() or {}) do M.sweep(aid, pattern) end
 end
+
+-- another map is loaded: this one's drawings went with it
+function M.forget() M.items, M.found, M.byLabel, M.mine = {}, {}, {}, {} end
 
 -- the area and drawing id a menu entry's event names by its area and label
 function M.menu_target(a, b)

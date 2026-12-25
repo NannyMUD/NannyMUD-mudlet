@@ -172,7 +172,42 @@ laid = {} ; elro.unsteal_rooms("11")
 table.sort(laid) ; eq(table.concat(laid, " "), "alpha beta", "mapunsteal")
 elro.layout_one = real
 
--- 10. the engine loads into a fresh state with a map already open
+-- 10. another map loaded: its drawings start afresh and its own settings count
+build() ; ud = { ["elro.borders"] = "on", ["elro.landmarkWords"] = "off", ["elro.descs"] = "off" }
+elro.map_replaced()
+eq(elro.regions.on(), true, "borders as in the map") ; eq(elro.starter.words_on(), false, "landmark names too")
+elro.transitions.laid[1], elro.regions.laid[1], elro.floors.laid[1] = 6, 6, 6
+elro.mapdraw.items[1] = { t1 = true } ; elro.starter.labels = { { 1, 0, "Church" } }
+ud = {} ; handlers.sysMapLoaded()
+eq(elro.transitions.laid[1] or elro.regions.laid[1] or elro.floors.laid[1], nil, "no map counts as drawn")
+eq(next(elro.mapdraw.items), nil, "...nor any drawing as there") ; eq(#elro.starter.labels, 0, "...nor any landmark name")
+eq(elro.regions.on(), false, "borders as in the other map") ; eq(elro.descs.on(), true, "...and descriptions")
+
+-- 11. a full wipe keeps the player's settings, not what belonged to the map
+build() ; ud = { ["elro.borders"] = "on", ["elro.flags"] = "off", ["elro.terrainOn"] = "off", ["elro.smap"] = "1:2\tclimb" }
+function deleteMap() reset_map() ud = {} end
+elro.map_wipe("confirm")
+eq(ud["elro.borders"], "on", "borders kept") ; eq(ud["elro.flags"], "off", "area boxes") ; eq(ud["elro.terrainOn"], "off", "terrain colours")
+eq(ud["elro.smap"], nil, "typed exits gone") ; eq(ud["elro.stubMode"], "edges", "the stub mode written")
+
+-- 12. a label with a number a landmark name or a flag had is the player's
+local labels = { [0] = "my own", [1] = "Church", [2] = elro.flags.MARK .. "alpha", [3] = "mine too" }
+getMapLabels = function() return labels end
+deleteMapLabel = function(_, id) labels[id] = nil end
+elro.starter.labels = { { 1, 0, "Church" }, { 1, 1, "Church" } } ; elro.starter.clear()
+eq(labels[0], "my own", "the player's label stays") ; eq(labels[1], nil, "the landmark's goes")
+elro.flags.at = { [5] = { north = { 1, 2 }, south = { 1, 3 } } } ; elro.flags.clear({ [5] = true })
+eq(labels[2], nil, "a flag goes") ; eq(labels[3], "mine too", "...the player's label stays")
+
+-- 13. mapmerge takes an area there is, in any case
+build() ; elro.current = 11 ; said = {}
+elro.cmd_merge("nosuch")
+eq(next(elro.merge), nil, "nothing merged") ; eq(heard("no area named 'nosuch'"), true, "...and it says so")
+elro.cmd_merge("Alpha") ; eq(elro.merge.alpha, "beta", "Alpha is alpha")
+elro.merge, elro.canvasName = {}, { alpha = "Home" }
+elro.cmd_merge("Home") ; eq(elro.merge.alpha, "beta", "the player's own name for it")
+
+-- 14. the engine loads into a fresh state with a map already open
 build() ; setRoomUserData(1, "terr", "forest") ; setRoomUserData(1, "xspec", "enter") ; setRoomChar(1, "E")
 elro = nil
 local ok, err = pcall(function() for _, m in ipairs(dofile("lua/modules.lua")) do dofile("lua/" .. m) end end)

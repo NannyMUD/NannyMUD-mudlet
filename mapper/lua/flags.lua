@@ -61,11 +61,22 @@ end
 -- the flags of these rooms, before they are drawn again
 function F.clear(roomMap)
   F.cells = {}                               -- rooms may have moved: occupancy is read afresh
+  local there = {}
   for r in pairs(roomMap) do
-    for _, L in pairs(F.at[r] or {}) do delete(L[1], L[2]) end
+    for _, L in pairs(F.at[r] or {}) do
+      -- a flag deleted by hand frees its number, which a label of the player's may have now
+      if not there[L[1]] then
+        local ok, ls = pcall(getMapLabels, L[1])
+        there[L[1]] = ok and type(ls) == "table" and ls or {}
+      end
+      if is_ours(there[L[1]][L[2]]) then delete(L[1], L[2]) end
+    end
     F.at[r] = nil
   end
 end
+
+-- another map is loaded, which has its own flags and setting
+function F.forget() F.at, F.cells, F.g, F.r, F.state = {}, {}, nil, nil, nil end
 
 -- the cells of an area holding a room, read once per drawing
 local function cells(aid)

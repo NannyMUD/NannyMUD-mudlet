@@ -14,6 +14,9 @@ function D.on()
   return D.state
 end
 
+-- another map is loaded, which has its own setting
+function D.forget() D.state = nil end
+
 function D.get(id)
   return roomExists(id) and getRoomUserData(id, KEY) or ""
 end

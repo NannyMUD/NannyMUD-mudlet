@@ -565,6 +565,12 @@ function outline(aid, rooms)
   for _, l in ipairs(later) do elro.mapdraw.add(l[1], l[2], l[3]) end
 end
 
+-- another map is loaded, which has its own setting
+function R.forget()
+  R.names, R.specs, R.drawn, R.laid, R.auto, R.floors, R.colors = {}, {}, {}, {}, {}, {}, {}
+  R.state = nil
+end
+
 -- after a relayout or the switch: the canvases on screen and under the player drawn again
 function R.refresh()
   for aid in pairs(R.auto) do drop(aid) end
@@ -591,8 +597,7 @@ function elro.cmd_borders(arg)
   end
   R.state = arg == "on"
   pcall(setMapUserData, "elro.borders", arg)
-  R.refresh()
-  if elro.floors then elro.floors.refresh() end
+  elro.redraw_round()
   if type(saveMap) == "function" then pcall(saveMap) end
   cecho(R.state and "\n<green>[elro]: area borders ON: each area is outlined, and named on a map that holds several.\n<reset>"
     or "\n<green>[elro]: area borders off.\n<reset>")

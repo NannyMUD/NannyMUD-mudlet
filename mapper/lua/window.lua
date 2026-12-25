@@ -101,14 +101,6 @@ local function save_path()
   return getMudletHomeDir() .. "/AdjustableContainer/" .. BOX .. ".lua"
 end
 
--- The container's own save file is the record: no file means never opened.
-local function was_open()
-  if type(io.exists) ~= "function" or not io.exists(save_path()) then return false end
-  local t = {}
-  if not pcall(table.load, save_path(), t) then return false end
-  return not t.hidden
-end
-
 -- The side is not stored separately: a box saved at the left edge is a left box.
 local function saved_left()
   if type(io.exists) ~= "function" or not io.exists(save_path()) then return false end
@@ -261,6 +253,7 @@ end
 -- and embed, so its save file cannot tell them apart). "dock" is the default when nothing is set.
 local function mode_path() return getMudletHomeDir() .. "/elro_export/.mapmode" end
 local function set_mode(m)
+  if m ~= "off" then elro._mapLast = m end    -- the form 'mapwin' opens again
   local dir = getMudletHomeDir() .. "/elro_export"
   if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
   local f = io.open(mode_path(), "w") ; if f then f:write(m) ; f:close() end
@@ -324,6 +317,8 @@ end
 -- leaving the dock: the strip goes with it, so the banner comes back
 local function undock()
   elro._mapDock = false
+  -- parked first, so it comes back to the place the player gave it
+  pcall(MudletBorders.park, DOCK)
   pcall(MudletBorders.remove, DOCK)
   compact_banner()
 end
@@ -392,6 +387,8 @@ function elro.mapwin(arg)
   if elro._mapDock then                       -- any other mapwin verb leaves the dock first
     undock()
     if elro.miniBox then pcall(function() elro.miniBox:unlockContainer() end) end
+    -- embed shows a hidden window and closes one that is up
+    if arg == "embed" and elro.miniBox then pcall(function() elro.miniBox:hide() end) end
   end
   if arg == "embed" then
     dock_close()
@@ -402,12 +399,10 @@ function elro.mapwin(arg)
       .. "button or 'mapwin' closes it.")
     return
   elseif arg == nil and not embedded then
-    -- one map widget per profile: once it has been inside our label it stays bound there
+    -- one map widget per profile: once it has been inside our box it stays bound there
     if elro.miniBox then
-      say("the map is still bound to the embedded window from earlier in this session, and "
-        .. "Mudlet cannot dock it again until it restarts. Restart Mudlet and type 'mapwin', "
-        .. "or 'mapwin embed' to use the small window now.")
-      return
+      if elro._mapLast == "embed" then return elro.mapwin_embed(nil) end
+      return elro.mapwin_dock()
     end
     if elro._dockOpen then dock_close() ; dock_remember(true) else
       dock_open() ; dock_remember(false)
