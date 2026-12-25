@@ -828,6 +828,7 @@ function elro.steal_rooms(arg)
       cecho("\n<yellow>[elro]: room " .. id .. " is already in '" .. into .. "'; skipped.\n<reset>")
     else
       local from = elro.areaName(getRoomArea(id)) or "?"
+      elro.dirty[getRoomArea(id)] = true
       setRoomUserData(id, "adopt", into)
       setRoomUserData(id, "adoptAt", tostring(elro.current))   -- its piece of the area
       elro.cs_dirty(id)
@@ -841,7 +842,8 @@ function elro.steal_rooms(arg)
   end
   cecho("\n<green>[elro]: stole " .. n .. " room(s) into '" .. into .. "': " ..
         table.concat(stolen, ", ") .. "\n<reset>")
-  elro.flush()
+  elro.dirty[cur] = true
+  elro.flush_dirty()          -- recompute_areas marks the maps a room moves between
 end
 
 -- clear the "adopt" steal on one or more rooms (comma/space-separated ids),
@@ -856,6 +858,7 @@ function elro.unsteal_rooms(arg)
       cecho("\n<yellow>[elro]: room " .. id .. " isn't stolen; skipped.\n<reset>")
     else
       setRoomUserData(id, "adopt", "")
+      elro.dirty[getRoomArea(id)] = true
       elro.cs_dirty(id)
       done[#done + 1] = id ; n = n + 1
     end
@@ -866,7 +869,7 @@ function elro.unsteal_rooms(arg)
   end
   cecho("\n<green>[elro]: returned " .. n .. " room(s) to their own area: " ..
         table.concat(done, ", ") .. "\n<reset>")
-  elro.flush()
+  elro.flush_dirty()
 end
 
 -- ---- forced levers (maplever) ---------------------------------------------
@@ -1870,6 +1873,7 @@ function elro.bg_step()
     elro._bg = nil
     elro.wd_stop()
     cecho("\n<red>[elro] background relayout ERROR: " .. tostring(err) .. "\n<reset>")
+    if bg.failed then bg.failed() end
     return
   end
   if coroutine.status(bg.co) == "dead" then
@@ -2623,6 +2627,30 @@ function elro.canvas_grew(aid)
   end)
 end
 
+-- The end of a run: empty tabs dropped, the view and the drawings brought up to date.
+local function relayout_end(st)
+  drop_empty_areas()
+  elro.guess_reseed()          -- rooms that arrived mid-flight: re-derive their guess
+  if st.tf then cecho(string.format("\n<yellow>[time] relayout total: %.0fms<reset>", (os.clock() - st.t0c) * 1000)) end
+  -- updateMap first, then recenter (see elro.recenter). The unstick latch is set
+  -- on every rewrite, not only on a tab switch: Mudlet caches an area's span and
+  -- recomputes it when the room SET changes, not when coordinates do, so a
+  -- relayout leaves the widget centring through a stale frame.
+  elro._viewSwap = true
+  updateMap()
+  if not elro.view_stay(not st.bg) then elro.recenter(true) end
+  round_after_run()
+  if elro.starter and elro.starter.draw then elro.starter.draw() end
+  elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
+end
+
+-- A map failed: it is left as it was until it changes or is asked for again, and the
+-- maps after it get their turn.
+local function relayout_failed(st)
+  if st.at then elro.dirty[st.at] = nil end
+  if st.at and (next(elro.dirty) or st.bg.again) then elro.flush_dirty() else relayout_end(st) end
+end
+
 -- The relayout body, shared by flush/flush_dirty and by the foreground and
 -- background paths (bg_tick is a no-op off the coroutine).
 local function relayout_body(st)
@@ -2640,6 +2668,7 @@ local function relayout_body(st)
   for _, aid in ipairs(st.order) do elro.dirty[aid] = true end
   for _, aid in ipairs(st.order) do
     elro.wd_next()
+    st.at = aid
     st.left = st.left - 1
     if type(st.bg) == "table" then st.bg.left = st.left end
     elro.bg_tick()
@@ -2682,19 +2711,8 @@ local function relayout_body(st)
       elro.dirty[aid] = nil
     end
   end
-  drop_empty_areas()
-  elro.guess_reseed()          -- rooms that arrived mid-flight: re-derive their guess
-  if tf then cecho(string.format("\n<yellow>[time] relayout total: %s<reset>", ms(st.t0c, os.clock()))) end
-  -- updateMap first, then recenter (see elro.recenter). The unstick latch is set
-  -- on every rewrite, not only on a tab switch: Mudlet caches an area's span and
-  -- recomputes it when the room SET changes, not when coordinates do, so a
-  -- relayout leaves the widget centring through a stale frame.
-  elro._viewSwap = true
-  updateMap()
-  if not elro.view_stay(not st.bg) then elro.recenter(true) end
-  round_after_run()
-  if elro.starter and elro.starter.draw then elro.starter.draw() end
-  elro.tr("relayout: EXIT n=" .. st.n .. " stale=" .. #st.stale)
+  st.at = nil
+  relayout_end(st)
 end
 
 -- Finish a run. The loop is level-triggered: if anything changed while we ran,
@@ -2706,7 +2724,7 @@ local function relayout_done(st)
     elro.wd_stop()          -- the run is over: disarm the watchdog and drop any VM hook it installed
     local secs = (elro.now_ms() - bg.t0) / 1000
     local moved = (elro.gchg or 0) ~= st.gchg0
-    local want  = (#st.stale > 0) or (moved and elro.autoflush)
+    local want  = (#st.stale > 0) or bg.again or (moved and elro.autoflush)
     -- The spin guard resets on CLEAN commits only: a mixed/moved commit is progress
     -- for the picture, not for convergence, and counting it would let a walking
     -- player pin a core indefinitely.
@@ -2718,7 +2736,7 @@ local function relayout_done(st)
               (#st.stale > 0)
                 and (#st.stale .. " had mixed input ("
                      .. (elro.bgDropMixed and "not drawn" or "drawn anyway") .. ")")
-                or "you explored while it ran"))
+                or bg.again and "another was asked for meanwhile" or "you explored while it ran"))
       end
       elro.flush_dirty(spin)
     elseif want then
@@ -2762,6 +2780,7 @@ local function relayout(all, quiet, spin)
       elro.bg_cancel(true)
     else
       elro.pending = 0            -- ...or markDirty's debounce never re-arms
+      elro._bg.again = true       -- relayout_done runs it
       elro.tr("relayout: background run already in flight; deferred")
       return -1
     end
@@ -2795,6 +2814,7 @@ local function relayout(all, quiet, spin)
     local started = elro.bg_start(function() relayout_body(st) end, "relayout", relayout_done(st))
     if started then
       st.bg = elro._bg
+      st.bg.failed = function() relayout_failed(st) end
       return -1
     end
     st.bg = nil                                -- lost the race; fall through
@@ -2802,7 +2822,10 @@ local function relayout(all, quiet, spin)
   -- A foreground run must disarm the watchdog even when it errors.
   local ok, err = xpcall(function() relayout_body(st) end, debug.traceback)
   elro.wd_stop()
-  if not ok then error(err, 0) end
+  if not ok then
+    if st.at then elro.dirty[st.at] = nil end   -- or it would stop every later run too
+    error(err, 0)
+  end
   return st.n
 end
 
@@ -3159,8 +3182,7 @@ function elro.untried_nonstd(id)
   if #named == 0 then return false end
   local walked = {}
   for v in pairs(elro.smap_index()[id] or {}) do walked[v] = true end
-  -- special_list is defined further down: the boot repaint at load comes before it
-  for _, e in ipairs(elro.special_list and elro.special_list(id) or {}) do
+  for _, e in ipairs(elro.special_list(id)) do
     local v = elro.cmd_verb(e.cmd)
     if v then walked[v] = true end
   end
@@ -3421,16 +3443,21 @@ if elro.terrainOn == nil then elro.terrainOn = true end
 -- mapterrain and mapglyphs are kept in the map; the rooms there are painted that way already
 local PAINT_PREFS = { terrainOn = "elro.terrainOn", glyphs = "elro.glyphsOn" }
 function elro.paint_prefs_load()
+  local changed = false
   for field, key in pairs(PAINT_PREFS) do
     local ok, s = pcall(getMapUserData, key)
-    if ok and (s == "on" or s == "off") then elro[field] = s == "on" end
+    if ok and (s == "on" or s == "off") then
+      changed = changed or elro[field] ~= (s == "on")
+      elro[field] = s == "on"
+    end
   end
+  return changed
 end
 function elro.paint_pref_save(field)
   pcall(setMapUserData, PAINT_PREFS[field], elro[field] and "on" or "off")
   if type(saveMap) == "function" then pcall(saveMap) end
 end
-if type(tempTimer) == "function" then tempTimer(2, function() elro.paint_prefs_load() end) end
+if type(tempTimer) == "function" then tempTimer(2, function() if elro.paint_prefs_load() then elro.terrain_boot() end end) end
 
 -- highlightRoom's alpha order is (rim, centre), contrary to the onEdgeHi* knob
 -- names. A two-stop gradient cannot cut a clean hole, so the secondary mark is a
@@ -3981,8 +4008,9 @@ function elro.cmd_terrain(arg)
 end
 
 -- Backfill after a restart: Mudlet loads the map before sysLoadEvent fires. The
--- immediate call below covers `mapreload`; running it twice is free.
+-- timer below covers a load with the map already open; running it twice is free.
 function elro.terrain_boot()
+  elro.paint_prefs_load()
   elro.terrain_env_init()
   if type(getRooms) ~= "function" or type(setRoomEnv) ~= "function" then return end
   elro.terrain_repaint()
@@ -3997,7 +4025,10 @@ if type(registerAnonymousEventHandler) == "function" then
   elro._terrHandler = registerAnonymousEventHandler("sysLoadEvent",
     function() elro.terrain_boot() end)
 end
-if type(getRooms) == "function" and next(getRooms() or {}) then elro.terrain_boot() end
+-- by a timer: the repaint uses functions defined further down and in later modules
+if type(tempTimer) == "function" then
+  tempTimer(0, function() if next(getRooms() or {}) then elro.terrain_boot() end end)
+end
 
 -- Is the guess for `id` visibly wrong? Returns "lie" | "over-room", the dir and the other room.
 -- `skip` is the edge we placed the room on: that one is truthful by construction, so the edges
@@ -5205,6 +5236,11 @@ function elro.save_decl()
   pcall(setMapUserData, "elro.decl", table.concat(parts, "\n"))
 end
 
+-- No real edge there: nothing, or a placeholder (unexplored, off the map).
+function elro.open_slot(dest)
+  return not dest or dest == elro.FRONTIER_ROOM or dest == elro.OFF_ROOM
+end
+
 -- Link src -dir-> to as a declared exit; true when the graph changed. Never over an
 -- observed edge to another room (first writer wins) or a locked one.
 function elro.decl_link(src, dir, to, touched)
@@ -5213,7 +5249,7 @@ function elro.decl_link(src, dir, to, touched)
     local assumed = getRoomUserData(src, "assumed_" .. dir) == "1"
     local manual = getRoomUserData(src, "manual_" .. dir)
     local forward = not (old == to and not assumed)
-      and not (old and old ~= to and old ~= elro.FRONTIER_ROOM and not assumed)
+      and not (old ~= to and not elro.open_slot(old) and not assumed)
       and not (manual and manual ~= "" and old and old ~= to)
     if forward then
       if old ~= to then setExit(src, to, dir) end
@@ -5226,7 +5262,7 @@ function elro.decl_link(src, dir, to, touched)
     local rev = elro.reverse[dir]
     local rold = rev and (getRoomExits(to) or {})[rev]
     local xc = rev and (getRoomUserData(to, "xcomp") or "") or ""
-    local reverse = rev and (not rold or rold == elro.FRONTIER_ROOM)
+    local reverse = rev and elro.open_slot(rold)
       and xc ~= "" and elro.advertises(xc, rev)
     if reverse then
       setExit(to, src, rev)
@@ -5509,8 +5545,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl)
         -- (first-writer wins), and only add it when id advertises that exit.
         local rev = elro.reverse[dir]
         local rex = rec and rec.ex or (getRoomExits(id) or {})
-        -- an unexplored stub is a placeholder, not an edge: the reverse replaces it
-        if rev and (not rex[rev] or rex[rev] == elro.FRONTIER_ROOM) and elro.advertises(exits, rev) then
+        if rev and elro.open_slot(rex[rev]) and elro.advertises(exits, rev) then
           setExit(id, fromId, rev)
           setRoomUserData(id, "assumed_" .. rev, "1")
           touched[id] = true
@@ -6318,6 +6353,10 @@ function doSpeedWalk()
   if type(speedWalkDir) ~= "table" or #speedWalkDir == 0 then
     cecho("\n<yellow>[elro]: no path to that room.\n<reset>") return
   end
+  -- Mudlet planned from where the player stands; a walk still running ends elsewhere
+  if elro.walk_busy() and not (elro.coins and elro.coins.view) then
+    return elro.gotoRoom(tonumber(speedWalkPath[#speedWalkPath]))
+  end
   -- in a learned maze off the map, the walk starts from the room shown
   local man = elro.manual and elro.manual.view_room and elro.manual.view_room()
   elro.walk_steps(speedWalkDir, speedWalkPath, man)
@@ -6596,15 +6635,37 @@ function elro.cmd_note(arg)
   if rest and rest:match("%S") and type(expandAlias) == "function" then expandAlias(rest, false) end
 end
 
+-- the longest run of words at the start of `text` that is an area by its full name: the words,
+-- the rest, and its rooms, those drawn on its map and those on another's; else the first word
+local function leading_area(text)
+  local ends = {}
+  for e in text:gmatch("%S+()") do ends[#ends + 1] = e end
+  for i = math.min(#ends, 5), 1, -1 do
+    local name = text:sub(1, ends[i] - 1)
+    local rest = text:sub(ends[i]):gsub("^%s+", "")
+    local aid, nm = elro.find_area(name)
+    if aid and nm:lower() ~= name:lower() and elro.area_title(aid):lower() ~= name:lower() then aid = nil end
+    local own, rooms = elro.rooms_of_area(name)
+    if aid or own then
+      local all, has = {}, {}
+      for _, l in ipairs({ aid and elro.cs_area_rooms(aid) or {}, rooms or {} }) do
+        for _, r in ipairs(l) do if not has[r] then has[r] = true ; all[#all + 1] = r end end
+      end
+      return name, rest, all
+    end
+  end
+  return text:sub(1, ends[1] - 1), (text:sub(ends[1]):gsub("^%s+", ""))
+end
+
 -- mapnotes [in <area>|.] [mobs|notes] [text]: every room with notes or monsters seen, or those
 -- whose lines contain the text (any case); 'in <area>' only that map area, 'in .' the one you
 -- are in; 'mobs' only monsters seen, 'notes' only the player's own notes
 function elro.cmd_notes(pat)
   pat = (pat or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  local aid, aname, want, only, all
+  local aid, aname, want, only, all, ownRooms
   while true do
-    local w = pat:match("^in%s+(%S+)")
-    if w and not want then want = w ; pat = pat:gsub("^in%s+%S+%s*", "")
+    local w = pat:match("^in%s+(%S.*)$")
+    if w and not want then want, pat, ownRooms = leading_area(w)
     elseif not only and (pat:match("^mobs%f[%s%z]") or pat:match("^notes%f[%s%z]")) then
       only = pat:match("^(%a+)") ; pat = pat:gsub("^%a+%s*", "")
     elseif only == "mobs" and not all and pat:match("^all%f[%s%z]") then
@@ -6616,6 +6677,7 @@ function elro.cmd_notes(pat)
       aid = elro.current and roomExists(elro.current) and not elro.offmap and getRoomArea(elro.current)
       if not aid then cecho("\n<red>[elro]: you are not on the map; name the area: mapnotes in <area>\n<reset>") return end
       aname = elro.areaName(aid)
+    elseif ownRooms then aname = want
     else
       local many
       aid, aname, many = elro.find_area(want)
@@ -6628,7 +6690,8 @@ function elro.cmd_notes(pat)
   local lpat = pat:lower()
   local rows = {}
   local ids = {}
-  if aid then ids = elro.cs_area_rooms(aid)
+  if ownRooms then ids = ownRooms
+  elseif aid then ids = elro.cs_area_rooms(aid)
   else for id in pairs(elro.cs_all_rooms()) do ids[#ids + 1] = id end end
   for _, id in ipairs(ids) do
     local hits = {}
@@ -6852,6 +6915,7 @@ function elro.delete_edge(from, to)
     elro.save_smap()
     cecho(string.format("<green>[elro]: cleared smap %s<reset>\n", key))
   end
+  if removed > 0 then elro.stub_apply(from) end   -- an exit the room has is unexplored again
   elro.glyph_room(from)     -- the source may have lost its last non-compass exit
   if removed == 0 then
     cecho(string.format("\n<yellow>[elro]: no edge %d -> %d found.<reset>\n", from, to))
@@ -6870,7 +6934,7 @@ function elro.delete_room(id)
   end
   local rname = getRoomName(id) or "?"
   local aid = getRoomArea(id)
-  local dirty = {}
+  local dirty, cut = {}, {}
   if aid then dirty[aid] = true end
 
   -- remove all compass exits pointing TO this room from other rooms
@@ -6879,6 +6943,7 @@ function elro.delete_room(id)
       for dir, dest in pairs(getRoomExits(rid) or {}) do
         if dest == id then
           setExit(rid, -1, dir)
+          cut[rid] = true
           local ra = getRoomArea(rid)
           if ra then dirty[ra] = true end
         end
@@ -6916,10 +6981,32 @@ function elro.delete_room(id)
   -- blunt reset: exits were rewritten on untracked rooms
   elro.cs_reset()
   if elro.current == id then elro.current = nil end
+  for rid in pairs(cut) do elro.stub_apply(rid) end   -- the ways to it are unexplored again
 
   for da in pairs(dirty) do elro.dirty[da] = true end
   elro.flush_dirty()
   cecho(string.format("\n<green>[elro]: deleted room %d (%s) and all its edges.\n<reset>", id, rname))
+end
+
+-- The map in Mudlet is another one now (loaded, or wiped): what was read from the old one goes,
+-- or it would be written into the new.
+function elro.map_replaced()
+  elro.bg_cancel(true)
+  elro.smap, elro.merge, elro.declWait, elro.outerPick, elro.hidBlock = nil, nil, nil, nil, nil
+  elro.mergeAt, elro.canvasName, elro.lastRec = nil, nil, nil
+  elro.hints_loaded = nil
+  elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
+  elro.smap_index_dirty()
+  elro.stub_count_dirty()
+  elro.cs_reset()
+end
+if type(registerAnonymousEventHandler) == "function" then
+  if elro._mapLoadedH then pcall(killAnonymousEventHandler, elro._mapLoadedH) end
+  elro._mapLoadedH = registerAnonymousEventHandler("sysMapLoaded", function()
+    elro.map_replaced()
+    -- once whoever loaded it is done: mapimport loads another map and then ours again
+    tempTimer(0, function() elro.mark_aliases_rebuild() end)
+  end)
 end
 
 -- mapwipe: delete the whole map, or every room the SERVER reported in one area.
@@ -6965,27 +7052,30 @@ function elro.map_wipe(arg)
     return
   end
 
+  elro.bg_cancel(true)
   if not af then
     deleteMap()
+    elro.map_replaced()
+    elro.dirty = {}
     -- the stub preference lives in the map's data; without it the next load converts again
     if elro.set_stubmode then elro.set_stubmode(elro.stubMode or "edges") end
     if elro.stubsShown == false then pcall(setMapUserData, "elro.stubsShown", "off") end
     elro.current = nil
-    elro.smap = {}
-    if type(elro.save_smap) == "function" then elro.save_smap() end
-    elro.cs_reset()
+    if type(saveMap) == "function" then pcall(saveMap) end
+    elro.mark_aliases_rebuild()
     cecho(string.format("\n<green>[elro]: map wiped -- %d room(s) deleted. Walk to rebuild.\n<reset>", n))
     return
   end
 
   -- Scoped: drop every edge from a SURVIVING room into the scope in one pass, rather than
   -- calling delete_room per room (that rescans the whole map for each one).
-  local dirty = {}
+  local dirty, cut = {}, {}
   for rid in pairs(all) do
     if not scope[rid] then
       for dir, dest in pairs(getRoomExits(rid) or {}) do
         if scope[dest] then
           setExit(rid, -1, dir)
+          cut[rid] = true
           local ra = getRoomArea(rid) ; if ra then dirty[ra] = true end
         end
       end
@@ -7014,6 +7104,7 @@ function elro.map_wipe(arg)
   if smapChanged then elro.smap_index_dirty() ; elro.save_smap() end
   elro.cs_reset()                                  -- exits were rewritten on untracked rooms
   if elro.current and scope[elro.current] then elro.current = nil end
+  for rid in pairs(cut) do elro.stub_apply(rid) end
   for da in pairs(dirty) do elro.dirty[da] = true end
   elro.flush_dirty()
   cecho(string.format("\n<green>[elro]: wiped %d room(s) of server area '%s'.\n<reset>", n, area))
@@ -7030,11 +7121,12 @@ function elro.search_rooms(pat)
   for id in pairs(elro.cs_all_rooms()) do
     local rname = (getRoomName(id) or ""):lower()
     local aname = (nm[getRoomArea(id)] or ""):lower()
+    local own = (elro.real_area(id) or ""):lower()
     local hits = {}
     for i, l in ipairs(elro.note_lines(id)) do
       if l:lower():find(lpat, 1, true) then hits[#hits + 1] = { i, l } end
     end
-    if rname:find(lpat, 1, true) or aname:find(lpat, 1, true) or #hits > 0 then
+    if rname:find(lpat, 1, true) or aname:find(lpat, 1, true) or own:find(lpat, 1, true) or #hits > 0 then
       results[#results + 1] = id
       noted[id] = hits
     end
@@ -7046,7 +7138,8 @@ function elro.search_rooms(pat)
   cecho(string.format("\n<cyan>[elro] %d room(s) matching '%s':<reset>\n", #results, pat))
   for _, id in ipairs(results) do
     local x, y, z = getRoomCoordinates(id)
-    local aname = nm[getRoomArea(id)] or "?"
+    local aname, own = nm[getRoomArea(id)] or "?", elro.real_area(id)
+    if own and own ~= elro.canvas_base(aname) then aname = own .. " on " .. aname end
     cecho(string.format("<yellow>  %d<reset>  %-40s  area=%-15s  (%d,%d,%d)\n",
           id, getRoomName(id) or "?", aname, x, y, z))
     for _, h in ipairs(noted[id]) do cecho("      <grey>note<reset> ") ; echo(h[2] .. "\n") end
@@ -7082,20 +7175,35 @@ end
 
 -- the room of `rooms` fewest steps away, and the steps. Only the lowest ids are tried, capped at
 -- elro.gotoScan: each candidate costs a whole-map getPath.
-local function nearest_room(rooms)
+local function nearest_room(rooms, from)
   table.sort(rooms)
   local best, bestLen, tried = nil, math.huge, 0
   for _, r in ipairs(rooms) do
     if tried >= (elro.gotoScan or 30) then break end
-    if r ~= elro.current then
+    if r ~= from then
       tried = tried + 1
-      if getPath(elro.current, r) then
+      if getPath(from, r) then
         local n = #(speedWalkPath or {})
         if n < bestLen then best, bestLen = r, n end
       end
     end
   end
   return best, bestLen
+end
+
+-- Where a walk asked for now starts: the end of the one still running, else where the player
+-- stands. nil, and said so, when neither is a room of the map.
+function elro.walk_from()
+  if not elro.current or not roomExists(elro.current) then
+    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
+  end
+  -- off the map the last mapped room is not where we are: no path starts there, but one
+  -- starts in the learned room mapmanual places us in
+  local here = elro.here_room()
+  if not here then
+    cecho("\n<red>[elro]: you are off the map; walk back onto it first.\n<reset>") return
+  end
+  return elro.walk_busy() and elro.walkTarget or here
 end
 
 -- mapgoto <area>: walk to the nearest room of that area, also one merged into another's map
@@ -7115,12 +7223,11 @@ function elro.goto_area(name)
   if not aid and not own then
     cecho("\n<red>[elro]: no area matching '" .. name .. "'.\n<reset>") return
   end
-  if not elro.current then
-    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
-  end
+  local from = elro.walk_from()
+  if not from then return end
   local rooms, there = ownRooms or {}, nil
   if own then
-    there = roomExists(elro.current) and elro.real_area(elro.current) == own
+    there = elro.real_area(from) == own
   else
     -- by the area's own name, the rooms merged into its map do not count
     local all, mine = {}, {}
@@ -7132,13 +7239,11 @@ function elro.goto_area(name)
     end
     local only = nm:lower() == want and #mine > 0
     rooms = only and mine or all
-    if roomExists(elro.current) then
-      local home = elro.real_area(elro.current) == nm
-      there = getRoomArea(elro.current) == aid and (not only or home)
-      if elro.merge == nil then elro.load_merge() end
-      -- in the part of it merged into another's map
-      if home and nm:lower() == want and elro.merge[nm] == elro.areaName(getRoomArea(elro.current)) then there = true end
-    end
+    local home = elro.real_area(from) == nm
+    there = getRoomArea(from) == aid and (not only or home)
+    if elro.merge == nil then elro.load_merge() end
+    -- in the part of it merged into another's map
+    if home and nm:lower() == want and elro.merge[nm] == elro.areaName(getRoomArea(from)) then there = true end
   end
   if there then
     cecho("\n<green>[elro]: already in '" .. nm .. "'.\n<reset>") return
@@ -7146,20 +7251,20 @@ function elro.goto_area(name)
   if #rooms == 0 then
     cecho("\n<red>[elro]: area '" .. nm .. "' has no rooms.\n<reset>") return
   end
-  local best, bestLen = nearest_room(rooms)
+  local best, bestLen = nearest_room(rooms, from)
   if not best and exact and nm:lower() == want then
     -- a piece no way leads to kept the area's map; the rest may be on another's
     local _, rest = elro.rooms_of_area(name)
-    best, bestLen = nearest_room(rest or {})
+    best, bestLen = nearest_room(rest or {}, from)
   end
   if not best then
     cecho("\n<red>[elro]: no known path into '" .. nm .. "'.\n<reset>") return
   end
   -- Re-run getPath for the winner: speedWalkDir/speedWalkPath are globals left by the LAST
   -- call, not the chosen candidate.
-  if getPath(elro.current, best) then
+  if getPath(from, best) then
     cecho(string.format("\n<green>[elro]: walking to %s room %d (%d step(s)).\n<reset>", nm, best, bestLen))
-    elro.walk_steps(speedWalkDir, speedWalkPath)
+    elro.walk_steps(speedWalkDir, speedWalkPath, from)
   else
     cecho("\n<red>[elro]: no known path into '" .. nm .. "'.\n<reset>")
   end
@@ -7217,23 +7322,13 @@ function elro.gotoRoom(target)
   if not target or not roomExists(target) then
     cecho("\n<red>[elro]: unknown room id.\n<reset>") return
   end
-  if not elro.current then
-    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
-  end
-  -- off the map the last mapped room is not where we are: no path starts there, but one
-  -- starts in the learned room mapmanual places us in
-  local here = elro.here_room()
-  if not here then
-    cecho("\n<red>[elro]: you are off the map; walk back onto it first.\n<reset>") return
-  end
   -- a walk asked for while one is running is planned from that one's end, so
   -- that it can go out at once and keep its place in the order typed
   -- ('mapmark here;shop;sell;mapreturn' on one line). The end is the plan's,
   -- not a position: position is only ever what the !NMP lines said.
-  local from = elro.walk_busy() and elro.walkTarget or here
-  if from == target then return end
+  local from = elro.walk_from()
+  if not from or from == target then return end
   if getPath(from, target) then
-
     elro.walk_steps(speedWalkDir, speedWalkPath, from)
   else
     cecho("\n<red>[elro]: no known path to " .. target .. ".\n<reset>")
@@ -7323,15 +7418,15 @@ local function near_line(name, e)
 end
 
 -- Walk to the first of `cands` getPath will actually route to.
-local function near_walk(name, cands)
+local function near_walk(name, cands, from)
   for _, e in ipairs(cands) do
-    if e.id == elro.current then
+    if e.id == from then
       cecho("\n<green>[elro]: you are standing in a " .. name .. " room.\n<reset>") return
     end
-    if getPath(elro.current, e.id) then
+    if getPath(from, e.id) then
       cecho(string.format("\n<green>[elro]: walking to the nearest %s -- room %d (%s), %d step(s).\n<reset>",
             name, e.id, getRoomName(e.id) or "?", #(speedWalkDir or {})))
-      elro.walk_steps(speedWalkDir, speedWalkPath)
+      elro.walk_steps(speedWalkDir, speedWalkPath, from)
       return
     end
   end
@@ -7376,9 +7471,8 @@ function elro.map_near(arg)
     cecho("<yellow>  A substring is enough: 'mapnear heal', 'mapnear shop'.\n<reset>")
     return
   end
-  if not elro.current or not roomExists(elro.current) then
-    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
-  end
+  local from = elro.walk_from()
+  if not from then return end
   local names = elro.near_match(arg)
   if #names == 0 then
     cecho("\n<red>[elro]: no terrain called '" .. arg .. "'; bare 'mapnear' lists them.\n<reset>")
@@ -7388,7 +7482,7 @@ function elro.map_near(arg)
   -- ⛔ The sweep touches Mudlet APIs whose shapes vary by build, and a throw in
   -- here is INVISIBLE: an alias that dies prints to Mudlet's error console, not
   -- the main window, so the command simply does nothing. That cost a round trip.
-  local got, hit, swept = pcall(elro.near_scan, elro.current)
+  local got, hit, swept = pcall(elro.near_scan, from)
   if not got then
     cecho("\n<red>[elro]: the map sweep failed: " .. tostring(hit) .. "\n<reset>") return
   end
@@ -7403,7 +7497,7 @@ function elro.map_near(arg)
         "  'mapterrain list' is what the map actually knows.\n<reset>", names[1], swept))
       return
     end
-    near_walk(names[1], hit[names[1]])
+    near_walk(names[1], hit[names[1]], from)
     return
   end
 

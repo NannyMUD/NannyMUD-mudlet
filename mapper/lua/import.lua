@@ -93,11 +93,7 @@ end
 
 -- after loadMap: what was read from the old map is read again from this one
 function elro.import_reloaded()
-  elro.cs_reset()
-  elro.smap, elro.merge, elro.declWait, elro.outerPick = nil, nil, nil, nil
-  elro.mergeAt, elro.canvasName = nil, nil ; elro.cs_areas_dirty()
-  elro.hints_loaded = nil
-  elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
+  elro.map_replaced()
   if elro.current and type(centerview) == "function" then pcall(centerview, elro.current) end
 end
 

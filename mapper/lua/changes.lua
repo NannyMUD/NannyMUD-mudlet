@@ -5,6 +5,8 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "mapgoto <area> and mapnear start where the walk before them ends, and send nothing while you are off the map. mapsearch and 'mapnotes in' find an area drawn on another's map by its own name.", "maphelp mapgoto" },
+    { "'mapterrain off' holds after a restart, a command given while the map is being laid out is no longer lost, and an exit you delete shows as unexplored again.", "maphelp mapterrain" },
     { "mapgoto finds an area that is merged into another area's map, by its own name, and walks between two areas drawn on one map.", "maphelp mapgoto" },
     { "The pane beside the map has an Options tab: a box for each thing the map can draw, from terrain colours to area borders, how floors and unexplored exits are drawn, and what is kept for each room, each changed with a click. mapterrain and mapglyphs are now remembered.", "maphelp maplegend" },
     { "With 'mapvert on', a floor reached down one stair and up another is no longer drawn on top of other rooms.", "maphelp mapvert" },
