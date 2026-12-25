@@ -17,7 +17,9 @@ module never needs a package reinstall. Offline harnesses loop over the same lis
 | `geom.lua` | pure (x,y) primitives: orientation, edge raster, strict segment crossing |
 | `keys.lua` | the string formats naming an edge, a crossing, a room-on-edge incidence |
 | `core.lua` | the driver: `!NMP` feed (`onRoom`), the c-space snapshot, regionalisation, the relayout loop and background coroutine, the write gate, aliases, glyphs, terrain, mazes |
+| `game.lua` | whether this is NannyMUD, which gates what only it has |
 | `tune.lua` | `TUNE`, the engine's numeric constants |
+| `coords.lua` | rooms the game gives coordinates: kept as sent, and used as each floor's layout |
 | `canvas.lua` | area adjacency, the flood layout (fallback), composition of an area from its components, orphans, the defect scanner, the write path |
 | `audit.lua` | exit provenance and the constraint audit: which exits are trustworthy, which get demoted |
 | `topo.lua` | topology: biconnected blocks, face tracing, the outer face, face fit, and the two crossing provers |
@@ -433,6 +435,25 @@ every stair changes level, since a flat dock there would be judged against level
 stacked floor records positions only, never cells, so it cannot block a flat dock on level 0.
 The census judges each level as its own plane; without that, a floor stacked over level 0
 counted as dozens of collisions (pendant_loop showed 36).
+
+### Games that send coordinates (coords.lua, game.lua)
+
+Where a game gives a room coordinates, they decide its place and the engine invents none. They
+are kept on the room as sent, so a relayout always starts from them. A floor with coordinates
+skips the walk; what we still choose is where whole pieces go: a floor beside its stairs, an area
+beside its neighbour, a room on a taken spot (with those beyond it) beside the exit to it.
+
+- Two rooms compare only within one numbering (the game's area and building) and one level.
+- The bridge piston and make-room stretch a floor, so they are off where a floor has coordinates.
+  A floor that finds no room at its stair then goes to the nearest free spot on the same level: a
+  level of its own, as the flat pack otherwise does, would hide it in 2D, and with fixed floors it
+  would happen all the time.
+- Such a game does not name the move. It is taken from the exits of the room before: the command
+  typed if it fits, else the first exit that leads here, and none for a jump.
+
+NannyMUD's own parts (starter map, landmarks, shipped hints, hubs, text triggers, xml tags) ask
+`elro.nanny()`. The address alone does not settle it, as some play through another one, so a
+message only NannyMUD sends does too, and the map remembers it.
 
 ### Typed exits between rooms of one canvas (render.draw_special)
 

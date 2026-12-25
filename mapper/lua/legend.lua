@@ -177,7 +177,7 @@ L.OPTIONS = {
     { "Terrain colours", "mapterrain", function() return elro.terrainOn end },
     { "Room letters", "mapglyphs", function() return elro.glyphs end },
     { "Unexplored exits", "mapstubs", function() stubs("edges")() return elro.stubsShown ~= false end },
-    { "Landmark names", "maplandmarks", function() return elro.starter.words_on() end },
+    { "Landmark names", "maplandmarks", function() return elro.starter.words_on() end, nanny = true },
     { "Ways to other areas", "mapflags", function() return elro.flags.on() end },
     { "Area borders", "mapborders", function() return elro.regions.on() end, drawn },
     { "Floor patches", "mapfloors", function() return elro.floors.on() end, drawn },
@@ -189,9 +189,9 @@ L.OPTIONS = {
   { "UNEXPLORED EXITS AS",
     { "Short lines", "mapstubs edges", stubs("edges"), pick = true },
     { "Mudlet's stubs", "mapstubs classic", stubs("classic"), pick = true } },
-  { "KEPT FOR EACH ROOM",
-    { "Monsters seen", "mapmobs", function() return elro.mobs.on() end },
-    { "Description", "mapdesc", function() return elro.descs.on() end } },
+  { "KEPT FOR EACH ROOM", nanny = true,
+    { "Monsters seen", "mapmobs", function() return elro.mobs.on() end, nanny = true },
+    { "Description", "mapdesc", function() return elro.descs.on() end, nanny = true } },
   { "IN THE GAME WINDOW",
     { "Only last prompt", "mapprompts", function() return elro.prompts_on() end },
     { "Report map redraws", "mapecho", function() return elro.mapEcho == true end } },
@@ -208,12 +208,17 @@ end
 
 local function fill_options(c)
   local greyed
+  -- rows of what only NannyMUD has are left out elsewhere
+  local function here(t) return not t.nanny or elro.nanny() end
   for i, g in ipairs(L.OPTIONS) do
-    if i > 1 and L._form ~= "compact" then c:echo("\n") end
-    c:decho("<0,200,200>" .. g[1] .. "<r>\n")
+    if here(g) then
+      if i > 1 and L._form ~= "compact" then c:echo("\n") end
+      c:decho("<0,200,200>" .. g[1] .. "<r>\n")
+    end
     for k = 2, #g do
       local row = g[k]
-      if row[4] and not row[4]() then
+      if not here(row) then
+      elseif row[4] and not row[4]() then
         greyed = true
         c:cecho("<dim_grey>[ ] " .. row[1] .. "<reset>\n")
       else

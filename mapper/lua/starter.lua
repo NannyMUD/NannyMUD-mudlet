@@ -41,6 +41,7 @@ S.labels = S.labels or {}                    -- { area, label id, its text }
 -- what a flag into area `aid` says when the area holds a newbie area or a healer, or nil
 S.HEAL_COLOUR = { 255, 95, 140 }
 function S.flag(aid)
+  if not elro.nanny() then return nil end
   if not aid or aid == (getAreaTable() or {})["world"] then return nil end
   local newbie, heal, tips = false, false, {}
   for _, p in ipairs(S.places) do
@@ -100,6 +101,7 @@ end
 
 function S.draw()
   S.clear()
+  if not elro.nanny() then return end
   if type(setCustomEnvColor) == "function" then
     pcall(setCustomEnvColor, S.ENV, S.COLOUR[1], S.COLOUR[2], S.COLOUR[3], 255)
     pcall(setCustomEnvColor, S.AREA_ENV, S.AREA_COLOUR[1], S.AREA_COLOUR[2], S.AREA_COLOUR[3], 255)
@@ -175,6 +177,10 @@ local function real_rooms()
 end
 
 function elro.cmd_starter(arg)
+  if not elro.nanny() then
+    cecho("\n<yellow>[elro]: the starter map is NannyMUD's; there is none for this game.\n<reset>")
+    return
+  end
   arg = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if arg == "add" then S.install(false) return end
   cecho("\n<cyan>[elro] places for new players:<reset>\n")
@@ -188,6 +194,7 @@ end
 
 -- a new player starts with the starter map; a map with rooms is never changed unasked
 function S.on_load()
+  if not elro.nanny() then return end
   if real_rooms() == 0 and type(elro.STARTER_MAP) == "table" then
     if type(setConfig) == "function" then pcall(setConfig, "mapRoundRooms", true) end
     S.install(true)
