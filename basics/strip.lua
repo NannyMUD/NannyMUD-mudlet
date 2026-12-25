@@ -839,7 +839,10 @@ function S.draw_foe()
   local f = N.foeV
   if f then
     local hpct, exact = N.foe_health(f)
-    if S.foeWho ~= f.name then S.foeWho, S.fx.foe = f.name, nil end
+    -- a new foe, also the next of the same name
+    local cur = type(N.foehp) == "table" and N.foehp.cur or nil
+    if S.foeWho ~= f.name or (cur and S.foeCur and cur ~= S.foeCur) then S.foeWho, S.fx.foe = f.name, nil end
+    S.foeCur = cur or S.foeCur
     local fx = S.fx.foe
     -- the share of its health the XP since the last draw took, once a rate is learned
     local d = type(N.foehp) == "table" and N.foehp.take_dmg and N.foehp.take_dmg()

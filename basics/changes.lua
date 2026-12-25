@@ -8,6 +8,8 @@ NannyBasics.CHANGES = {
     { "'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there.", "nanny help import" },
     { "With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.", nil },
     { "Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.", nil },
+    { "The damage figure on the foe's gauge no longer shows wild numbers such as -185% when you fight several foes of the same name in a row: the game's line that one died now tells it that the next is another, so the last one's kill no longer counts as a hit on it. Rates learned wrongly put themselves right after a few fights.", "nanny help vitals" },
+    { "The game's pager fills the window: its 'stty rows' is set from the height of the main window, at login and when the height changes. The columns are left alone. 'nanny rows off', or the settings window, turns it off.", "nanny help rows" },
   } },
   { version = "0.14.0", date = "2026-12-12", items = {
     { "'nanny lag on' prints, after each move, how long the room took to come back, from your command leaving to the room arriving; bare 'nanny lag' gives the average and the slowest. It shows when the game is slow to build a room you enter.", "nanny help lag" },

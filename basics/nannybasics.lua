@@ -4430,6 +4430,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
+    { "nanny rows [on|off]", "the game's pager fills the window",
+      "The game shows long texts a page at a time, as many rows as its 'stty rows' says. This sets that from the height of the main window, at login and when the height changes, while an ordinary prompt waits. On from the start; 'nanny rows off' leaves the rows as they are, for you to set with 'stty rows <number>'. The columns are never touched. Bare, the rows now. The settings window has the same choice." },
     { "nanny backdrops [on|off]", "pictures behind the chat and the party",
       "A painted picture behind the chat's messages (a hall with a fireplace and a writing desk) and one behind the party (a campfire under a ruined arch), dark enough that the text stays easy to read. On from the start; 'nanny backdrops off' goes back to plain backgrounds." },
     { "nanny glow [off|on|<0 to 2>]", "a soft glow on tabs and headers",
@@ -4933,7 +4935,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

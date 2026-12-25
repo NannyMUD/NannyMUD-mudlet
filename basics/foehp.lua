@@ -18,6 +18,13 @@ local function top(L) return L == 90 and 100 or L + 10 end
 -- a hit pays one rate while the foe has more than half its experience, another after
 local function half(L) return L >= 50 and "up" or "low" end
 local function key(name) return tostring(name):lower() end
+local function now() return (type(getEpoch) == "function" and getEpoch()) or os.time() end
+-- XP this soon after a new foe is the last one's kill, as killfx counts it
+F.SETTLE = 1.5
+-- Mudlet handles a packet's GMCP before its text: a death line this soon after the next foe came
+-- is about the one before it
+F.SAME = 0.5
+F.SAMPLES = 5                          -- rates kept per foe and half; their middle one is used
 
 if not F.rates then
   F.rates = {}
@@ -34,11 +41,25 @@ local function rate(c, h)
 end
 
 local function learn(c, h, r)
-  c.rate[h] = r
   local s = F.rates[key(c.name)] or {}
-  s[h] = s[h] and (s[h] + r) / 2 or r
+  -- the middle one: a kill's XP taken for a hit now and then does not move it
+  local all = s[h .. "s"] or { s[h] }
+  all[#all + 1] = r
+  while #all > F.SAMPLES do table.remove(all, 1) end
+  local by = { unpack(all) }
+  table.sort(by)
+  local n = #by
+  s[h] = n % 2 == 1 and by[(n + 1) / 2] or (by[n / 2] + by[n / 2 + 1]) / 2
+  s[h .. "s"] = all
+  c.rate[h] = #all > 2 and s[h] or r
   F.rates[key(c.name)] = s
   save()
+end
+
+-- a foe from here on; `after`: when the one before it went, whose kill may still pay
+local function start(name, shape, L, after)
+  F.cur = { name = name, shape = shape, L = L, anchor = L == 90 and 100 or L + 5, exact = L == 90, xp = 0, rate = {},
+    at = now(), after = after }
 end
 
 -- Char.Foe: a new foe starts full if undamaged; a change of shape is a known point, and the XP
@@ -46,22 +67,39 @@ end
 function F.foe(v)
   local name = type(v) == "table" and v.name ~= "" and v.name or nil
   local L = band(v)
-  if not (name and L) then F.cur = nil return end
+  if not (name and L) then
+    if F.cur then F.left = now() end
+    F.cur = nil
+    return
+  end
   local c = F.cur
-  if not c or c.name ~= name then
-    F.cur = { name = name, shape = v.shape, L = L, anchor = L == 90 and 100 or L + 5, exact = L == 90, xp = 0, rate = {} }
+  -- after a death, or undamaged after a hurt one of the same name: the next of them
+  if not c or c.name ~= name or c.dead or (L == 90 and c.L < 90) then
+    start(name, v.shape, L, c and (c.dead or now()) or F.left)
     return
   end
   c.shape = v.shape
   if L == c.L then return end
   if L < c.L then
     local drop = c.anchor - top(L)
-    if c.exact and c.xp > 0 and drop > 0 then learn(c, half(c.L), c.xp / drop) end
+    if c.exact and not c.missed and c.xp > 0 and drop > 0 then learn(c, half(c.L), c.xp / drop) end
     c.anchor = top(L)
   else
     c.anchor = L                       -- healed past the floor of a better shape
+    c.up = now()
   end
-  c.L, c.xp, c.exact = L, 0, true
+  c.L, c.xp, c.exact, c.missed = L, 0, true, nil
+end
+
+-- the game's line that something died: the next foe may have the same name, and any shape
+function F.died(text)
+  local function bare(s) return (s:lower():gsub("^%s+", ""):gsub("^the ", ""):gsub("^an? ", "")) end
+  local who = text:gsub("<[^<>]*>", ""):gsub("^[>%s]+", ""):match("^(.-) died%.")
+  local c = F.cur
+  if not (who and c and bare(who) == bare(c.name)) then return end
+  local t = now()
+  if t - c.at < F.SAME then return end
+  if c.up and t - c.up < F.SAME then start(c.name, c.shape, c.L, t) else c.dead = t end
 end
 
 -- Char.Status: XP gained while a foe is on counts toward its health
@@ -72,8 +110,20 @@ function F.status(v)
   F.exp = e
   if not (before and e > before and F.cur) then return end
   local c = F.cur
-  c.xp = c.xp + (e - before)
+  -- the next foe has the last one's shape, so no message told of it
+  if c.dead and now() - c.dead >= F.SETTLE then
+    start(c.name, c.shape, c.L)
+    c = F.cur
+  end
+  local after = c.dead or c.after
+  if after and now() - after < F.SETTLE then
+    c.missed = true                    -- may have been a hit: not a rate to learn from
+    return
+  end
   local r = rate(c, half(c.L))
+  -- more than the foe has left is no hit on it (a kill, a quest)
+  if r and r > 0 and (e - before) / r > c.anchor - c.xp / r + 10 then return end
+  c.xp = c.xp + (e - before)
   if r and r > 0 then F.dmg = (F.dmg or 0) + (e - before) / r end
 end
 
@@ -123,6 +173,11 @@ function F.cmd(rest)
     end
     say(s .. " 'nanny foe forget [name|all]' drops what was learned.")
   end
+end
+
+if type(tempRegexTrigger) == "function" then
+  if F.diedT and type(killTrigger) == "function" then pcall(killTrigger, F.diedT) end
+  F.diedT = tempRegexTrigger([[ died\.]], function() NannyBasics.foehp.died(line or "") end)
 end
 
 N.verbs = N.verbs or {}

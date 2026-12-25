@@ -7,7 +7,8 @@ NannyBasics, MudletBorders = {}, {}
 function getMainWindowSize() return 2560, 1143 end
 function getMudletHomeDir() return os.getenv("TEMP") or "." end
 function calcFontSize() return 8, 15 end
-function getEpoch() return 1000 end
+local clock = 1000
+function getEpoch() return clock end
 function getMousePosition() return nil end
 yajl = { to_string = function() return "{...}" end }
 table.save, table.load = nil, nil
@@ -44,7 +45,7 @@ local function eq(got, want, what)
 end
 
 local xp = 1000
-local function gain(n) xp = xp + n ; F.status({ exp = xp }) end
+local function gain(n, dt) clock = clock + (dt or 2) ; xp = xp + n ; F.status({ exp = xp }) end
 local function foe(shape) F.foe({ name = "the gloop", shape = shape }) end
 local function pct(shape) return F.pct({ name = "the gloop", shape = shape }) end
 F.status({ exp = xp })
@@ -78,7 +79,11 @@ eq(F.cur.rate.low, 20, "200 XP over 10% below half: 20 a percent")
 gain(40)
 eq(pct("poor"), 38, "the lower rate in poor")
 
+F.take_dmg()
 gain(1000)
+eq(pct("poor"), 38, "a gain past all it has left is no hit on it")
+eq(F.take_dmg(), nil, "...and no damage figure")
+gain(200)
 eq(pct("poor"), 30, "never below the band")
 
 -- healing back up: the better band's floor
@@ -103,6 +108,68 @@ local h, exact = N.foe_health({ name = "the gloop", shape = "fair" })
 eq(h, 53, "foe_health uses the estimate")
 eq(exact, false, "...as a guess")
 eq(N.foe_health({ name = "the gloop", shape = "fair", health = 57 }), 57, "the game's own figure wins")
+
+-- the next foe of the same name, with no fight's end between: the last one's kill XP is not its damage
+F.take_dmg()
+foe("undamaged")
+eq(F.cur.xp, 0, "an undamaged foe after a hurt one: a new foe")
+gain(3000, 0.5)
+eq(F.take_dmg(), nil, "XP just after it came: the last kill, not counted")
+eq(pct("undamaged"), 100, "...the new foe untouched")
+gain(30)
+eq(F.take_dmg() ~= nil, true, "a hit after that counts")
+
+-- a death: the next one comes hurt, with a better shape than the last had
+local function near(got, want, what) eq(math.floor((got or -1) * 100 + 0.5) / 100, want, what) end
+F.rates = { ["the gloop"] = { up = 10, low = 10 } }
+F.foe({}) ; clock = clock + 5
+foe("very weak") ; gain(20) ; F.take_dmg()
+F.died("The gloop died.")
+foe("good")
+gain(3000, 0.2)
+eq(F.take_dmg(), nil, "the kill's XP is no hit on the next, which came hurt")
+eq(pct("good"), 65, "...which starts in the middle of its shape")
+gain(20)
+near(F.take_dmg(), 2, "...and is hit from there")
+
+-- the packet's GMCP before its text: the shape rose, then the line
+clock = clock + 5
+foe("weak") ; clock = clock + 5
+foe("fair") ; clock = clock + 0.01
+F.died("> <died>The gloop died.</died>")
+eq(pct("fair"), 55, "the line just after the next foe's shape: still the next foe")
+eq(F.cur.dead, nil, "...which is not the dead one")
+
+-- the next has the same shape, so no Char.Foe comes
+F.foe({}) ; clock = clock + 5
+foe("undamaged") ; gain(40) ; F.take_dmg()
+F.died("The gloop died.")
+gain(500, 0.1)
+eq(F.take_dmg(), nil, "died undamaged: the kill's XP is no hit")
+gain(10)
+near(F.take_dmg(), 1, "the next hit is on the next foe")
+near(pct("undamaged"), 99, "...which began full")
+
+-- another's death is not this foe's
+F.died("The guard died.") ; F.died("You think the gloop died. Maybe.")
+eq(F.cur.dead, nil, "only the foe's own name counts")
+
+-- a first hit in the kill's shadow is not counted, so that shape teaches nothing
+F.rates = {}
+clock = clock + 5
+F.died("The gloop died.") ; foe("undamaged")
+gain(50, 1) ; gain(50) ; foe("superior")
+eq(F.rates["the gloop"], nil, "nothing learned from a shape with XP left out")
+gain(100) ; foe("very good")
+eq(F.rates["the gloop"].up, 10, "the next shape teaches")
+
+-- one bad sample among good ones does not move the rate, also one saved before
+F.rates = { ["the gloop"] = { up = 90 } }
+for _ = 1, 3 do
+  F.foe({}) ; clock = clock + 5
+  foe("undamaged") ; gain(100) ; foe("superior")
+end
+eq(F.rates["the gloop"].up, 10, "three fights put right a wrong saved rate")
 
 -- forget
 F.cmd("forget the gloop")

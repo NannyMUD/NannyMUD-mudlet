@@ -210,6 +210,15 @@ function S.draw_banner()
   end
 end
 
+function S.draw_pager()
+  local R = N.rows
+  if type(R) ~= "table" or not R.set then return end
+  txt("\n<orange> PAGER\n")
+  txt("   ") ; check(R.on, "Pages as tall as the window", function() R.set(not R.on) ; S.redraw() end,
+    "sets the game's 'stty rows' from the window's height; the columns are never touched")
+  txt("\n")
+end
+
 -- the compass rose in one place: the strip, the banner, or none
 function S.draw_rose()
   local B = N.banner
@@ -235,6 +244,7 @@ function S.redraw()
     S.draw_strip()
     S.draw_rose()
     S.draw_banner()
+    S.draw_pager()
     txt("\n ")
     link("<cyan>[close]", S.close, "close this window")
     txt("\n")

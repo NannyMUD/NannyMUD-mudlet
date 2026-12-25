@@ -12,7 +12,7 @@ I.LOOK = { "nanny_alerts.lua", "nanny_backdrops.txt", "nanny_banner.txt", "nanny
   "nanny_banner_parts.lua", "nanny_banner_ping.txt", "nanny_chatcmd.txt", "nanny_chatfilter.txt",
   "nanny_chatfold.txt", "nanny_chatfont.txt", "nanny_chathtml.txt", "nanny_chatsplit.txt",
   "nanny_chatstyle.txt", "nanny_click.txt", "nanny_menus.lua", "nanny_encoding.txt", "nanny_fx.txt",
-  "nanny_glow.txt", "nanny_icons.txt", "nanny_vitals.txt", "nanny_vitals_rose.txt",
+  "nanny_glow.txt", "nanny_icons.txt", "nanny_rows.txt", "nanny_vitals.txt", "nanny_vitals_rose.txt",
   "nanny_vitals_cards.lua", "nanny_sounds.lua", "nannybasics_layout.txt", "MudletBorders.lua" }
 -- one character's state and what was learned playing it: only with 'all'
 I.CHAR = { "nanny_rotation.lua", "nanny_rotstats.lua", "nanny_tome.lua", "nanny_cd_hidden.lua",
