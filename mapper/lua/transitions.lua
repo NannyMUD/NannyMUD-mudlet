@@ -12,6 +12,11 @@ T.ROOM_HALF = 0.4        -- what is drawn of a room, either side of its centre
 T.MARGIN = 0.08
 T.EXIT_LEG = 0.75        -- a door's line runs this far out along its exit before turning
 T.SEARCH = 14
+-- what a spot costs, in cells further away: back past the door, over a road or a box's line, and
+-- its own line over a room or box, over another line, over a road
+T.COST = { back = 3, cover = 2.5, through = 3, cross = 1, road = 0.3 }
+T.PORTALS = 3            -- a room with ways of no direction into this many areas gets them as one list
+T.ROW, T.ROW_MAX, T.ROW_CHARS = 0.36, 2.4, 22   -- a row's height, width and letters at most
 T.items = T.items or {}  -- [area] = { [id] = { area, entry } }
 T.laid = T.laid or {}    -- [area] = the signature its boxes were made for
 T.sent = T.sent or {}    -- [area] = the drawing ids sent there; other scripts' drawings are left alone
@@ -40,7 +45,7 @@ local function on()
   return T.native() and elro.flags and elro.flags.on and elro.flags.on()
 end
 
-local function skip(id) return id == elro.OFF_ROOM or id == elro.FRONTIER_ROOM end
+local function skip(id) return id == elro.OFF_ROOM or id == elro.FRONTIErightROOM end
 
 local function xyz(id)
   local x, y, z = getRoomCoordinates(id)
@@ -99,6 +104,24 @@ local function edge(b, dx, dy)
 end
 local function edge_towards(b, fx, fy) return edge(b, norm(fx - b.x, fy - b.y)) end
 
+-- whether the line from (x1, y1) to (x2, y2) passes through the box, grown by m
+local function through(x1, y1, x2, y2, b, m)
+  local t0, t1 = 0, 1
+  local function clip(p, q)
+    if p == 0 then return q >= 0 end
+    if p < 0 then t0 = math.max(t0, q / p) else t1 = math.min(t1, q / p) end
+    return t0 <= t1
+  end
+  local hw, hh, dx, dy = b.w / 2 + m, b.h / 2 + m, x2 - x1, y2 - y1
+  return clip(-dx, x1 - b.x + hw) and clip(dx, b.x + hw - x1) and clip(-dy, y1 - b.y + hh) and clip(dy, b.y + hh - y1)
+end
+
+local function side(ax, ay, bx, by, x, y) return (bx - ax) * (y - ay) - (by - ay) * (x - ax) end
+local function crosses(a, x1, y1, x2, y2)
+  return side(a[1], a[2], a[3], a[4], x1, y1) * side(a[1], a[2], a[3], a[4], x2, y2) < -1e-9
+    and side(x1, y1, x2, y2, a[1], a[2]) * side(x1, y1, x2, y2, a[3], a[4]) < -1e-9
+end
+
 local function colour_of(room)
   local env = getRoomEnv and getRoomEnv(room)
   for _, t in pairs(elro.terrain or {}) do
@@ -126,7 +149,84 @@ function T.layout(aid)
     occ[z] = occ[z] or {}
     occ[z][x .. "," .. y] = true
   end
-  local placed = {}
+  -- the lines between the rooms, by each cell they pass
+  local roads = {}
+  for _, id in ipairs(rooms) do
+    local x, y, z = xyz(id)
+    for _, to in pairs(getRoomExits(id) or {}) do
+      if roomExists(to) and getRoomArea(to) == aid then
+        local tx, ty, tz = xyz(to)
+        if tz == z then
+          local road = { x, y, tx, ty }
+          local n = math.max(1, math.ceil(len(tx - x, ty - y) * 2))
+          local last
+          roads[z] = roads[z] or {}
+          for i = 0, n do
+            local key = math.floor(x + (tx - x) * i / n + 0.5) .. "," .. math.floor(y + (ty - y) * i / n + 0.5)
+            if key ~= last then
+              roads[z][key] = roads[z][key] or {}
+              table.insert(roads[z][key], road)
+              last = key
+            end
+          end
+        end
+      end
+    end
+  end
+  local placed, leads = {}, {}   -- leads: the boxes' own lines, { x1, y1, x2, y2, z, item }
+  -- what a box and its lines from `starts` would cover; `from` is the box its line leaves
+  local function clutter(b, z, starts, from, limit)
+    local C, cost = T.COST, 0
+    local left, right = b.x - b.w / 2 - T.MARGIN, b.x + b.w / 2 + T.MARGIN
+    for _, l in ipairs(leads) do
+      if l[5] == z and not (l[6] and l[6] == starts.item) and (l[1] > left or l[3] > left) and (l[1] < right or l[3] < right)
+         and through(l[1], l[2], l[3], l[4], b, T.MARGIN) then cost = cost + C.cover end
+    end
+    if cost >= limit then return cost end
+    local seen, R = {}, roads[z] or {}
+    for x = math.floor(b.x - b.w / 2 + 0.5), math.floor(b.x + b.w / 2 + 0.5) do
+      for y = math.floor(b.y - b.h / 2 + 0.5), math.floor(b.y + b.h / 2 + 0.5) do
+        for _, r in ipairs(R[x .. "," .. y] or {}) do
+          if not seen[r] and through(r[1], r[2], r[3], r[4], b, T.MARGIN) then
+            seen[r] = true
+            cost = cost + C.cover
+            if cost >= limit then return cost end
+          end
+        end
+      end
+    end
+    for _, s in ipairs(starts) do
+      if cost >= limit then return cost end
+      local x1, y1 = s[1], s[2]
+      local x2, y2 = edge_towards(b, x1, y1)
+      for _, p in ipairs(placed) do
+        if p ~= from and p.z == z and through(x1, y1, x2, y2, p, 0.03) then cost = cost + C.through end
+      end
+      for _, l in ipairs(leads) do
+        if l[5] == z and not (l[6] and l[6] == starts.item) and crosses(l, x1, y1, x2, y2) then cost = cost + C.cross end
+      end
+      if cost >= limit then return cost end
+      local n = math.max(1, math.ceil(len(x2 - x1, y2 - y1) * 4))
+      local met, cut = {}, {}
+      for i = 0, n do
+        local x, y = x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n
+        local rx, ry = math.floor(x + 0.5), math.floor(y + 0.5)
+        local key = rx .. "," .. ry
+        if not met[key] and (occ[z] or {})[key] and len(x - rx, y - ry) < 0.35 and not (rx == s[3] and ry == s[4]) then
+          met[key] = true
+          cost = cost + C.through
+          if cost >= limit then return cost end
+        end
+        for _, r in ipairs(R[key] or {}) do
+          if not cut[r] and crosses(r, x1, y1, x2, y2) then
+            cut[r] = true
+            cost = cost + C.road
+          end
+        end
+      end
+    end
+    return cost
+  end
   local function free(cx, cy, w, h, z)
     local l, r, b, t = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
     for _, p in ipairs(placed) do
@@ -154,8 +254,10 @@ function T.layout(aid)
     end
     return norm(vx, vy)
   end
-  -- the free spot nearest the next cell out along the exit, avoiding spots back past the anchor
-  local function place(w, h, ax, ay, dx, dy, z)
+  -- the free spot near the next cell out along the exit that covers least. starts: where its lines
+  -- begin, { x, y, and the cell of the room they leave }. Given a grain, the search is that fine and
+  -- keeps to no side.
+  local function place(w, h, ax, ay, dx, dy, z, starts, from, grain)
     dx, dy = norm(dx, dy)
     if len(dx, dy) < 1e-9 then dx, dy = away(ax, ay, z) end
     if len(dx, dy) < 1e-9 then dx, dy = 0, 1 end
@@ -163,18 +265,24 @@ function T.layout(aid)
     local m = math.max(math.abs(dx), math.abs(dy))
     local step = 1 + math.max(0, reach - 0.5)
     local ix, iy = ax + dx / m * step, ay + dy / m * step
+    local back = T.COST.back
+    if grain then ix, iy, back = ax, ay, 0 end
+    grain = grain or 0.5
     local best, bx, by = math.huge, ix, iy
     local r = 0
     while r <= T.SEARCH and r < best do
-      local n = r == 0 and 1 or math.ceil(2 * math.pi * r / 0.5)
+      local n = r == 0 and 1 or math.ceil(2 * math.pi * r / grain)
       for i = 0, n - 1 do
         local a = 2 * math.pi * i / n
         local cx, cy = ix + math.cos(a) * r, iy + math.sin(a) * r
         local along = (cx - ax) * dx + (cy - ay) * dy
-        local cost = r + (along < reach and 3 or 0)
-        if cost < best and free(cx, cy, w, h, z) then best, bx, by = cost, cx, cy end
+        local cost = r + (along < reach and back or 0)
+        if cost < best and free(cx, cy, w, h, z) then
+          cost = cost + clutter({ x = cx, y = cy, w = w, h = h }, z, starts, from, best - cost)
+          if cost < best then best, bx, by = cost, cx, cy end
+        end
       end
-      r = r + 0.5
+      r = r + grain
     end
     return bx, by
   end
@@ -210,23 +318,54 @@ function T.layout(aid)
     end
   end
 
-  -- second level: what each first box's canvas leads to, nearest its entry first
+  local names = { [elro.area_title(aid) or ""] = true }
+  for _, it in ipairs(items) do
+    it.name = it.area == home and elro.area_title(home) or elro.area_label(it.entry) or "?"
+    names[it.name] = true
+  end
+
+  -- a room of portals: their boxes become the rows of one list
+  local lists, byRoom = {}, {}
+  for _, it in ipairs(items) do
+    local d = it.doors[1]
+    local only = it.area ~= home
+    for _, o in ipairs(it.doors) do only = only and o.room == d.room and len(o.dx, o.dy) < 1e-9 end
+    if only then
+      byRoom[d.room] = byRoom[d.room] or {}
+      table.insert(byRoom[d.room], it)
+    end
+  end
+  for _, id in ipairs(rooms) do
+    local rows = byRoom[id]
+    if rows and #rows >= T.PORTALS then
+      table.sort(rows, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.entry < b.entry end)
+      for _, it in ipairs(rows) do it.list = rows end
+      lists[#lists + 1] = rows
+    end
+  end
+
+  -- second level: what each first box's canvas leads to, nearest its entry first. Nothing behind a
+  -- list, and no name that is on the map already.
   local more = {}
   local firsts = #items
   for p = 1, firsts do
     local par = items[p]
-    if par.area ~= home then
+    if par.area ~= home and not par.list then
       local ex, ey = xyz(par.entry)
-      local found, list = {}, {}
+      local found, list, said = {}, {}, {}
       for _, id in ipairs(area_rooms(par.area)) do
         for _, w in ipairs(ways(id)) do
           if roomExists(w.to) and not skip(w.to) then
             local b = getRoomArea(w.to)
             if b ~= aid and b ~= par.area and b ~= home and not shown[b] and not found[b] then
               local vx, vy = xyz(id)
+              local name = elro.area_label(w.to) or "?"
               found[b] = true
-              list[#list + 1] = { area = b, entry = w.to, depth = 2, parent = p,
-                via = id, vdx = w.dx, vdy = w.dy, dist = len(vx - ex, vy - ey) }
+              if not names[name] and not said[name] then
+                said[name] = true
+                list[#list + 1] = { area = b, entry = w.to, depth = 2, parent = p, name = name,
+                  via = id, vdx = w.dx, vdy = w.dy, dist = len(vx - ex, vy - ey) }
+              end
             end
           end
         end
@@ -234,7 +373,7 @@ function T.layout(aid)
       table.sort(list, function(a, b) if a.dist ~= b.dist then return a.dist < b.dist end return a.entry < b.entry end)
       for i, c in ipairs(list) do
         if i <= T.MAX_CHILDREN then
-          shown[c.area] = true
+          shown[c.area], names[c.name] = true, true
           items[#items + 1] = c
         end
       end
@@ -254,6 +393,7 @@ function T.layout(aid)
     if b.more then fill, border, text = { 55, 60, 75 }, { 90, 95, 110 }, { 220, 225, 235 } end
     local shapes = {}
     for _, l in ipairs(lines) do
+      for i = 1, #l - 3, 2 do leads[#leads + 1] = { l[i], l[i + 1], l[i + 2], l[i + 3], b.z } end
       shapes[#shapes + 1] = { points = l, under = true, width = 0.05, dash = b.depth > 1,
         color = b.depth == 1 and { 150, 175, 220, 200 } or { 120, 135, 170, 170 } }
     end
@@ -280,32 +420,66 @@ function T.layout(aid)
     if not b.more then T.items[aid][id] = { area = it.area, entry = it.entry, name = name, door = it.doors and it.doors[1] and it.doors[1].room } end
   end
 
-  for i, it in ipairs(items) do
+  -- the way out of a door is kept free for its own box
+  for _, it in ipairs(items) do
+    for _, d in ipairs(it.doors or {}) do
+      if len(d.dx, d.dy) > 1e-9 then
+        leads[#leads + 1] = { d.x, d.y, d.x + d.dx * T.EXIT_LEG, d.y + d.dy * T.EXIT_LEG, d.z, it }
+      end
+    end
+  end
+
+  -- a list needs the most room, so it goes first
+  for _, rows in ipairs(lists) do
+    local count, w = {}, T.CELL
+    for _, it in ipairs(rows) do count[it.name] = (count[it.name] or 0) + 1 end
+    for _, it in ipairs(rows) do
+      it.row = it.name
+      if count[it.name] > 1 then
+        -- several maps of one area: the room each way leads to tells them apart
+        local room = (getRoomName(it.entry) or ""):gsub("^[Tt]he ", ""):gsub("^[Aa]n? ", "")
+        it.row = it.name .. ": " .. room
+      end
+      if #it.row > T.ROW_CHARS then it.row = it.row:sub(1, T.ROW_CHARS - 2):gsub("%s+$", "") .. ".." end
+      w = math.min(T.ROW_MAX, math.max(w, (#it.row * 0.33 + 0.4) * T.ROW))
+    end
+    local d, pitch = rows[1].doors[1], T.ROW + T.MARGIN
+    local whole = { w = w, h = #rows * pitch - T.MARGIN, z = d.z }
+    whole.x, whole.y = place(whole.w, whole.h, d.x, d.y, 0, 0, d.z, { { d.x, d.y, d.x, d.y } }, nil, 0.1)
+    local tx, ty = edge_towards(whole, d.x, d.y)
+    placed[#placed + 1] = whole
+    for i, it in ipairs(rows) do
+      it.box = { text = it.row, name = it.name, tip = getRoomName(it.entry), depth = 1, col = colour_of(it.entry), w = w, h = T.ROW, z = d.z,
+        x = whole.x, y = whole.y + whole.h / 2 - T.ROW / 2 - (i - 1) * pitch }
+      send(it, it.box, i == 1 and { { d.x, d.y, tx, ty } } or {})
+    end
+  end
+
+  local function start(d)
+    if len(d.dx, d.dy) < 1e-9 then return { d.x, d.y, d.x, d.y } end
+    return { d.x + d.dx * T.EXIT_LEG, d.y + d.dy * T.EXIT_LEG, d.x, d.y }
+  end
+  for i, it in ipairs(items) do if not it.list then
     local isHome = it.area == home
-    -- the entry room's own area: a canvas may hold several
-    local name = isHome and elro.area_title(home) or elro.area_label(it.entry) or "?"
+    local name = it.name
     local tag = it.depth == 1 and not isHome and elro.starter and elro.starter.flag and elro.starter.flag(it.area)
     local w, h = box_size(name, it.depth, isHome)
     local b = { text = name, tip = tag and tag.tip, depth = it.depth, home = isHome, col = colour_of(it.entry), w = w, h = h }
     local lines = {}
     if it.depth == 1 then
-      local sx, sy, cnt = 0, 0, 0
+      local sx, sy, cnt, starts = 0, 0, 0, { item = it }
       b.z = it.doors[1].z
       for _, d in ipairs(it.doors) do
-        if d.z == b.z then sx, sy, cnt = sx + d.x, sy + d.y, cnt + 1 end
-      end
-      b.x, b.y = place(w, h, sx / cnt, sy / cnt, it.dx, it.dy, b.z)
-      for _, d in ipairs(it.doors) do
         if d.z == b.z then
-          if len(d.dx, d.dy) > 1e-9 then
-            local bx, by = d.x + d.dx * T.EXIT_LEG, d.y + d.dy * T.EXIT_LEG
-            local tx, ty = edge_towards(b, bx, by)
-            lines[#lines + 1] = { d.x, d.y, bx, by, tx, ty }
-          else
-            local tx, ty = edge_towards(b, d.x, d.y)
-            lines[#lines + 1] = { d.x, d.y, tx, ty }
-          end
+          sx, sy, cnt = sx + d.x, sy + d.y, cnt + 1
+          starts[cnt] = start(d)
         end
+      end
+      b.x, b.y = place(w, h, sx / cnt, sy / cnt, it.dx, it.dy, b.z, starts)
+      for _, s in ipairs(starts) do
+        local tx, ty = edge_towards(b, s[1], s[2])
+        if s[1] == s[3] and s[2] == s[4] then lines[#lines + 1] = { s[1], s[2], tx, ty }
+        else lines[#lines + 1] = { s[3], s[4], s[1], s[2], tx, ty } end
       end
     else
       local pb = items[it.parent].box
@@ -318,7 +492,8 @@ function T.layout(aid)
       dx, dy = norm(dx, dy)
       local ax, ay = edge(pb, dx, dy)
       b.z = pb.z
-      b.x, b.y = place(w, h, ax, ay, dx, dy, b.z)
+      b.x, b.y = place(w, h, ax, ay, dx, dy, b.z, { { pb.x, pb.y } }, pb)
+      ax, ay = edge_towards(pb, b.x, b.y)
       local tx, ty = edge_towards(b, ax, ay)
       lines[1] = { ax, ay, tx, ty }
     end
@@ -333,7 +508,8 @@ function T.layout(aid)
       if len(dx, dy) < 1e-9 then dx, dy = 0, -1 end
       local ax, ay = edge(b, dx, dy)
       local tb = { text = tag.text, name = name, tip = tag.tip, depth = 2, tag = true, col = tag.col, w = tw, h = th, z = b.z }
-      tb.x, tb.y = place(tw, th, ax, ay, dx, dy, b.z)
+      tb.x, tb.y = place(tw, th, ax, ay, dx, dy, b.z, { { b.x, b.y } }, b)
+      ax, ay = edge_towards(b, tb.x, tb.y)
       local tx, ty = edge_towards(tb, ax, ay)
       placed[#placed + 1] = tb
       send(it, tb, { { ax, ay, tx, ty } })
@@ -347,12 +523,13 @@ function T.layout(aid)
       local mw, mh = box_size(mtext, 2)
       local mb = { text = mtext, depth = 2, more = more[it.parent], col = { 90, 95, 110 }, w = mw, h = mh, z = pb.z }
       local ax, ay = edge(pb, 0, -1)
-      mb.x, mb.y = place(mw, mh, ax, ay, 0, -1, mb.z)
+      mb.x, mb.y = place(mw, mh, ax, ay, 0, -1, mb.z, { { pb.x, pb.y } }, pb)
+      ax, ay = edge_towards(pb, mb.x, mb.y)
       placed[#placed + 1] = mb
       local tx, ty = edge_towards(mb, ax, ay)
       send(it, mb, { { ax, ay, tx, ty } })
     end
-  end
+  end end
   T.prune_menus()
 end
 
