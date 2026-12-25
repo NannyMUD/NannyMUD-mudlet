@@ -23,6 +23,26 @@ function elro.real_area(id)
   return elro.canvas_base(elro.areaName(getRoomArea(id)))
 end
 
+-- an area by its own name, whatever maps its rooms are drawn on: its name and its rooms, or nil.
+-- part: a part of the name will do, if only one area has it
+function elro.rooms_of_area(name, part)
+  local want, byArea = name:lower(), {}
+  for id in pairs(getRooms() or {}) do
+    local a = id ~= elro.OFF_ROOM and id ~= elro.FRONTIER_ROOM and elro.real_area(id)
+    if a then
+      byArea[a] = byArea[a] or {}
+      table.insert(byArea[a], id)
+    end
+  end
+  local hit, many
+  for a, rooms in pairs(byArea) do
+    local l = a:lower()
+    if l == want then return a, rooms end
+    if part and l:find(want, 1, true) then hit, many = a, hit ~= nil end
+  end
+  if hit and not many then return hit, byArea[hit] end
+end
+
 -- ---- the player's own name for a canvas ---------------------------------------
 -- [area] = the name its canvas shows. cs_areas and cs_areas_swap translate it back, so only
 -- what a player reads has it: the game never says what an island is called.

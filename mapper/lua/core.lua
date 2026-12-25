@@ -6979,30 +6979,9 @@ function elro.find_area(name)
   return nil
 end
 
--- mapgoto <area>: walk to the nearest room of that area. "Nearest" is over the lowest-id
--- rooms only, capped at elro.gotoScan: each candidate costs a whole-map getPath.
-function elro.goto_area(name)
-  local aid, nm, amb = elro.find_area(name)
-  if amb then
-    cecho("\n<yellow>[elro]: '" .. name .. "' is ambiguous: " .. table.concat(amb, ", ") .. "\n<reset>")
-    return
-  end
-  if not aid then
-    cecho("\n<red>[elro]: no area matching '" .. name .. "'.\n<reset>") return
-  end
-  if not elro.current then
-    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
-  end
-  if roomExists(elro.current) and getRoomArea(elro.current) == aid then
-    cecho("\n<green>[elro]: already in '" .. nm .. "'.\n<reset>") return
-  end
-  local rooms = {}
-  for _, r in ipairs(elro.cs_area_rooms(aid)) do
-    if roomExists(r) then rooms[#rooms + 1] = r end
-  end
-  if #rooms == 0 then
-    cecho("\n<red>[elro]: area '" .. nm .. "' has no rooms.\n<reset>") return
-  end
+-- the room of `rooms` fewest steps away, and the steps. Only the lowest ids are tried, capped at
+-- elro.gotoScan: each candidate costs a whole-map getPath.
+local function nearest_room(rooms)
   table.sort(rooms)
   local best, bestLen, tried = nil, math.huge, 0
   for _, r in ipairs(rooms) do
@@ -7014,6 +6993,63 @@ function elro.goto_area(name)
         if n < bestLen then best, bestLen = r, n end
       end
     end
+  end
+  return best, bestLen
+end
+
+-- mapgoto <area>: walk to the nearest room of that area, also one merged into another's map
+function elro.goto_area(name)
+  local aid, nm, amb = elro.find_area(name)
+  local want = name:lower()
+  local exact = aid and (nm:lower() == want or elro.area_title(aid):lower() == want)
+  local own, ownRooms
+  if not exact then
+    own, ownRooms = elro.rooms_of_area(name, not aid and not amb)
+    if own then aid, nm, amb = nil, own, nil end
+  end
+  if amb then
+    cecho("\n<yellow>[elro]: '" .. name .. "' is ambiguous: " .. table.concat(amb, ", ") .. "\n<reset>")
+    return
+  end
+  if not aid and not own then
+    cecho("\n<red>[elro]: no area matching '" .. name .. "'.\n<reset>") return
+  end
+  if not elro.current then
+    cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
+  end
+  local rooms, there = ownRooms or {}, nil
+  if own then
+    there = roomExists(elro.current) and elro.real_area(elro.current) == own
+  else
+    -- by the area's own name, the rooms merged into its map do not count
+    local all, mine = {}, {}
+    for _, r in ipairs(elro.cs_area_rooms(aid)) do
+      if roomExists(r) then
+        all[#all + 1] = r
+        if elro.real_area(r) == nm then mine[#mine + 1] = r end
+      end
+    end
+    local only = nm:lower() == want and #mine > 0
+    rooms = only and mine or all
+    if roomExists(elro.current) then
+      local home = elro.real_area(elro.current) == nm
+      there = getRoomArea(elro.current) == aid and (not only or home)
+      if elro.merge == nil then elro.load_merge() end
+      -- in the part of it merged into another's map
+      if home and nm:lower() == want and elro.merge[nm] == elro.areaName(getRoomArea(elro.current)) then there = true end
+    end
+  end
+  if there then
+    cecho("\n<green>[elro]: already in '" .. nm .. "'.\n<reset>") return
+  end
+  if #rooms == 0 then
+    cecho("\n<red>[elro]: area '" .. nm .. "' has no rooms.\n<reset>") return
+  end
+  local best, bestLen = nearest_room(rooms)
+  if not best and exact and nm:lower() == want then
+    -- a piece no way leads to kept the area's map; the rest may be on another's
+    local _, rest = elro.rooms_of_area(name)
+    best, bestLen = nearest_room(rest or {})
   end
   if not best then
     cecho("\n<red>[elro]: no known path into '" .. nm .. "'.\n<reset>") return

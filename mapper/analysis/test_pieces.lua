@@ -260,5 +260,32 @@ build(ROOMS, EDGES)
 eq(elro.find_area("wor"), getAreaTable()["world"], "part of a name finds the area, not 'several match'")
 eq(elro.find_area("ravine"), getAreaTable()["world: a deep ravine"], "a piece is found by its room")
 
+print("walking to a merged area")
+build({ { 1, "world" }, { 2, "world" }, { 30, "ann" }, { 31, "ann" }, { 40, "bob" }, { 41, "bob" }, { 90, "bob", "an attic" } },
+      { { 1, 2, "east" }, { 2, 30, "east" }, { 30, 31, "east" }, { 31, 40, "east" }, { 40, 41, "east" } })
+elro.merge_label(40, 31)
+eq(canvas(40), "ann", "bob is drawn on ann's map")
+local walked, said
+local keepPath, keepWalk, keepEcho = getPath, elro.walk_steps, cecho
+elro.walk_steps = function(_, path) walked = tonumber(path[#path]) end
+cecho = function(s) said = s end
+-- the rooms are one row, 90 apart from it
+getPath = function(a, b)
+  local at = { [1] = 1, [2] = 2, [30] = 3, [31] = 4, [40] = 5, [41] = 6 }
+  if not at[a] or not at[b] then return false end
+  speedWalkDir, speedWalkPath = {}, {}
+  for i = 1, math.abs(at[a] - at[b]) do speedWalkPath[i] = b end
+  return true
+end
+local function go(from, name) walked, said = nil, nil elro.current = from elro.goto_area(name) return walked end
+eq(go(1, "bob"), 40, "a merged area is found by its own name")
+eq(go(1, "BOB"), 40, "...in any case")
+eq(go(41, "bob"), nil, "...and standing in it, nothing walks")
+eq(said and said:find("already in 'bob'", 1, true) ~= nil, true, "...and it says so")
+eq(go(41, "ann"), 31, "from the merged area, the map's own area is a walk away")
+eq(go(1, "ann"), 30, "...and from elsewhere its own rooms are the target")
+eq(go(1, "nowhere"), nil, "an unknown name walks nowhere")
+getPath, elro.walk_steps, cecho = keepPath, keepWalk, keepEcho
+
 print(string.format("test_pieces: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)
