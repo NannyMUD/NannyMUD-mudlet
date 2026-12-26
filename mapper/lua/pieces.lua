@@ -249,6 +249,18 @@ if type(addMapEvent) == "function" and type(registerAnonymousEventHandler) == "f
   end)
 end
 
+-- the recorded ways as { from, to }; read once for a whole recompute_areas, which sets and clears elro.waysNow
+function elro.recorded_ways()
+  if elro.waysNow then return elro.waysNow end
+  if elro.smap == nil then elro.load_smap() end
+  local out = {}
+  for k in pairs(elro.smap or {}) do
+    local a, b = k:match("^(%d+):(%d+)$")
+    if a then out[#out + 1] = { tonumber(a), tonumber(b) } end
+  end
+  return out
+end
+
 -- a set of rooms joined pairwise; the lowest id is a group's root, in whatever order they come
 local function joiner()
   local parent = {}
@@ -261,6 +273,9 @@ local function joiner()
     return a
   end
   return find, function(a, b)
+    -- most exits join two rooms already joined
+    local pa, pb = parent[a], parent[b]
+    if pa == b or pb == a or (pa and pa == pb) then return end
     a, b = find(a), find(b)
     if a < b then parent[b] = a elseif b < a then parent[a] = b end
   end
@@ -306,9 +321,8 @@ function elro.join_islands(eff, placed, recs, joined)
     end
   end
   local docks = {}
-  for k in pairs(elro.smap) do
-    local a, b = k:match("^(%d+):(%d+)$")
-    a, b = tonumber(a), tonumber(b)
+  for _, w in ipairs(elro.recorded_ways()) do
+    local a, b = w[1], w[2]
     if a and real(a) and real(b) then join(a, b)
     elseif a and boat[a] and real(b) then docks[b] = true
     elseif a and boat[b] and real(a) then docks[a] = true end
@@ -379,6 +393,7 @@ end
 function elro.split_pieces(eff, placed, recs, areaNames, host)
   if elro.splitPieces == false then return end
   local find, join = joiner()
+  local ways = elro.recorded_ways()
   for id, rec in pairs(recs) do
     local e = eff[id]
     for _, v in pairs(rec.ex) do
@@ -386,9 +401,8 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
     end
   end
   if elro.smap == nil then elro.load_smap() end
-  for k in pairs(elro.smap or {}) do
-    local a, b = string.match(k, "^(%d+):(%d+)$")
-    a, b = tonumber(a), tonumber(b)
+  for _, w in ipairs(ways) do
+    local a, b = w[1], w[2]
     if a and b and eff[a] and eff[a] == eff[b] then join(a, b) end
   end
 
@@ -406,9 +420,8 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
       if merged[v] == sa then mjoin(id, v) end
     end
   end
-  for k in pairs(elro.smap or {}) do
-    local a, b = string.match(k, "^(%d+):(%d+)$")
-    a, b = tonumber(a), tonumber(b)
+  for _, w in ipairs(ways) do
+    local a, b = w[1], w[2]
     if a and b and merged[a] and merged[a] == merged[b] then mjoin(a, b) end
   end
   local msize, mmain = {}, {}            -- [root] = rooms, [area] = the root of its biggest piece
@@ -435,9 +448,8 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
       for _, v in pairs(rec.ex) do way(v, id) end
     end
   end
-  for k in pairs(elro.smap or {}) do
-    local a, b = string.match(k, "^(%d+):(%d+)$")
-    a, b = tonumber(a), tonumber(b)
+  for _, w in ipairs(ways) do
+    local a, b = w[1], w[2]
     if a and b then way(a, b) way(b, a) end
   end
   local apart = {}                       -- [room] = its area: merged, but left on the area's own map
@@ -531,10 +543,7 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
     for id, rec in pairs(recs) do
       for _, v in pairs(rec.ex) do way(id, v) end
     end
-    for k in pairs(elro.smap or {}) do
-      local a, b = string.match(k, "^(%d+):(%d+)$")
-      if a then way(tonumber(a), tonumber(b)) end
-    end
+    for _, w in ipairs(ways) do way(w[1], w[2]) end
   end
   host = host or {}
   for r, votes in pairs(small) do

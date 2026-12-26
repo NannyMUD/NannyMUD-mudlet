@@ -37,10 +37,13 @@ end
 -- the rooms on each canvas, and the pairs of areas with ways in both directions, as they are
 -- without the automatic joins
 local function measure(rooms)
-  local base, size, out, ok, links = {}, {}, {}, {}, {}
+  local base, size, out, ok, links, known = {}, {}, {}, {}, {}, {}
   elro.autoLive = NONE
   for id, rec in pairs(rooms) do
-    local a = elro.resolve_area(rec.sarea, rec.mh)
+    -- most rooms have no hint of their own, so their area says it all
+    local plain, sa = (rec.mh or "") == "", rec.sarea
+    local a = plain and known[sa] or elro.resolve_area(sa, rec.mh)
+    if plain then known[sa] = a end
     if ok[a] == nil then ok[a] = joinable(a) end
     if ok[a] then base[id] = a end
   end
@@ -57,11 +60,7 @@ local function measure(rooms)
   for id, rec in pairs(rooms) do
     if base[id] then for _, v in pairs(rec.ex) do link(id, v) end end
   end
-  if elro.smap == nil then elro.load_smap() end
-  for k in pairs(elro.smap or NONE) do
-    local a, b = k:match("^(%d+):(%d+)$")
-    link(tonumber(a), tonumber(b))
-  end
+  for _, w in ipairs(elro.recorded_ways()) do link(w[1], w[2]) end
   for a, t in pairs(out) do
     for b in pairs(t) do if a < b and out[b] and out[b][a] then links[#links + 1] = { a, b } end end
   end

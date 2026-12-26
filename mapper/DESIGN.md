@@ -338,6 +338,8 @@ it needs nothing from Mudlet and the unjoined pieces no longer have to be packed
   move whole areas while exploring. A group is dropped and chosen again only at 1.2 times the limit, or
   when an area in it is pinned. Undoing a merge with this on pins the area too, or it would join
   again at once; `mapunmerge all` does not pin, since it is there to hand the choice to the rule.
+- A part of a joined or merged area that no way joins to the rest has the area's own map. `onRoom` has to
+  keep a room there on that map (`apart`), or walking in moves it to the host and a relayout moves it back.
 - Merging is on the label's menu, undoing on the room's: a merged area has no label left to click.
   Undoing there pins the area (`hintIgnore`), because dropping the player's merge alone could leave a
   hint or its island drawing it on the same canvas. Neither is offered for the world map, where one
@@ -453,8 +455,10 @@ area is read one level at a time.
 
 The flat pack uses stacking as its fallback (`vertDeclineStack`, default on): a floor it would
 decline goes on its own level over its stair instead of off to the shelf, where nothing tied it
-to its stair in 2D and the 3D map drew a line across the whole map to it. Beyond such a floor
-every stair changes level, since a flat dock there would be judged against level 0's rooms. A
+to its stair in 2D and the 3D map drew a line across the whole map to it. Such a level is a
+plane of its own (`planes`): floors beyond it dock beside their stairs there, judged against that
+level's rooms alone. Before, every stair beyond it changed level, so the way up from a valley under the
+map came out on level 0 among rooms it has nothing to do with. A
 stacked floor records positions only, never cells, so it cannot block a flat dock on level 0.
 The census judges each level as its own plane; without that, a floor stacked over level 0
 counted as dozens of collisions (pendant_loop showed 36).
@@ -478,7 +482,19 @@ NannyMUD's own parts (starter map, landmarks, shipped hints, hubs, text triggers
 `elro.nanny()`. The address alone does not settle it, as some play through another one, so a
 message only NannyMUD sends does too, and the map remembers it.
 
+### Stair lines that cross
+
+Each group keeps the lines of its docked stairs (`G.runs`). `vert_ray` looks for a spot whose line, and
+whose floor's corridors, cross none of them, at every angle and length allowed, and only then takes the
+best spot of any kind. A preference and not a rule: a crossing is easier to read than a floor sent to
+another level.
+
 ### Typed exits between rooms of one canvas (render.draw_special)
+
+Mudlet reads `in` and `out` as its own directions even when the room has a typed exit by that name, and
+refuses the line. Those are drawn as pictures at the end of the drawing round (`elro.typed_lines`),
+unless the pair already has a line. Adding a real `in` or `out` exit would have been shorter, but
+drawing may not change exits.
 
 A recorded special exit (`enter hut`) never enters the layout graph: its source gets a letter
 glyph and Mudlet's own special exit routes speedwalks through it, and that was all the map
@@ -1089,3 +1105,26 @@ Everything that builds its own fixtures still runs in the export — 10 of the 1
 than failing, so a clone gets a real suite instead of a red tree.
 
 `tools/build-package.sh` produces the `.mpackage` and never included `analysis/` anyway.
+
+### Outlines of the levels above and below (regions.lua `ghosts`)
+
+Mudlet's rings for other levels do not say whose they are. With `maplevels on` every level gets the
+outlines of the areas one up and one down, dashed and faint, under everything else. A piece under its
+own area has one too: without it, half a floor shows as loose rings. Only the largest piece of an area gets
+a name, and names go last so the viewed level's own have first pick of the room. Mudlet has no call to
+change the level alone, so a click on the name centres the view on a room there. All an area has on one
+level is one picture: a large map had 87 of these, and a round's time goes by how many labels it makes.
+
+### Drawing rounds (core.lua `start_round`, mapdraw.lua `M.begin` / `M.commit`)
+
+Borders, patches and boxes of a map are one round. Known steps cost under a millisecond, but a round after
+each new room, and the one after a relayout, held up the game for 130 to 250 ms, 360 on the world map.
+
+- The round runs in a coroutine, `DRAW_SLICE` at a time, with pauses at `elro.draw_tick`. Nothing on the map
+  changes until it is all worked out, so a round under way is not seen. For the same reason a backdrop is
+  a moment behind the rooms after a relayout.
+- `M.commit` changes only drawings whose picture, place or tooltip came out different. Mudlet draws labels
+  by number and gives a new one the lowest free number, so one that changes takes its old number, and
+  unseen labels hold the free numbers below it.
+- One asked for while another runs follows it; starting over each time would never finish while the player
+  walks. Only a relayout, which moves the rooms, starts it over.

@@ -63,9 +63,11 @@ do
   end
 end
 
--- side by side: a cellar with no room beside its stair goes a level down, and what is up again from
--- it is back on level 0, where a later floor must see it
-do
+-- side by side: a cellar with no room beside its stair goes a level down, and what is up again from it
+-- docks beside it there; with no room there either it is back on level 0, where a later floor must see it
+for _, cap in ipairs({ elro.TUNE.vertScaleCap, 0 }) do
+  local had = elro.TUNE.vertScaleCap
+  elro.TUNE.vertScaleCap = cap
   reset_map() ; AID = addAreaName("again")
   local hall, spot = {}, {}
   for x = 0, 4 do
@@ -99,7 +101,12 @@ do
   local groups = elro.vert_assemble(comps, lcs, adj, compOf)
   eq(#groups, 1, "again: one group")
   eq(elro._vertZ[1], -1, "the cellar is a level down")
-  eq(elro._vertZ[20], 0, "up again from it is level 0")
+  eq(elro._vertZ[20], cap > 0 and -1 or 0, "up again from it, cap " .. cap)
+  if cap > 0 then
+    local x1, y1 = at(groups[1], 2)
+    local x2, y2 = at(groups[1], 20)
+    eq(y2 > y1 and math.abs(x2 - x1) + math.abs(y2 - y1) <= 9, true, "...beside its stair")
+  end
   local seen, clash = {}, nil
   for r in pairs(compOf) do
     local x, y, z = at(groups[1], r)
@@ -108,6 +115,7 @@ do
     seen[k] = r
   end
   eq(clash, nil, "no two rooms share a cell")
+  elro.TUNE.vertScaleCap = had
 end
 
 -- one stair: the upper floor one level up, its stair room straight over the other end

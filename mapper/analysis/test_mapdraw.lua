@@ -211,6 +211,72 @@ for text, want in pairs({ ["sm\195\182rg\195"] = "sm\195\182rg", ["r\228ksm"] = 
   local doc = elro.mapdraw.svg({ { closed = true, points = { 0, 0, 4, 0, 4, 1, 0, 1 }, text = text } })
   check("text made readable", doc:match(">([^<]*)</text>") == want, doc:match(">([^<]*)</text>"))
 end
+-- ---- rounds: only what came out different is made again ----
+do
+  setMapLabelClickCallback = setter("click")
+  reset() ; M.forget()
+  local creates = 0
+  function createMapImageLabel(aid, path, x, y, z, w, h, zoom, onTop)
+    local id = 0
+    while labels[id] do id = id + 1 end
+    labels[id] = { X = x, Y = y, onTop = onTop } ; creates = creates + 1
+    return id
+  end
+  local function spec(n) return { z = 0, shapes = { { points = { n, 0, n + 1, 1 }, under = true } } } end
+  local function order()
+    local at, out = {}, {}
+    for id in pairs(labels) do at[#at + 1] = id end
+    table.sort(at)
+    for i, id in ipairs(at) do out[i] = tostring(labels[id].Name) end
+    return table.concat(out, " ")
+  end
+  local function round(want)
+    local r = M.begin(5)
+    M.round = r
+    M.sweep(5, "^d")
+    for _, w in ipairs(want) do M.add(5, "d" .. w[1], spec(w[2])) end
+    M.round = nil
+    M.commit(r, function() end)
+    local out = {}
+    for i, w in ipairs(want) do out[i] = "elro:d" .. w[1] .. ":under" end
+    return table.concat(out, " ")
+  end
+  local first = { { 1, 1 }, { 2, 2 }, { 3, 3 }, { 4, 4 } }
+  check("a round puts its drawings on in order", round(first) == order(), order())
+  creates = 0
+  round(first)
+  check("the same again makes nothing", creates == 0, creates)
+  first[2][2] = 7
+  check("one changed is made again in its place", round(first) == order() and creates == 1, creates .. ": " .. order())
+  math.randomseed(3)
+  local bad = 0
+  for _ = 1, 300 do
+    local want, used = {}, {}
+    for _ = 1, math.random(0, 9) do
+      local n = math.random(1, 12)
+      if not used[n] then used[n] = true want[#want + 1] = { n, math.random(1, 2) } end
+    end
+    if round(want) ~= order() then bad = bad + 1 end
+  end
+  check("any round after any other leaves its drawings in order and nothing else", bad == 0, bad)
+  -- a round cut short before the lit pictures: the next one makes the drawing again, with its picture
+  M.forget() reset()
+  local lit = { z = 0, clickable = true, shapes = { { points = { 0, 0, 1, 1 }, under = true } } }
+  local function once(tick)
+    local r = M.begin(5)
+    M.round = r
+    M.add(5, "lit", lit)
+    M.round = nil
+    return pcall(M.commit, r, tick)
+  end
+  local function hovers() local n = 0 for _, l in pairs(labels) do if l.hover then n = n + 1 end end return n end
+  once(function() if next(labels) then error("stop") end end)
+  M.items[5].lit.sig = nil
+  once(function() end)
+  check("a drawing left without its lit picture gets it in the next round", hovers() == 1, hovers())
+  M.forget()
+end
+
 
 print(fails == 0 and "all mapdraw checks pass" or (fails .. " mapdraw checks FAILED"))
 os.exit(fails == 0 and 0 or 1)

@@ -11,6 +11,7 @@ local function eq(got, want, what)
   end
 end
 
+local auto_on = elro.auto_on
 local MAPUD, said = {}, ""
 _G.setMapUserData = function(k, v) MAPUD[k] = v end
 _G.getMapUserData = function(k) return MAPUD[k] or "" end
@@ -141,6 +142,31 @@ forget() ; redo()
 eq(on("a1") ~= on("b1"), true, "...kept in the map")
 elro.cmd_automerge("on")
 eq(on("a1"), on("b1"), "and on again")
+
+print("walking into a part that no way joins")
+for _, how in ipairs({ "by itself", "by hand" }) do
+  start(30)
+  area("world", 6) ; area("a1", 8) ; area("b1", 5)
+  way("a1", "b1")
+  -- two more rooms of b1, reached from the world alone
+  local far = nextId ; last.b1 = nil ; area("b1", 2)
+  setExit(last.world, far, "south") ; setExit(far, last.world, "north")
+  if how == "by hand" then elro.auto_on = function() return false end ; elro.load_merge() ; elro.merge = { b1 = "a1" } ; elro.save_merge() end
+  redo()
+  eq(on("b1"), "a1", how .. ": the joined part is on the host's map")
+  local own = getRoomArea(far)
+  eq(own ~= getRoomArea(first.b1) and own ~= getRoomArea(1), true, how .. ": the other part has its own")
+  elro.current = last.world
+  elro.onRoom(far, last.world, "south", "b1 far", "b1", "north,east", "")
+  eq(getRoomArea(far), own, how .. ": ...which walking in keeps")
+  elro.onRoom(far + 1, far, "east", "b1 far 2", "b1", "west,east", "")
+  eq(getRoomArea(far + 1), own, how .. ": ...and the next step")
+  elro.onRoom(far + 2, far + 1, "east", "b1 far 3", "b1", "west", "")
+  eq(getRoomArea(far + 2), own, how .. ": ...and a room found there")
+  redo()
+  eq(getRoomArea(far + 2), own, how .. ": a relayout agrees")
+  elro.auto_on = auto_on
+end
 
 print(string.format("%d checks, %d failed", checks, fail))
 os.exit(fail == 0 and 0 or 1)

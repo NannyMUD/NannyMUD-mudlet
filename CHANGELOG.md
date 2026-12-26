@@ -8,6 +8,13 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have. (`maphelp mapvert`)
+- With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below'. Click the name to look at that level. (`maphelp maplevels`)
+- An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map. (`maphelp mapglyphs`)
+- The dashed lines of two stairs next to each other no longer cross where there is room to avoid it. (`maphelp mapvert`)
+- The stairs up from a floor drawn on a level of its own stay beside it there, and no longer come out in the middle of the map above it. (`maphelp mapvert`)
+- Exploring no longer makes the game hang for a moment: borders, floor patches and boxes are worked out in the background, and only those that changed are drawn again. (`maphelp mapborders`)
+- A part of a merged area that no way joins to the rest keeps its own map when you walk into it. (`maphelp mapmerge`)
 - Small areas are drawn together with the areas they lead to, up to 500 rooms on a map, so passing through a few of them no longer changes the map each time. 'mapunmerge <area>' takes one out, 'mapautomerge off' turns it off, and 'mapunmerge all' undoes your own merges so that areas join by themselves. (`maphelp mapautomerge`)
 - A way the game does not report, such as crawling through a hole, is noted to the room it leads to and no longer to the one after it, and once kept the map follows you through it. One you kept before is put right the next time you walk it and take a step further. (`maphelp maphidden`)
 - More floors sit beside their stairs: one with no room right there may now be up to three times as far off, on a longer dashed line, before it goes on its own level. 'maprelayout all' redraws the maps you have. (`maphelp mapvert`)

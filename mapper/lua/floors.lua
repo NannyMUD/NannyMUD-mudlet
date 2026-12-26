@@ -149,6 +149,7 @@ function F.tag(level)
   return math.abs(level) .. (level > 0 and " up" or " down")
 end
 
+local function tick() if elro.draw_tick then elro.draw_tick() end end   -- a round may pause here (core.lua)
 local function native() return elro.mapdraw and elro.mapdraw.native() end
 
 function F.drop(aid)
@@ -195,7 +196,9 @@ local function patches(aid, rooms)
     local x, y, z = getRoomCoordinates(id)
     mark(z, x .. "," .. y)
   end
+  tick()
   local floors, far = F.find(rooms), {}
+  tick()
   for i, f in ipairs(floors) do
     if f.level ~= 0 then
       far[f.area] = math.max(far[f.area] or 0, math.abs(f.level))
@@ -204,6 +207,7 @@ local function patches(aid, rooms)
       for k in pairs(cells[i]) do mark(f.z, k) end
     end
   end
+  tick()
   local busy = busy_cells(aid, rooms)
   for _, f in ipairs(floors) do busy[f.z] = busy[f.z] or {} end
   for i, f in ipairs(floors) do
@@ -241,6 +245,7 @@ function F.forget() F.drawn, F.laid, F.state = {}, {}, nil end
 
 -- after a relayout or the switch: the canvases on screen and under the player drawn again
 function F.refresh()
+  if elro.draw_stop then elro.draw_stop() end
   for aid in pairs(F.drawn) do F.drop(aid) end
   F.laid = {}
   if not native() then return end

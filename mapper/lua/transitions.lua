@@ -39,6 +39,12 @@ end
 -- puts the boxes waiting for a map on it, a slice now and the rest in later ones
 local function pour(aid, queue)
   if T.queue[aid] ~= queue then return end   -- dropped, or laid out again, since
+  if elro.mapdraw.round then
+    -- only noted now; the round puts them on in slices of its own
+    for _, q in ipairs(queue) do elro.mapdraw.add(aid, q[1], q[2]) end
+    T.queue[aid] = nil
+    return
+  end
   local t = os.clock()
   repeat
     queue.at = queue.at + 1
@@ -52,6 +58,7 @@ end
 for aid in pairs(type(setMapAreaPart) == "function" and T.part or {}) do setMapAreaPart(aid, nil) end
 T.part = nil
 
+local function tick() if elro.draw_tick then elro.draw_tick() end end   -- a round may pause here (core.lua)
 local DIRS = {
   north = { 0, 1 }, south = { 0, -1 }, east = { 1, 0 }, west = { -1, 0 },
   northeast = { 0.7071, 0.7071 }, northwest = { -0.7071, 0.7071 },
@@ -188,10 +195,15 @@ end
 local function gather(aid, rooms)
   -- the ways back, one gold box each with nothing behind it: the world, and the hubs unless this is one
   local hub = elro.is_hub(elro.areaName(aid) or "")
-  local function home(b) return b == world_id() or (not hub and elro.is_hub(elro.areaName(b) or "")) end
+  local world, homes = world_id(), {}
+  local function home(b)
+    if homes[b] == nil then homes[b] = b == world or (not hub and elro.is_hub(elro.areaName(b) or "")) end
+    return homes[b]
+  end
   -- first level: a box per canvas entered and per cluster of its doors
   local items, shown, byKey = {}, {}, {}
   for _, id in ipairs(rooms) do
+    tick()
     local x, y, z = xyz(id)
     for _, w in ipairs(ways(id)) do
       if roomExists(w.to) and not skip(w.to) then
@@ -247,6 +259,7 @@ local function gather(aid, rooms)
 
   -- the areas merged onto a box's map: rows on it, unless they have a box here, and all in its tooltip
   for _, it in ipairs(items) do
+    tick()
     if not home(it.area) then
       local entered = elro.real_area(it.entry)
       local all, large = merged(area_rooms(it.area), it.name, entered)
@@ -268,11 +281,13 @@ local function gather(aid, rooms)
   local more = {}
   local firsts = #items
   for p = 1, firsts do
+    tick()
     local par = items[p]
     if not home(par.area) and not par.list then
       local ex, ey = xyz(par.entry)
       local found, list, said = {}, {}, {}
       for _, id in ipairs(area_rooms(par.area)) do
+        tick()
         for _, w in ipairs(ways(id)) do
           if roomExists(w.to) and not skip(w.to) then
             local b = getRoomArea(w.to)
@@ -370,6 +385,7 @@ function T.layout(aid)
       end
     end
   end
+  tick()
   local placed, leads = {}, {}   -- leads: the boxes' own lines, { x1, y1, x2, y2, z, item }
   -- what a box and its lines from `starts` would cover; `from` is the box its line leaves
   local function clutter(b, z, starts, from, limit)
@@ -469,6 +485,7 @@ function T.layout(aid)
     local best, bx, by = math.huge, ix, iy
     local r = 0
     while r <= T.SEARCH and r < best do
+      tick()
       local n = r == 0 and 1 or math.ceil(2 * math.pi * r / grain)
       for i = 0, n - 1 do
         local a = 2 * math.pi * i / n
@@ -724,6 +741,7 @@ end
 
 function T.clear_all()
   if not T.native() then return end
+  if elro.draw_stop then T.stopped = elro.draw_stop() or T.stopped end
   for aid in pairs(T.sent) do T.drop(aid) end
   -- also boxes from before a profile reset, in areas not shown since
   if not on() then elro.mapdraw.sweep_all("^t%d+$") end
@@ -751,6 +769,12 @@ function T.refresh()
   if on() and id then T.layout(getRoomArea(id)) end
   -- the area on screen may be another one
   if on() and T.shown and #area_rooms(T.shown) > 0 then T.layout(T.shown) end
+  -- a round given up for this leaves the other layers to draw
+  if T.stopped then
+    T.stopped = nil
+    if id then elro.canvas_show(getRoomArea(id)) end
+    if T.shown then elro.canvas_show(T.shown) end
+  end
 end
 
 -- the player moved: their map drawn if it has not been; one that grew is elro.canvas_grew's

@@ -902,6 +902,50 @@ function elro.draw_special(coord)
   return n
 end
 
+-- Mudlet takes a line only for a way whose name it does not read as a direction of its own, so a typed
+-- "in" or "out" gets none: these are drawn as pictures under the rooms, in the drawing round.
+local MUDLET_DIR = { ["in"] = true, out = true, i = true, o = true, up = true, down = true, u = true, d = true }
+elro.typedLaid = {}   -- [canvas] = rooms on it when its lines were drawn
+function elro.typed_lines(aid)
+  local M = elro.mapdraw
+  M.sweep(aid, "^typed:")
+  if elro.smap == nil then elro.load_smap() end
+  local rooms, n, pairs_ = {}, 0, {}
+  for _, id in pairs(getAreaRooms(aid) or {}) do rooms[id] = true ; n = n + 1 end
+  local function joined(a, b)      -- by a line of Mudlet's
+    for _, to in pairs(getRoomExits(a) or {}) do if to == b then return true end end
+    return false
+  end
+  for k, cmd in pairs(elro.smap) do
+    local a, b = string.match(k, "^(%d+):(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a and a ~= b and rooms[a] and rooms[b] and MUDLET_DIR[cmd:lower()] then
+      local back = elro.smap[b .. ":" .. a]
+      -- recorded both ways, it is drawn for the lower room's
+      if not (back and (a > b or not MUDLET_DIR[back:lower()])) and not joined(a, b) and not joined(b, a) then
+        pairs_[#pairs_ + 1] = { math.min(a, b), math.max(a, b) }
+      end
+    end
+  end
+  table.sort(pairs_, function(p, q) if p[1] ~= q[1] then return p[1] < q[1] end return p[2] < q[2] end)
+  local col = (elro.classColours and elro.classColours.special) or { 150, 150, 160 }
+  for _, p in ipairs(pairs_) do
+    elro.draw_tick()
+    if roomExists(p[1]) and roomExists(p[2]) then
+      local ax, ay, az = getRoomCoordinates(p[1])
+      local bx, by, bz = getRoomCoordinates(p[2])
+      local far = math.max(math.abs(ax - bx), math.abs(ay - by))
+      if far > 0 and far <= elro.specialMaxDraw then
+        for _, z in ipairs(az == bz and { az } or { az, bz }) do
+          M.add(aid, "typed:" .. p[1] .. ":" .. p[2] .. ":" .. z, { z = z, shapes = {
+            { points = { ax, ay, bx, by }, color = col, width = 0.035, dots = true, under = true } } })
+        end
+      end
+    end
+  end
+  elro.typedLaid[aid] = n
+end
+
 function elro.draw_residual(coord)
   if type(addCustomLine) ~= "function" or type(getRoomCoordinates) ~= "function"
      or type(getRoomExits) ~= "function" then return end

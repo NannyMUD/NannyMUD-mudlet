@@ -371,7 +371,7 @@ elro.drawCost[a15], elro.drawnAt[a15] = 0.1, os.clock()
 elro.onRoom(23, 22, "east", "the meadows", "mistral", "east,west", "")
 eq(waits[1] and waits[1] > 0.8, true, "a dearer map is redrawn less often")
 fire()
-elro.drawCost[a15] = 1
+elro.drawCost[a15] = 2
 elro.onRoom(24, 23, "east", "the meadows", "mistral", "east,west", "")
 eq(#waits, 1, "a map slow to draw waits for the relayout")
 -- a map coming on screen: every layer in one round, and only if something is out of date

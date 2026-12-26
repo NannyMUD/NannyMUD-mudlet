@@ -1767,6 +1767,25 @@ do
   ok(ok_, "draw_vertical_map survives the default path (" .. tostring(err) .. ")")
 end
 
+-- ---- 19. two stairs side by side: their lines do not cross ---------------
+do
+  local function crossings(order)
+    reset_map() ; AID = addAreaName("wires") ; elro.cs_reset()
+    for id = 1, 5 do room(id) end
+    link(1, 2, "east") ; link(2, 3, "east")
+    stair(order[1], 4) ; stair(order[2], 5)
+    local groups = elro.vert_assemble(scene({ { rooms = { 1, 2, 3 }, at = { [1] = { 0, 0 }, [2] = { 1, 0 }, [3] = { 2, 0 } } },
+      { rooms = { 4 }, at = { [4] = { 0, 0 } } }, { rooms = { 5 }, at = { [5] = { 0, 0 } } } }))
+    local G = groups[1]
+    local a, b, c, d = G.coord[order[1]], G.coord[4], G.coord[order[2]], G.coord[5]
+    if not (a and b and c and d) then return "a floor is not docked" end
+    local function side(p, q, r) return (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]) end
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+  end
+  eq(crossings({ 2, 3 }), false, "stairs up from neighbours do not cross")
+  eq(crossings({ 3, 2 }), false, "...nor in the other order")
+end
+
 -- the recorder installed for test 15 comes off here, after the last case that draws
 addCustomLine = realAdd
 elro._vertLinks = nil

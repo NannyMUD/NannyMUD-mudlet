@@ -1,11 +1,11 @@
 -- Drawings on the map from lists of shapes, as SVG map labels with callbacks, in a Mudlet that has them.
 -- M.add(area, id, { z, tooltip, clickable, menu, shapes, onClick(button), onDoubleClick(button) }), where a
--- shape is { points = {x1, y1, ...}, closed, radius, fill, color, width, dash, text, textColor, under }.
+-- shape is { points = {x1, y1, ...}, closed, radius, fill, color, width, dash, dots, text, textColor, under }.
 elro = elro or {}
 local M = elro.mapdraw or {}
 elro.mapdraw = M
 
-M.items = M.items or {}       -- [area] = { [id] = true } for the drawings on the map
+M.items = M.items or {}       -- [area] = { [id] = { seq, sig, labels } } for the drawings on the map
 M.found = M.found or {}       -- [area] = true once drawings from before a reload are in M.items
 M.byLabel = M.byLabel or {}   -- [area] = { [label id] = drawing id }
 M.mine = M.mine or {}         -- [area] = { [label] = true } for every label of the mapper's drawings
@@ -117,7 +117,8 @@ function M.svg(shapes, bounds)
     local fill, fillOpacity = paint(s.closed and s.fill or nil)
     local style = string.format('fill="%s" fill-opacity="%s" stroke="%s" stroke-opacity="%s" stroke-width="%s" stroke-linejoin="round"',
       fill, num(fillOpacity), stroke, num(strokeOpacity), num(width))
-    if s.dash then style = style .. string.format(' stroke-dasharray="%s %s"', num(4 * width), num(2 * width)) end
+    if s.dots then style = style .. string.format(' stroke-dasharray="%s %s"', num(width), num(2 * width))
+    elseif s.dash then style = style .. string.format(' stroke-dasharray="%s %s"', num(4 * width), num(2 * width)) end
     if s.closed then
       out[#out + 1] = string.format('<path d="%s" %s/>', rounded(s.points, s.radius or 0, to), style)
     else
@@ -163,17 +164,59 @@ local function write(doc, file)
   return path
 end
 
--- lit: the shapes drawn lit while the pointer is over the label, over the same bounds
-local function svg_label(aid, z, shapes, onTop, name, lit)
-  local bounds = M.bounds(shapes)
-  if lit then M.bounds(lit, bounds) end
-  local doc, x, y, w, h = M.svg(shapes, bounds)
-  local path = doc and write(doc, "elro_mapdraw.svg")
-  if not path then return nil end
-  local zoom = math.max(1, math.min(32, math.sqrt(M.PIXELS_MAX / math.max(w * h, 1e-9))))
-  local function make() return createMapImageLabel(aid, path, x, y, z, w, h, zoom, onTop, true) end
-  local id = make()
-  if type(id) ~= "number" or id < 0 then return nil end
+-- what a drawing puts on the map: its pictures, under the rooms before over them, and a signature that
+-- two alike share
+local function prepare(id, spec)
+  local sides = { under = {}, over = {} }
+  for _, s in ipairs(spec.shapes or {}) do
+    if #s.points >= 4 then table.insert(s.under and sides.under or sides.over, s) end
+  end
+  local slots, sig = {}, { spec.z or 0, spec.tooltip or "", tostring(spec.clickable or false), spec.menu or "" }
+  for _, side in ipairs({ "under", "over" }) do
+    local shapes = sides[side]
+    if #shapes > 0 then
+      -- a clickable drawing is lit under the pointer, as a whole only where it is one label
+      local lit
+      if spec.clickable and (side == "over" or #sides.over == 0) then
+        lit = {}
+        for i, s in ipairs(shapes) do lit[i] = M.lit(s) end
+      end
+      local bounds = M.bounds(shapes)
+      if lit then M.bounds(lit, bounds) end
+      local doc, x, y, w, h = M.svg(shapes, bounds)
+      if doc then
+        slots[#slots + 1] = { doc = doc, x = x, y = y, z = spec.z or 0, w = w, h = h, onTop = side == "over",
+          name = M.name(id, side), lit = lit, bounds = bounds,
+          zoom = math.max(1, math.min(32, math.sqrt(M.PIXELS_MAX / math.max(w * h, 1e-9)))) }
+        sig[#sig + 1] = table.concat({ side, x, y, w, h, doc }, " ")
+      end
+    end
+  end
+  return slots, table.concat(sig, "\n")
+end
+
+-- one picture as a label; `tiny`: a speck that only takes a number
+local function make(aid, s, path, tiny)
+  local id = createMapImageLabel(aid, path, s.x, s.y, s.z, tiny and 0.1 or s.w, tiny and 0.1 or s.h, tiny and 1 or s.zoom, s.onTop, true)
+  return type(id) == "number" and id >= 0 and id or nil
+end
+
+local function light(aid, id, s)
+  local hoverPath = s.lit and write((M.svg(s.lit, s.bounds)), "elro_mapdraw_lit.svg")
+  if hoverPath then setMapLabelHoverImage(aid, id, hoverPath) end
+end
+
+local function made(aid, id, s)
+  M.mine[aid] = M.mine[aid] or {}
+  M.mine[aid][id] = true
+  setMapLabelName(aid, id, s.name)
+end
+
+-- the picture over every other of the mapper's
+local function make_last(aid, s)
+  local path = write(s.doc, "elro_mapdraw.svg")
+  local id = path and make(aid, s, path)
+  if not id then return nil end
   -- Mudlet gives a label the lowest free number and draws higher ones over it: numbers freed below
   -- the mapper's others are filled until this one lies over them
   M.mine[aid] = M.mine[aid] or {}
@@ -181,45 +224,27 @@ local function svg_label(aid, z, shapes, onTop, name, lit)
   for lab in pairs(M.mine[aid]) do
     if there[lab] then top = math.max(top, lab) else M.mine[aid][lab] = nil end
   end
-  if id >= 0 and id < top then
-    -- the picture itself comes last; one of a few pixels fills the numbers
+  if id < top then
+    -- the picture itself comes last; specks fill the numbers
     deleteMapLabel(aid, id)
     repeat
-      id = createMapImageLabel(aid, path, x, y, z, 0.1, 0.1, 1, onTop, true)
+      id = make(aid, s, path, true)
       fill[#fill + 1] = id
-    until id < 0 or id >= top - 1 or #fill >= 1000
-    id = make()
+    until not id or id >= top - 1 or #fill >= 1000
+    id = make(aid, s, path)
   end
   for _, f in ipairs(fill) do deleteMapLabel(aid, f) end
-  if id < 0 then return nil end
-  M.mine[aid][id] = true
-  setMapLabelName(aid, id, name)
-  local hoverPath = lit and write((M.svg(lit, bounds)), "elro_mapdraw_lit.svg")
-  if hoverPath then setMapLabelHoverImage(aid, id, hoverPath) end
+  if id then made(aid, id, s) light(aid, id, s) end
   return id
 end
 
-function M.add(aid, id, spec)
-  M.remove(aid, id)
-  if not M.native() then return end
-  local under, over = {}, {}
-  for _, s in ipairs(spec.shapes or {}) do
-    if #s.points >= 4 then table.insert(s.under and under or over, s) end
-  end
-  -- a clickable drawing is lit under the pointer, as a whole only where it is one label
-  local function lit(shapes)
-    if not spec.clickable then return nil end
-    local out = {}
-    for i, s in ipairs(shapes) do out[i] = M.lit(s) end
-    return out
-  end
-  local lower = svg_label(aid, spec.z or 0, under, false, M.name(id, "under"), #over == 0 and lit(under) or nil)
-  local upper = svg_label(aid, spec.z or 0, over, true, M.name(id, "over"), lit(over))
+-- the drawing is on the map with these labels: the ones over the rooms take the mouse where there are
+-- any, else the ones under them
+local function finish(aid, id, spec, sig, seq, labels)
   M.items[aid] = M.items[aid] or {}
-  M.items[aid][id] = true
+  M.items[aid][id] = { seq = seq, sig = sig, labels = labels }
   M.byLabel[aid] = M.byLabel[aid] or {}
-  -- the shapes over the rooms take the mouse where there are any, else the ones under them
-  local lab = upper or lower
+  local lab = labels[#labels]
   if not lab then return end
   M.byLabel[aid][lab] = id
   if spec.tooltip then setMapLabelToolTip(aid, lab, spec.tooltip) end
@@ -235,8 +260,24 @@ function M.add(aid, id, spec)
   end
 end
 
+local function next_seq() M.seq = (M.seq or 0) + 1 return M.seq end
+local function noted(aid) return M.round and M.round.aid == aid and M.round or nil end
+
+function M.add(aid, id, spec)
+  local r = noted(aid)
+  if r then r.items[id] = { seq = next_seq(), spec = spec } return end
+  M.remove(aid, id)
+  if not M.native() then return end
+  local slots, sig = prepare(id, spec)
+  local labels = {}
+  for _, s in ipairs(slots) do labels[#labels + 1] = make_last(aid, s) end
+  finish(aid, id, spec, sig, next_seq(), labels)
+end
+
 -- labels are found by name, so also ones drawn before a reload, wherever the map editor moved them
 function M.remove(aid, id)
+  local r = noted(aid)
+  if r then r.items[id] = nil return end
   if not M.native() then return end
   if M.items[aid] then M.items[aid][id] = nil end
   for _, side in ipairs({ "under", "over" }) do
@@ -258,7 +299,7 @@ local function find(aid)
     local t = text == "" and getMapLabel(aid, lab)
     local id = type(t) == "table" and t.Name and t.Name:match("^elro:(.+):[a-z]+$")
     if id then
-      M.items[aid][id] = true
+      M.items[aid][id] = { seq = lab - 1e9 }
       M.mine[aid] = M.mine[aid] or {}
       M.mine[aid][lab] = true
     end
@@ -269,8 +310,8 @@ end
 function M.sweep(aid, pattern)
   if not M.native() then return end
   find(aid)
-  local ids = {}
-  for id in pairs(M.items[aid]) do
+  local ids, r = {}, noted(aid)
+  for id in pairs(r and r.items or M.items[aid]) do
     if id:match(pattern) then ids[#ids + 1] = id end
   end
   for _, id in ipairs(ids) do M.remove(aid, id) end
@@ -281,8 +322,102 @@ function M.sweep_all(pattern)
   for _, aid in pairs(getAreaTable() or {}) do M.sweep(aid, pattern) end
 end
 
+-- ---- rounds ----------------------------------------------------------------
+-- While M.round is a round of an area, its adds, removes and sweeps are only noted there. M.commit then
+-- changes the drawings that came out different and leaves the others on the map.
+function M.begin(aid)
+  M.unfill(aid)
+  find(aid)
+  local r = { aid = aid, items = {} }
+  for id, d in pairs(M.items[aid]) do r.items[id] = d end
+  return r
+end
+
+-- Labels nobody sees that hold the free numbers below where a round is at, so what it makes next lies over
+-- what it has done; they go at its end, or when it is given up.
+M.BLANK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill-opacity="0"/></svg>'
+M.fill = M.fill or {}         -- [area] = their numbers
+function M.unfill(aid)
+  for _, f in ipairs(M.fill[aid] or {}) do deleteMapLabel(aid, f) end
+  M.fill[aid] = nil
+end
+
+-- tick() is called between drawings, and may let the game go on
+function M.commit(r, tick)
+  local aid = r.aid
+  local list = {}
+  for id, d in pairs(r.items) do list[#list + 1] = { id = id, d = d } end
+  table.sort(list, function(a, b) return a.d.seq < b.d.seq end)
+  local gone = {}
+  for id in pairs(M.items[aid] or {}) do if not r.items[id] then gone[#gone + 1] = id end end
+  for _, id in ipairs(gone) do M.remove(aid, id) tick() end
+  -- the ones that stay: alike, and still over those before them
+  local there, last = getMapLabels(aid) or {}, -1
+  for _, e in ipairs(list) do
+    local now = (M.items[aid] or {})[e.id]
+    if e.d.spec then e.slots, e.sig = prepare(e.id, e.d.spec) end
+    local ok = now and now.labels and (not e.d.spec or now.sig == e.sig and #now.labels == #e.slots)
+    local at = last
+    for _, lab in ipairs(ok and now.labels or {}) do
+      if there[lab] and lab > at then at = lab else ok = false end
+    end
+    if ok then e.keep, last = now.labels, at end
+    tick()
+  end
+  local at, unlit = -1, {}
+  for i, e in ipairs(list) do
+    if e.keep then
+      M.items[aid][e.id].seq = e.d.seq
+      at = e.keep[#e.keep] or at
+    elseif e.d.spec then
+      M.remove(aid, e.id)
+      local labels = {}
+      for _, s in ipairs(e.slots) do
+        -- the next one that stays has to lie over this; with no number free between, it is made again
+        there = getMapLabels(aid) or {}
+        local free = at + 1
+        while there[free] do free = free + 1 end
+        for j = i + 1, #list do
+          local k = list[j]
+          if k.keep and #k.keep > 0 then
+            if k.keep[1] > free then break end
+            if k.d.spec then k.keep = nil M.remove(aid, k.id)
+              free = at + 1
+              there = getMapLabels(aid) or {}
+              while there[free] do free = free + 1 end
+            else break end
+          end
+        end
+        local blank
+        for n = 0, free - 1 do
+          if not there[n] then
+            blank = blank or write(M.BLANK, "elro_mapdraw.svg")
+            M.fill[aid] = M.fill[aid] or {}
+            table.insert(M.fill[aid], blank and make(aid, s, blank, true))
+          end
+        end
+        local path = write(s.doc, "elro_mapdraw.svg")
+        local id = path and make(aid, s, path)
+        if id then made(aid, id, s) labels[#labels + 1], at = id, id end
+        if id and s.lit then unlit[#unlit + 1] = { e, id, s } end
+      end
+      finish(aid, e.id, e.d.spec, e.sig, e.d.seq, labels)
+      tick()
+    end
+  end
+  M.unfill(aid)
+  -- how they look under the pointer comes last; without its signature, one cut short here is made again
+  for _, u in ipairs(unlit) do M.items[aid][u[1].id].sig = nil end
+  for _, u in ipairs(unlit) do
+    tick()
+    light(aid, u[2], u[3])
+    M.items[aid][u[1].id].sig = u[1].sig
+  end
+end
+
+
 -- another map is loaded: this one's drawings went with it
-function M.forget() M.items, M.found, M.byLabel, M.mine = {}, {}, {}, {} end
+function M.forget() M.items, M.found, M.byLabel, M.mine, M.fill = {}, {}, {}, {}, {} end
 
 -- the area and drawing id a menu entry's event names by its area and label
 function M.menu_target(a, b)

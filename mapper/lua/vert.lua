@@ -400,11 +400,28 @@ end
 -- already on this ray), then bbox area and perimeter as the last tie-break.
 -- If the parent was itself docked by a vertical, its ray (`prefOi`) is carried and
 -- wins outright at the smallest scale that fits; the scale is deliberately not carried.
-local function vert_ray(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK)
+-- would this dock lay one stair's line across another's, or a corridor of the floor across one?
+local function vert_wires(G, gu, foot, o, k, sgn, dx, dy)
+  local qx, qy = gu[1] + sgn * o[1] * k, gu[2] + sgn * o[2] * k
+  for _, r in ipairs(G.runs or {}) do
+    if seg_cross_strict(gu[1], gu[2], qx, qy, r[1], r[2], r[3], r[4]) then return true end
+    for _, e in ipairs(foot.seg) do
+      if seg_cross_strict(e[1] + dx, e[2] + dy, e[3] + dx, e[4] + dy, r[1], r[2], r[3], r[4]) then return true end
+    end
+  end
+  return false
+end
+
+local function vert_ray_by(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK, clear)
+  local function fit(o, k, vx, vy)
+    local dx, dy = vert_fit(G, gu, foot, o, k, sgn, vx, vy)
+    if dx and clear and vert_wires(G, gu, foot, o, k, sgn, dx, dy) then return nil end
+    return dx, dy
+  end
   local vx, vy = lc[v][1], lc[v][2]
   if prefOi then
     for k = 1, cap do
-      local dx, dy = vert_fit(G, gu, foot, VERT_OFF[prefOi], k, sgn, vx, vy)
+      local dx, dy = fit(VERT_OFF[prefOi], k, vx, vy)
       if dx then
         return { dx = dx, dy = dy, k = k, oi = prefOi,
                  carry = (k == prefK) and "ladder" or "collinear" }
@@ -414,7 +431,7 @@ local function vert_ray(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK)
   for k = 1, cap do
     local best
     for oi = 1, #VERT_OFF do
-      local dx, dy = vert_fit(G, gu, foot, VERT_OFF[oi], k, sgn, vx, vy)
+      local dx, dy = fit(VERT_OFF[oi], k, vx, vy)
       if dx then
         local w = math.max(G.maxx, foot.maxx + dx) - math.min(G.minx, foot.minx + dx)
         local h = math.max(G.maxy, foot.maxy + dy) - math.min(G.miny, foot.miny + dy)
@@ -428,6 +445,12 @@ local function vert_ray(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK)
     if best then return best end
   end
   return nil
+end
+
+-- clear of the other stairs' lines where any spot is, else the best there is
+local function vert_ray(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK)
+  return vert_ray_by(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK, true)
+    or (G.runs and vert_ray_by(G, gu, lc, comp, foot, v, sgn, cap, prefOi, prefK, false)) or nil
 end
 
 -- ======== BRIDGE PISTON (elro.vertPiston): stretch one Tarjan bridge so a near-miss
@@ -868,9 +891,11 @@ local function vert_rebuild(G, adj, hon, rooms)
   for _, c in ipairs(f.cell) do G.cell[c[1] .. ":" .. c[2]] = true end
   for _, c in ipairs(f.ecell) do G.ecell[c[1] .. ":" .. c[2]] = true end
   G.minx, G.miny, G.maxx, G.maxy = f.minx, f.miny, f.maxx, f.maxy
+  G.runs = {}
   for _, p in ipairs(hon) do
     local A, B = G.coord[p.a], G.coord[p.b]
     if A and B then
+      G.runs[#G.runs + 1] = { A[1], A[2], B[1], B[2] }
       local dx, dy = B[1] - A[1], B[2] - A[2]
       local g
       do local x, y = (dx < 0) and -dx or dx, (dy < 0) and -dy or dy
@@ -1160,6 +1185,13 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
   local hon, dec = {}, {}
   -- the level each floor ends up on, and each group's cells per level (vertDeclineStack)
   local zOf, levels, nStacked = {}, {}, 0
+  local planes = {}               -- [group][level] = what lies on a level other than 0, to dock onto there
+  local function put(G, ci, dx, dy)
+    for _, r in ipairs(comps[ci]) do
+      local q = lcs[ci][r]
+      if q then G.coord[r] = { q[1] + dx, q[2] + dy } end
+    end
+  end
   local function place_level(ci, gi, z, dx, dy)
     zOf[ci] = z
     levels[gi] = levels[gi] or {}
@@ -1175,11 +1207,11 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
     local lc = lcs[ci]
     feet[ci] = vert_foot(comps[ci], lc, adj)
     local par, docked = parentOf[ci], false
-    -- beyond a floor already off level 0 every stair changes level, as when stacked
-    local offPlane = par and placedIn[par.c] and elro.vertDeclineStack ~= false
-                     and (zOf[par.c] or 0) ~= 0
-    if par and placedIn[par.c] and not offPlane then
-      local G, p = groups[placedIn[par.c]], par.p
+    -- a floor on a level of its own is docked onto there, against that level's rooms alone
+    local pz = par and zOf[par.c] or 0
+    local plane = pz ~= 0 and planes[placedIn[par.c]][pz] or nil
+    if par and placedIn[par.c] then
+      local G, p = plane or groups[placedIn[par.c]], par.p
       -- v is this component's end of the link, u the already-placed one
       local v, u
       if p.ca == ci then v, u = p.a, p.b else v, u = p.b, p.a end
@@ -1188,7 +1220,7 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
         local best = vert_ray(G, G.coord[u], lc, comps[ci], feet[ci], v, sgn, cap,
                               dockRay[par.c], dockScale[par.c])
         -- no room: make room, on the decline path only
-        if not best and elro.vertMakeRoom then
+        if not best and elro.vertMakeRoom and not plane then
           local nt
           best, nt = vert_makeroom(G, adj, links, hon, lc, comps[ci], feet[ci],
                                    u, v, sgn, cap, dockRay[par.c], dockScale[par.c])
@@ -1197,11 +1229,16 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
         end
         if best then
           vert_merge(G, comps[ci], lc, feet[ci], best.dx, best.dy)
+          if plane then put(groups[placedIn[par.c]], ci, best.dx, best.dy) end
           -- reserve the link's own run as edge cells, so a later sibling cannot dock onto it
           local o = VERT_OFF[best.oi]
+          local gu = G.coord[u]
+          G.runs = G.runs or {}
+          G.runs[#G.runs + 1] = { gu[1], gu[2], gu[1] + sgn * o[1] * best.k, gu[2] + sgn * o[2] * best.k }
           for j = 1, best.k - 1 do
-            G.ecell[(G.coord[u][1] + sgn * o[1] * j) .. ":"
-                    .. (G.coord[u][2] + sgn * o[2] * j)] = true
+            local k = (G.coord[u][1] + sgn * o[1] * j) .. ":" .. (G.coord[u][2] + sgn * o[2] * j)
+            G.ecell[k] = true
+            if plane then levels[placedIn[par.c]][pz][k] = true end
           end
           placedIn[ci] = placedIn[par.c] ; docked = true
           place_level(ci, placedIn[ci], zOf[par.c] or 0, best.dx, best.dy)
@@ -1226,10 +1263,10 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
     end
     if not docked then
       -- Decline: the component starts its own group; its children may still dock onto it.
-      if par and not offPlane then
+      if par then
         dec[#dec + 1] = par.p
         local why, ndead = "?", 0
-        local G0 = groups[placedIn[par.c]]
+        local G0 = plane or groups[placedIn[par.c]]
         if G0 then
           local v0 = (par.p.ca == ci) and par.p.a or par.p.b
           local u0 = (par.p.ca == ci) and par.p.b or par.p.a
@@ -1274,10 +1311,15 @@ function elro.vert_assemble(comps, lcs, adj, compOf)
         if z == 0 then vert_merge(G, comps[ci], lc, feet[ci], dx, dy)
         else
           -- positions only: on another level it must not block the flat docks on level 0
-          for _, r in ipairs(comps[ci]) do
-            local q = lc[r]
-            if q then G.coord[r] = { q[1] + dx, q[2] + dy } end
+          put(G, ci, dx, dy)
+          planes[gi] = planes[gi] or {}
+          local P = planes[gi][z]
+          if not P then
+            P = { coord = {}, cell = {}, ecell = {}, seg = {}, rayUse = {},
+                  minx = math.huge, miny = math.huge, maxx = -math.huge, maxy = -math.huge }
+            planes[gi][z] = P
           end
+          vert_merge(P, comps[ci], lc, feet[ci], dx, dy)
         end
         placedIn[ci] = gi
         place_level(ci, gi, z, dx, dy)

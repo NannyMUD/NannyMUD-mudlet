@@ -45,5 +45,29 @@ eq(elro._specialStats.far, 1, "the pair 20 cells apart is counted, not drawn")
 lines = {}
 eq(elro.draw_special({ [1] = true }), 0, "a pair with one end off the canvas draws nothing")
 
+-- "in" and "out" are Mudlet's own directions, so those lines are drawings of the mapper's
+do
+  local drawn = {}
+  elro.mapdraw = { sweep = function() drawn = {} end, add = function(_, id, spec) drawn[#drawn + 1] = { id, spec } end }
+  setRoomCoordinates(4, 3, 3, 0)
+  elro.smap = { ["2:4"] = "out" }
+  elro.typed_lines(aid)
+  eq(#drawn, 1, "a typed 'out' alone is drawn")
+  eq(drawn[1] and drawn[1][2].shapes[1].dots, true, "...dotted")
+  elro.smap["4:2"] = "in"
+  elro.typed_lines(aid)
+  eq(#drawn, 1, "'in' and 'out' between two rooms are one line")
+  elro.smap["4:2"] = "enter hut"
+  elro.typed_lines(aid)
+  eq(#drawn, 0, "none where Mudlet has a line for the way back")
+  elro.smap = { ["2:4"] = "out" }
+  setExit(4, 2, "south")
+  elro.typed_lines(aid)
+  eq(#drawn, 0, "none where a compass way joins the two")
+  elro.smap = { ["2:3"] = "out" }
+  elro.typed_lines(aid)
+  eq(#drawn, 0, "none to a room too far off")
+end
+
 print(string.format("test_special_draw: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

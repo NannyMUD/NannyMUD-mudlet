@@ -247,7 +247,7 @@ What this mapper sets for you, and what to set yourself. Every choice below can 
 - **In the game.** 'toggle gmcp' and 'toggle gmcp room' switch the map data on; both are remembered at your next login.
 - **The map window.** 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes. Mudlet's own Map button works too.
 - **Floors in 2D.** 'mapvert on' (the default) docks each floor beside the one it connects to, so you see every floor at once. A floor with no room beside its stair goes on its own level over it.
-- **Other levels in 2D.** Hidden by default, so a stacked floor never covers the level you are on. 'maplevels on' shows them as rings; then set the alpha channel of the upper and lower level colours in Preferences to about 50, so they stay faint.
+- **Other levels in 2D.** Hidden by default, so a stacked floor never covers the level you are on. 'maplevels on' shows them as rings; then set the alpha channel of the upper and lower level colours in Preferences to about 50, so they stay faint. With 'mapborders on' each area there has a dashed outline and its name; click the name to look at that level.
 - **Prompts.** 'mapprompts' is on by default: a speedwalk shows one prompt, not one per step.
 - **The 3D map.** Mudlet 5.1's 3D map is an experiment you switch on yourself. With it, type 'mapvert stack' so floors stand on their own levels. Neighbouring areas stay off ('mapstitch'). 'maphelp 3d' has the rest.
 
@@ -277,7 +277,7 @@ Mudlet 5.1 has a new 3D map, still an experiment, so it is off until you switch 
 - **Switching it on.** lua setConfig("experiment.3dmap.modernmapper", true) or Settings, Advanced, Experiments, tick 'Modern 3D mapper'.
 - **Picking a style.** Preferences, Mapper; or for example: lua setConfig("mapStyle", "diorama")
 - **Floors.** Type 'mapvert stack' while you use the 3D map: each floor goes on its own level over its stairs, so up and down stand upright instead of running across the map. 'mapvert on' puts back the flat layout, which gives the better overview in 2D.
-- **Other levels in 2D.** The rooms one level up and down are hidden unless you type 'maplevels on'. Then they show as rings; to make them faint, open the colour for the upper or lower level in Preferences and set its alpha channel to about 50 (255 is solid).
+- **Other levels in 2D.** The rooms one level up and down are hidden unless you type 'maplevels on'. Then they show as rings; to make them faint, open the colour for the upper or lower level in Preferences and set its alpha channel to about 50 (255 is solid). With 'mapborders on' each area there has a dashed outline and its name, such as 'gurk below'; click the name to look at that level.
 - **Neighbouring areas.** Mudlet can draw the areas next to yours around its edges. This mapper keeps that off, because areas laid out one by one overlap when drawn together; 'mapstitch on' if you want it anyway.
 - **Clicking.** Double-click a room to walk there and right-click for the same menu as on the 2D map.
 

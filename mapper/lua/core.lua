@@ -286,6 +286,7 @@ function elro.cs_area_rooms(aid)
     guard_fresh_read()
     t = {}
     for _, r in pairs(getAreaRooms(aid) or {}) do t[#t + 1] = r end
+    table.sort(t)        -- Mudlet's order is another one each start, and the layout follows it
     m[aid] = t
   end
   return t
@@ -818,7 +819,10 @@ local function pref_cmd(P, arg)
 end
 
 function elro.cmd_stitch(arg) pref_cmd(MUDLET_PREFS.stitch, arg) end
-function elro.cmd_levels(arg) pref_cmd(MUDLET_PREFS.levels, arg) end
+function elro.cmd_levels(arg)
+  pref_cmd(MUDLET_PREFS.levels, arg)
+  if arg and arg ~= "" then elro.redraw_round() end   -- the borders outline those levels
+end
 
 -- ---- manual edits: fold a branch into a submap ----------------------------
 -- The set of rooms reachable from fromId's dir exit WITHOUT passing back
@@ -2361,6 +2365,8 @@ function elro.recompute_areas()
   if elro.merge == nil then elro.load_merge() end
   if elro.outerPick == nil then elro.load_outer() end
   if not elro.areamin_loaded then elro.load_areamin() end
+  elro.waysNow = nil
+  elro.waysNow = elro.recorded_ways()
   elro.auto_update()
   if not elro.vertpack_loaded then elro.load_vertpack() end
   if not elro.stubshow_loaded then elro.load_stubshow() end
@@ -2374,6 +2380,7 @@ function elro.recompute_areas()
   for nm, aid in pairs(elro.cs_areas()) do invArea[aid] = nm end
   local sarea, groups, forced, recs = {}, {}, {}, {}
   local placed = {}                        -- rooms whose area the player or server chose
+  local resolved = {}                      -- [server area] = its canvas, for the rooms without a hint of their own
   local joined = {}                        -- ...or an automatic join, which an island may overrule
   local exempt = {}                        -- server areas the fold may not touch
   for id in pairs(all) do
@@ -2408,7 +2415,12 @@ function elro.recompute_areas()
     elseif fold and fold ~= "" then eff = fold ; forced[eff] = true ; placed[id] = true
     else
       local auto
-      eff, auto = elro.resolve_area(sa, rec.mh)
+      local r = (rec.mh or "") == "" and resolved[sa]
+      if r then eff, auto = r[1], r[2]
+      else
+        eff, auto = elro.resolve_area(sa, rec.mh)
+        if (rec.mh or "") == "" then resolved[sa] = { eff, auto } end
+      end
       if auto then joined[id] = true end
       if eff ~= sa then forced[eff] = true ; placed[id] = true
       elseif elro.hint_pinned(sa) then forced[sa] = true end   -- an unmerge keeps its tab
@@ -2476,6 +2488,7 @@ function elro.recompute_areas()
   -- an island's areas on one canvas, then an area in pieces on one for each
   local hosted = elro.join_islands(effOf, placed, recs, joined)
   elro.split_pieces(effOf, placed, recs, invArea, hosted)
+  elro.waysNow = nil
   for id in pairs(all) do
     local aid = elro.areaId(effOf[id])
     local rec = recs[id]
@@ -2586,20 +2599,88 @@ local function relayout_todo(all)
   return order, w2
 end
 
--- A canvas's borders, patches and boxes drawn again. The boxes come last: they keep off the names,
--- and laid already they would be laid again after each of the others.
+-- A canvas's borders, patches and boxes drawn again, in slices between the game's own work: what they are
+-- is worked out first, and then only what came out different is changed on the map (mapdraw.lua).
 elro.drawCost, elro.drawnAt = elro.drawCost or {}, elro.drawnAt or {}   -- [canvas] = seconds it took, when
-local function draw_round(aid)
-  local T, R, F = elro.transitions, elro.regions, elro.floors
-  local t = os.clock()
-  T.drop(aid)
-  T.laid[aid], R.laid[aid], F.laid[aid] = nil, nil, nil
-  R.show(aid)
-  F.show(aid)
-  T.layout(aid)
+elro.drawing = {}              -- [canvas] = its round under way
+elro.DRAW_SLICE = 0.012        -- seconds of drawing at a time
+elro.DRAW_SLICE_SHOWN = 0.04   -- once it shows on the map, so that it is there sooner
+local drawJob
+-- a place where a round may pause; not inside a sort or a pcall
+function elro.draw_tick()
+  local j = drawJob
+  if j and not j.whole and coroutine.running() == j.co and os.clock() - j.at > (j.shows and elro.DRAW_SLICE_SHOWN or elro.DRAW_SLICE) then coroutine.yield() end
+end
+
+local function unlay(aid)
+  for _, L in ipairs({ elro.transitions, elro.regions, elro.floors }) do if L.laid then L.laid[aid] = nil end end
+  elro.typedLaid[aid] = nil
+end
+
+local start_round
+local function slice(job)
+  local aid, M = job.aid, elro.mapdraw
+  if elro.drawing[aid] ~= job then return end
+  drawJob, job.at, M.round = job, os.clock(), job.round
+  local ok, err = coroutine.resume(job.co)
+  drawJob, M.round = nil, nil
+  job.cost = job.cost + os.clock() - job.at
+  if coroutine.status(job.co) ~= "dead" then
+    if job.shows then updateMap() end
+    tempTimer(0.005, function() slice(job) end)
+    return
+  end
+  elro.drawing[aid] = nil
+  elro.drawnAt[aid], elro.drawCost[aid] = os.clock(), job.cost
+  if not ok then
+    unlay(aid)
+    if job.whole then error(err, 0) end
+    elro.tr("draw round: " .. tostring(err))
+  end
   updateMap()
-  elro.drawnAt[aid] = os.clock()
-  elro.drawCost[aid] = elro.drawnAt[aid] - t
+  -- the map changed meanwhile; a room deleted under the round is what can stop one
+  if job.again or not (ok or job.retry) then start_round(aid, job.body, not ok) end
+end
+
+function start_round(aid, body, retry)
+  local M = elro.mapdraw
+  local job = { aid = aid, body = body, retry = retry, cost = 0, whole = elro.drawBg == false or type(tempTimer) ~= "function" }
+  job.co = coroutine.create(function()
+    if M.native() then job.round = M.begin(aid) ; M.round = job.round end
+    body(aid)
+    local r = job.round
+    job.round, M.round, job.shows = nil, nil, true
+    if r then M.commit(r, elro.draw_tick) end
+  end)
+  elro.drawing[aid] = job
+  slice(job)
+end
+
+local function all_layers(aid)
+  elro.transitions.drop(aid)
+  unlay(aid)
+  elro.regions.show(aid)
+  elro.floors.show(aid)
+  elro.transitions.layout(aid)
+  elro.typed_lines(aid)
+end
+
+-- `moved`: the rooms have new places, so a round under way starts over; else it is followed by another
+local function draw_round(aid, moved)
+  local job = elro.drawing[aid]
+  if job and not moved then job.again, job.body = true, all_layers return end
+  start_round(aid, all_layers)
+end
+
+-- rounds under way are given up, and their maps are out of date; true if there were any
+function elro.draw_stop()
+  local any = next(elro.drawing) ~= nil
+  for aid in pairs(elro.drawing) do
+    unlay(aid)
+    if elro.mapdraw.native() then elro.mapdraw.unfill(aid) end
+  end
+  elro.drawing = {}
+  return any
 end
 
 local function drawn_round()
@@ -2609,14 +2690,15 @@ end
 
 -- A map comes on screen: drawn if it never was or its rooms changed, all layers in one round
 function elro.canvas_show(aid)
-  if not drawn_round() then return end
+  if not drawn_round() or elro.drawing[aid] then return end
   local T, R, F = elro.transitions, elro.regions, elro.floors
   local n = 0
   for _ in pairs(getAreaRooms(aid) or {}) do n = n + 1 end
   if n == 0 then return end
-  if (T.on() and T.laid[aid] ~= n) or (R.on() and R.laid[aid] ~= n) or (F.on() and F.laid[aid] ~= n) then
+  if (T.on() and T.laid[aid] ~= n) or (R.on() and R.laid[aid] ~= n) or (F.on() and F.laid[aid] ~= n)
+     or elro.typedLaid[aid] ~= n then
     draw_round(aid)
-  else T.recheck(aid) end
+  elseif not T.check or T.check[aid] then start_round(aid, T.recheck) end
 end
 
 -- After a relayout: the maps it moved have been drawn or marked (canvas_moved); on the others only
@@ -2633,29 +2715,35 @@ end
 -- Borders, patches and boxes of the maps on screen made again, and of the others when next shown.
 -- The boxes come off first and go back last, else they are laid again after each of the others.
 function elro.redraw_round()
+  elro.draw_stop()
   local boxes = elro.transitions and elro.transitions.native() and elro.transitions
   if boxes then boxes.clear_all() end
   if elro.regions and elro.regions.refresh then elro.regions.refresh() end
   if elro.floors and elro.floors.refresh then elro.floors.refresh() end
   if boxes then boxes.refresh() end
+  if not drawn_round() then return end
+  local here, shown = elro.here and elro.here(), elro.transitions.shown
+  here = here and roomExists(here) and getRoomArea(here)
+  if here then elro.typed_lines(here) end
+  if shown and shown ~= here then elro.typed_lines(shown) end
 end
 
 -- A canvas has its new coordinates: what is drawn round its rooms is out of date. Redrawn now where
 -- it is on screen, since a full run can go on for long; elsewhere when it is next shown.
 function elro.canvas_moved(aid)
   if not drawn_round() then return end
-  local T, R, F = elro.transitions, elro.regions, elro.floors
-  T.laid[aid], R.laid[aid], F.laid[aid] = nil, nil, nil
+  local T = elro.transitions
+  unlay(aid)
   local here = elro.here and elro.here()
   local mine = here and getRoomArea(here) == aid
   if not mine and T.shown ~= aid then return end
-  draw_round(aid)
+  draw_round(aid, true)
   if mine and (T.shown == nil or T.shown == aid) and not elro.view_stay(false) then elro.recenter(true) end
 end
 
 -- A canvas got a room or an exit while the player walks: the backdrop follows without waiting for the
 -- relayout, for at most a tenth of the time. One slow to draw is left to the relayout.
-elro.growMax = elro.growMax or 0.25   -- seconds
+elro.growMax = 1   -- seconds
 function elro.canvas_grew(aid)
   if elro.growTimer or not drawn_round() then return end
   local cost = elro.drawCost[aid] or 0
@@ -5571,10 +5659,14 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl, gi
     end
     if h ~= "" and elro.area_kept(h) then effName = h end
   end
+  -- a part of a merged area that no way joins to the rest has the area's own map (split_pieces)
+  local apart = effName ~= sa and (adopt or "") == "" and (fold or "") == ""
+    and (elro.merge[sa] or elro.auto_hosts()[sa]) ~= nil
   -- a piece of that area counts as it: the one the room is on, or the one it was walked to from
   local function piece_of(r)
     local a = r and not (isNew and r == rec) and r.area
-    return a and a > 0 and elro.canvas_base(elro.areaName(a)) == effName and a or nil
+    local base = a and a > 0 and elro.canvas_base(elro.areaName(a))
+    return base and (base == effName or apart and base == sa and r.sarea == sa) and a or nil
   end
   local effAid = piece_of(rec)
     or (fromId and fromId ~= 0 and dir ~= "none" and roomExists(fromId) and piece_of(elro.cs_room(fromId)))
@@ -7190,6 +7282,7 @@ function elro.map_replaced()
   elro.smap, elro.merge, elro.declWait, elro.outerPick, elro.hidBlock = nil, nil, nil, nil, nil
   elro.mergeAt, elro.canvasName, elro.lastRec = nil, nil, nil
   elro.autoHost, elro.autoLive, elro.autoChoice = nil, nil, nil
+  elro.drawing, elro.typedLaid = {}, {}
   elro.hints_loaded = nil
   elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
   elro.promptsOn, elro.strict = nil, nil

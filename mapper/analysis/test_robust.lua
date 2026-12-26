@@ -215,6 +215,41 @@ local ok, err = pcall(function() for _, m in ipairs(dofile("lua/modules.lua")) d
 eq(ok, true, "loads: " .. tostring(err))
 pump(0)
 eq(getRoomEnv(1), elro.terrain.forest.env, "...and the rooms are painted once it has")
+-- a round of drawing in slices: one asked for meanwhile follows it, moved rooms start it over, and one
+-- given up leaves its map out of date
+do
+  local had = { elro.transitions, elro.regions, elro.floors, elro.draw_tick, elro.here, elro.DRAW_SLICE, elro.mapdraw.native }
+  build()
+  local log, laid = {}, {}
+  local function layer(name)
+    return { laid = {}, on = function() return true end, native = function() return true end, drop = function() end }
+  end
+  local T, R, F = layer(), layer(), layer()
+  T.check = {}
+  local a = getRoomArea(1)
+  R.show = function(aid) log[#log + 1] = "start" for _ = 1, 3 do elro.draw_tick() log[#log + 1] = "." end R.laid[aid] = 6 end
+  F.show = function(aid) F.laid[aid] = 6 end
+  T.layout = function(aid) log[#log + 1] = "end" T.laid[aid] = 6 end
+  elro.transitions, elro.regions, elro.floors = T, R, F
+  elro.mapdraw.native = function() return false end
+  elro.here = function() return 1 end
+  elro.DRAW_SLICE = -1
+  elro.canvas_show(a)
+  eq(table.concat(log, " "), "start", "a round pauses")
+  elro.canvas_show(a)
+  pump()
+  eq(table.concat(log, " "), "start . . . end", "...is not started twice, and finishes")
+  log = {} ; elro.canvas_moved(a) ; elro.canvas_moved(a) ; pump()
+  eq(table.concat(log, " "), "start start . . . end", "moved rooms start it over")
+  log = {} ; elro.canvas_moved(a) ; elro.drawCost[a] = 0 ; elro.canvas_grew(a)
+  local grow = table.remove(Q) ; grow.f() ; pump()
+  eq(table.concat(log, " "), "start . . . end start . . . end", "a new room meanwhile: another follows")
+  log = {} ; elro.canvas_moved(a) ; elro.draw_stop() ; pump()
+  eq(table.concat(log, " "), "start", "given up, it does no more")
+  eq(T.laid[a], nil, "...and its map is drawn when next shown")
+  elro.transitions, elro.regions, elro.floors, elro.draw_tick, elro.here, elro.DRAW_SLICE, elro.mapdraw.native = unpack(had)
+end
+
 
 print(string.format("test_robust: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

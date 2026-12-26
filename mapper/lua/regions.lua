@@ -8,6 +8,7 @@ R.BRIDGE = 3        -- rooms in the set this close along an exit are joined by t
 R.STRAIGHT = 8      -- ...and this close along a straight exit
 
 local function key(x, y) return x .. "," .. y end
+local function tick() if elro.draw_tick then elro.draw_tick() end end   -- a round may pause here (core.lua)
 
 -- the cells of the rooms on one level, the cells along exits between them, and any holes filled.
 -- `blocked` (key = true): cells of other areas' rooms and other outlines, which only a room of
@@ -92,6 +93,7 @@ function R.cells(rooms, bridge, blocked)
     end
   end
   for _, b in ipairs(pieces) do
+    tick()
     local x0, y0, x1, y1 = b[1] - 1, b[2] - 1, b[3] + 1, b[4] + 1
     -- a hole holding anything not this set's stays open: the flood starts there too
     local out, stack = { [key(x0, y0)] = true }, { { x0, y0 } }
@@ -183,9 +185,9 @@ end
 
 R.CHAR = 0.25      -- room units a label letter needs at full size
 
--- the cells of the biggest separate piece of a set
-local function biggest_piece(set)
-  local seen, best = {}, {}
+-- the separate pieces of a set, each a list of its cells, by their lowest cell
+local function pieces_of(set)
+  local seen, out = {}, {}
   for k, c in pairs(set) do
     if not seen[k] then
       local piece, stack = {}, { c }
@@ -198,9 +200,19 @@ local function biggest_piece(set)
           if set[nk] and not seen[nk] then seen[nk] = true stack[#stack + 1] = set[nk] end
         end
       end
-      if #piece > #best then best = piece end
+      for _, p in ipairs(piece) do
+        if not piece.x or p[2] < piece.y or (p[2] == piece.y and p[1] < piece.x) then piece.x, piece.y = p[1], p[2] end
+      end
+      out[#out + 1] = piece
     end
   end
+  table.sort(out, function(a, b) if a.y ~= b.y then return a.y < b.y end return a.x < b.x end)
+  return out
+end
+
+local function biggest_piece(set)
+  local best = {}
+  for _, p in ipairs(pieces_of(set)) do if #p > #best then best = p end end
   return best
 end
 
@@ -317,6 +329,7 @@ function R.draw(name, rooms, opts)
   end
   local made = {}
   for k, lv in pairs(byLevel) do
+    tick()
     local base = "region:" .. name .. ":" .. lv.z .. ":"
     -- also pieces drawn before a reload, which R.drawn no longer lists
     elro.mapdraw.sweep(lv.aid, "^" .. base:gsub("%p", "%%%0"))
@@ -335,6 +348,7 @@ function R.draw(name, rooms, opts)
       add(base .. i, { { points = pts, closed = true, under = true, radius = R.RADIUS,
         fill = opts.fill or { 90, 150, 220, 45 }, color = color, width = 0.06 } })
     end
+    tick()
     local text = opts.untagged and "" or opts.label or name
     local lx, ly, lw
     if text ~= "" then lx, ly, lw = R.label_spot(opts.within and opts.within[lv.z] or set, text, opts.taken and opts.taken[lv.z], opts.busy and opts.busy[lv.z], opts.over) end
@@ -407,6 +421,7 @@ local function pick_colors(names, groups, cells)
     end
   end
   for _, a in ipairs(names) do
+    tick()
     for z, set in pairs(cells[a]) do
       for _, c in pairs(set) do
         for ox = -1, 1 do
@@ -438,6 +453,45 @@ local function pick_colors(names, groups, cells)
   return out
 end
 
+-- ---- the levels above and below ----
+-- With Mudlet showing the rooms one level up and down (maplevels), each area's floors there get a faint
+-- dashed outline on this level, and the largest a tag that says whose it is and goes there on a click.
+function R.levels_on()
+  local ok, v = pcall(getConfig, "showUpperLowerLevels")
+  return ok and v == true
+end
+
+R.GHOST_TAG = 3      -- a floor of fewer rooms has its tooltip only
+
+-- `cells`: [area][level] = its cells. Returns the outlines to draw, and the pieces that want a tag
+local function ghosts(names, cells)
+  local out, tags, levels = {}, {}, {}
+  for _, a in ipairs(names) do for z in pairs(cells[a]) do levels[z] = true end end
+  local zs = {}
+  for z in pairs(levels) do zs[#zs + 1] = z end
+  table.sort(zs)
+  for _, z in ipairs(zs) do
+    for _, dz in ipairs({ -1, 1 }) do
+      for _, a in ipairs(names) do
+        tick()
+        local most
+        for _, piece in ipairs(pieces_of(cells[a][z + dz] or {})) do
+          local rooms, set = 0, {}
+          for _, c in ipairs(piece) do
+            set[key(c[1], c[2])] = c
+            if c[3] == "room" then rooms = rooms + 1 end
+          end
+          local g = { area = a, z = z, dz = dz, set = set, rooms = rooms }
+          out[#out + 1] = g
+          if rooms >= R.GHOST_TAG and (not most or rooms > most.rooms) then most = g end
+        end
+        tags[#tags + 1] = most
+      end
+    end
+  end
+  return out, tags
+end
+
 local outline
 
 -- the cells of one area's rooms on one level: the ground's, and each other floor's by itself, so the
@@ -467,6 +521,7 @@ local function area_cells(list, floor_of, blocked)
   local all, each = {}, {}
   for k, c in pairs(base) do all[k] = c end
   for _, first in ipairs(order) do
+    tick()
     each[first] = R.cells(floors[first], nil, blocked)
     for k, c in pairs(each[first]) do all[k], blocked[k] = c, true end
   end
@@ -496,6 +551,16 @@ function R.show(aid)
   if elro.transitions and elro.transitions.over then elro.transitions.over(aid, draw) else draw() end
 end
 
+-- the lowest room of an outline from another level
+local function room_in(rooms, g)
+  local best
+  for _, id in pairs(rooms) do
+    local x, y, z = getRoomCoordinates(id)
+    if z == g.z + g.dz and g.set[key(x, y)] and elro.real_area(id) == g.area and (not best or id < best) then best = id end
+  end
+  return best
+end
+
 function outline(aid, rooms)
   local groups, names = {}, {}
   for _, id in pairs(rooms) do
@@ -507,6 +572,7 @@ function outline(aid, rooms)
   end
   if #names == 0 then return end
   table.sort(names)
+  tick()
   R.auto[aid] = {}
   -- by level, every room here and each outline's cells as it is made: an outline keeps off
   -- other areas' rooms and earlier outlines, and labels keep off all of them
@@ -522,6 +588,7 @@ function outline(aid, rooms)
   for _, f in ipairs(elro.floors and elro.floors.find and elro.floors.find(list) or {}) do
     for _, id in ipairs(f.rooms) do floor_of[id] = f end
   end
+  tick()
   local cells, grounds = {}, {}
   R.floors[aid] = {}
   for _, a in ipairs(names) do
@@ -531,6 +598,7 @@ function outline(aid, rooms)
       byZ[z] = byZ[z] or {}
       table.insert(byZ[z], id)
     end
+    tick()
     cells[a], grounds[a] = {}, {}
     for z, ids in pairs(byZ) do
       local each
@@ -553,6 +621,36 @@ function outline(aid, rooms)
   -- the names after every outline: a label lies over those made before it
   local later = {}
   R.colors[aid] = pick_colors(names, groups, cells)
+  -- the other levels' outlines first, under everything
+  local gname, faint, tags = "auto:" .. aid .. ":levels", {}, {}
+  if R.levels_on() then faint, tags = ghosts(names, cells) end
+  R.drawn = R.drawn or {}
+  R.drawn[gname], R.names[gname] = {}, {}
+  table.insert(R.auto[aid], gname)
+  local function whose(g) return g.area .. (g.dz > 0 and " above" or " below") end
+  local n = 0
+  local function add_faint(g, id, shapes, more)
+    local spec = { z = g.z, shapes = shapes, tooltip = whose(g) .. (more and "\nClick to view" or "") }
+    for k, v in pairs(more or {}) do spec[k] = v end
+    table.insert(R.drawn[gname], { aid = aid, id = id })
+    return spec
+  end
+  -- one picture for all an area has on that level: the time goes into how many there are
+  local shapes = {}
+  for i, g in ipairs(faint) do
+    tick()
+    local c, after = R.colors[aid][g.area], faint[i + 1]
+    for _, pts in ipairs(R.loops(g.set)) do
+      shapes[#shapes + 1] = { points = pts, closed = true, under = true, radius = R.RADIUS,
+        fill = { c[1], c[2], c[3], 14 }, color = { c[1], c[2], c[3], 110 }, width = 0.04, dash = true }
+    end
+    if not after or after.area ~= g.area or after.z ~= g.z or after.dz ~= g.dz then
+      n = n + 1
+      local id = "region:" .. gname .. ":" .. n
+      elro.mapdraw.add(aid, id, add_faint(g, id, shapes))
+      shapes = {}
+    end
+  end
   for _, a in ipairs(names) do
     local c = R.colors[aid][a]
     local name = "auto:" .. aid .. ":" .. a
@@ -561,6 +659,23 @@ function outline(aid, rooms)
       cells = cells[a], within = grounds[a], later = later,
       fill = { c[1], c[2], c[3], 50 }, color = { c[1], c[2], c[3], 170 } })
     table.insert(R.auto[aid], name)
+  end
+  -- their tags last, on what room the names left
+  for i, g in ipairs(tags) do
+    tick()
+    local text, c = whose(g), R.colors[aid][g.area]
+    taken[g.z], busy[g.z] = taken[g.z] or {}, busy[g.z] or {}
+    local x, y, w = R.label_spot(g.set, text, taken[g.z], busy[g.z], true)
+    if x then
+      local id, h, at = "region:" .. gname .. ":tag" .. i, 0.3, room_in(rooms, g)
+      local spec = add_faint(g, id, { { closed = true, under = true, width = 0, text = text,
+        points = { x - w / 2, y - h, x + w / 2, y - h, x + w / 2, y + h, x - w / 2, y + h },
+        textColor = { c[1], c[2], c[3], 170 } } },
+        { clickable = true, onClick = function(button) if button == "LeftButton" and roomExists(at) then centerview(at, false) end end })
+      table.insert(R.names[gname], { aid = aid, z = g.z, x0 = x - w / 2, x1 = x + w / 2, y = y, id = id })
+      R.specs[id] = spec
+      later[#later + 1] = { aid, id, spec }
+    end
   end
   for _, l in ipairs(later) do elro.mapdraw.add(l[1], l[2], l[3]) end
 end
@@ -573,6 +688,7 @@ end
 
 -- after a relayout or the switch: the canvases on screen and under the player drawn again
 function R.refresh()
+  if elro.draw_stop then elro.draw_stop() end
   for aid in pairs(R.auto) do drop(aid) end
   R.laid = {}
   if not native() then return end
