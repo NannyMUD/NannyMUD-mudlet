@@ -15,6 +15,7 @@ local function canvas(id) return elro.areaName(getRoomArea(id)) end
 
 elro.areamin_loaded = true
 elro.hints_loaded = true ; elro.hintArea, elro.hintIgnore = {}, {}
+elro.auto_on = function() return false end       -- test_automerge.lua has those
 
 -- rooms: { id, area, name }, edges: { a, b, dir }
 local function build(rooms, edges, smap)

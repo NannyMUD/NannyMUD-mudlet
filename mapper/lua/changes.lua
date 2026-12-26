@@ -5,6 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "Small areas are drawn together with the areas they lead to, up to 500 rooms on a map, so passing through a few of them no longer changes the map each time. 'mapunmerge <area>' takes one out, 'mapautomerge off' turns it off, and 'mapunmerge all' undoes your own merges so that areas join by themselves.", "maphelp mapautomerge" },
     { "A way the game does not report, such as crawling through a hole, is noted to the room it leads to and no longer to the one after it, and once kept the map follows you through it. One you kept before is put right the next time you walk it and take a step further.", "maphelp maphidden" },
     { "More floors sit beside their stairs: one with no room right there may now be up to three times as far off, on a longer dashed line, before it goes on its own level. 'maprelayout all' redraws the maps you have.", "maphelp mapvert" },
     { "Boxes, borders, floor patches and landmark names come back at once after you load another map or look at one with mapimport, and mapwipe keeps your settings.", "maphelp mapwipe" },

@@ -1,0 +1,146 @@
+-- Areas that lead to each other drawn on one canvas by themselves (automerge.lua).
+-- Run: luajit analysis/test_automerge.lua      (from the client dir)
+dofile("analysis/engine_load.lua")
+
+local fail, checks = 0, 0
+local function eq(got, want, what)
+  checks = checks + 1
+  if got ~= want then
+    fail = fail + 1
+    print(string.format("FAIL %-66s got %s want %s", what, tostring(got), tostring(want)))
+  end
+end
+
+local MAPUD, said = {}, ""
+_G.setMapUserData = function(k, v) MAPUD[k] = v end
+_G.getMapUserData = function(k) return MAPUD[k] or "" end
+cecho = function(s) said = said .. s end
+elro.flush_dirty = function() elro.recompute_areas() return 0 end
+elro.flush = elro.flush_dirty
+
+local function canvas(id) return elro.areaName(getRoomArea(id)) end
+local function forget()
+  elro.merge, elro.mergeAt, elro.canvasName = nil, nil, nil
+  elro.autoHost, elro.autoLive, elro.autoChoice = nil, nil, nil
+  elro.hints_loaded = nil
+end
+
+local nextId, first, last
+local function area(name, n)
+  local world = getAreaTable()["world"] or addAreaName("world")
+  first[name] = first[name] or nextId
+  for i = 1, n do
+    addRoom(nextId) ; setRoomArea(nextId, world) ; setRoomUserData(nextId, "sarea", name)
+    setRoomName(nextId, name .. " " .. i)
+    if last[name] then setExit(last[name], nextId, "east") ; setExit(nextId, last[name], "west") end
+    last[name] = nextId ; nextId = nextId + 1
+  end
+end
+-- a way from the last room of a to the first of b
+local function way(a, b) setExit(last[a], first[b], "north") ; setExit(first[b], last[a], "south") end
+local function redo() elro.cs_reset() ; elro.recompute_areas() end
+local function start(max)
+  reset_map() ; elro.cs_reset() ; MAPUD = {} ; forget()
+  elro.smap = {} ; elro.smap_index_dirty() ; elro.dirty = {}
+  elro.areamin_loaded, elro.area_min, elro.autoMergeMax = true, 1, max
+  nextId, first, last = 1, {}, {}
+end
+local function on(name) return canvas(first[name]) end
+
+print("the rule")
+start(20)
+area("world", 5) ; area("wood", 3) ; area("keep", 8) ; area("mine", 6) ; area("far", 4) ; area("near", 4)
+way("wood", "keep") ; way("keep", "mine") ; way("far", "world") ; way("world", "near")
+redo()
+eq(on("wood"), "keep", "a small area is drawn with the one it leads to")
+eq(on("mine"), "keep", "...and so is the next, while there is room")
+eq(on("keep"), "keep", "the largest keeps its map")
+eq(on("world"), "world", "a hub joins nothing")
+eq(on("near") ~= on("far"), true, "a way over a hub does not join")
+eq(getRoomUserData(first.wood, "sarea"), "wood", "a room keeps its own area name")
+elro.dirty = {}
+elro.recompute_areas()
+eq(next(elro.dirty), nil, "a second pass moves nothing")
+elro.onRoom(first.wood, 0, "none", "wood 1", "wood", "east", "outdoors")
+eq(on("wood"), "keep", "walking in does not move a room")
+
+print("the limit, smallest first")
+start(10)
+area("a1", 6) ; area("b1", 5) ; area("c1", 3)
+way("a1", "b1") ; way("b1", "c1")
+redo()
+eq(on("c1"), "b1", "the pair that makes the smallest map joins")
+eq(on("a1"), "a1", "what would pass the limit stays out")
+
+print("staying put")
+area("c1", 3)
+redo()
+eq(on("c1"), "b1", "a map a little over the limit stays")
+forget() ; redo()
+eq(on("c1"), "b1", "...also after the map is loaded again")
+area("c1", 6)
+redo()
+eq(on("c1"), "c1", "one far over it is divided")
+
+print("ways in one direction")
+start(20)
+area("a1", 6) ; area("b1", 5)
+setExit(last.a1, first.b1, "north")
+redo()
+eq(on("b1"), "b1", "a way in one direction does not join")
+elro.smap[last.b1 .. ":" .. first.a1] = "climb wall" ; elro.smap_index_dirty()
+redo()
+eq(on("b1"), "a1", "with a recorded way back it does")
+elro.smap = {} ; elro.smap_index_dirty()
+redo()
+eq(on("b1"), "b1", "...until the way back is gone")
+
+print("own merges")
+start(10)
+area("a1", 8) ; area("b1", 7) ; area("c1", 2)
+way("a1", "b1") ; way("b1", "c1")
+elro.load_merge() ; elro.merge = { b1 = "a1" } ; elro.save_merge()
+redo()
+eq(on("b1"), "a1", "a merge of the player's stays above the limit")
+eq(on("c1"), "c1", "...and nothing more joins it")
+elro.cmd_unmerge("b1")
+eq(on("b1"), "b1", "undone, it has its own map")
+eq(on("c1"), "c1", "...which nothing joins")
+elro.cmd_hints("on b1")
+eq(on("c1"), "b1", "maphints on lets it join again")
+
+print("mapunmerge all")
+start(20)
+area("a1", 6) ; area("b1", 5) ; area("c1", 3) ; area("d1", 4)
+way("a1", "b1")
+elro.load_merge() ; elro.merge = { b1 = "c1", d1 = "a1" } ; elro.save_merge()
+redo()
+eq(on("b1"), on("c1"), "merged by hand though no way joins them")
+said = ""
+elro.cmd_unmerge("all")
+eq(next(elro.merge), nil, "no merge of the player's is left")
+eq(on("b1"), "a1", "the areas then join by the rule")
+eq(on("d1"), "d1", "...and only where a way joins them")
+eq(said:find("b1 -> c1", 1, true) ~= nil, true, "what was undone is listed")
+
+print("taking one out")
+elro.cmd_unmerge("b1")
+eq(on("b1"), "b1", "mapunmerge takes a joined area out")
+redo()
+eq(on("b1"), "b1", "...for good")
+
+print("a map the player named, and switching off")
+start(20)
+area("a1", 6) ; area("b1", 2) ; way("a1", "b1")
+elro.canvasName = { b1 = "home" } ; elro.kv_save("elro.canvasName", elro.canvasName)
+redo()
+eq(elro.auto_hosts().a1, "b1", "the named one keeps its map")
+elro.cmd_automerge("off")
+eq(on("a1") ~= on("b1"), true, "off, each has its own")
+forget() ; redo()
+eq(on("a1") ~= on("b1"), true, "...kept in the map")
+elro.cmd_automerge("on")
+eq(on("a1"), on("b1"), "and on again")
+
+print(string.format("%d checks, %d failed", checks, fail))
+os.exit(fail == 0 and 0 or 1)

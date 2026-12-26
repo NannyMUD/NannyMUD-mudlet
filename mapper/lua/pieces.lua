@@ -287,13 +287,15 @@ end
 
 -- Rewrites `eff` for the rooms of each island and returns [room] = the host area, for `host`.
 -- elro.islands = { [area] = the area it is drawn with }, for mapmerges and mapunmerge.
-function elro.join_islands(eff, placed, recs)
+function elro.join_islands(eff, placed, recs, joined)
   local hosted = {}
   elro.islands = {}
   if elro.splitPieces == false then return hosted end
   if elro.smap == nil then elro.load_smap() end
   local boat = boats(recs)
   if next(boat) == nil then return hosted end
+  -- rooms an automatic join placed go along with the island
+  local function free(id) return not placed[id] or (joined and joined[id]) end
   local function real(id)
     return recs[id] and not boat[id] and id ~= elro.OFF_ROOM and id ~= elro.FRONTIER_ROOM
   end
@@ -335,7 +337,7 @@ function elro.join_islands(eff, placed, recs)
       local count, areas, was = {}, 0, false
       for _, id in ipairs(g.rooms) do
         local a = eff[id]
-        if not placed[id] and not elro.hint_pinned(a) then
+        if free(id) and not elro.hint_pinned(a) then
           if not count[a] then areas = areas + 1 end
           count[a] = (count[a] or 0) + 1
           if recs[id].host ~= "" then was = true end
@@ -353,7 +355,7 @@ function elro.join_islands(eff, placed, recs)
       if to and areas > 1 and (was or g.n <= elro.ISLAND_MAX) then
         for _, id in ipairs(g.rooms) do
           local a = eff[id]
-          if not placed[id] and count[a] and a ~= to then
+          if free(id) and count[a] and a ~= to then
             eff[id], hosted[id] = to, to
             if a ~= "world" then elro.islands[a] = to end
           end
@@ -395,7 +397,8 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
   local merged = {}                      -- [room] = its area, for rooms a merge placed
   for id in pairs(placed) do
     local rec = recs[id]
-    if rec.adopt == "" and rec.fold == "" and elro.merge and elro.merge[rec.sarea] then merged[id] = rec.sarea end
+    if rec.adopt == "" and rec.fold == ""
+      and (elro.merge and elro.merge[rec.sarea] or elro.auto_hosts()[rec.sarea]) then merged[id] = rec.sarea end
   end
   local mfind, mjoin = joiner()
   for id, sa in pairs(merged) do

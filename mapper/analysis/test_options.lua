@@ -27,7 +27,7 @@ function tempTimer(_, f) timers[#timers + 1] = f end
 local native, conf, ran = false, { showUpperLowerLevels = false, mapStitchAreas = false }, nil
 local nanny = true
 function getConfig(k) return conf[k] end
-local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true }
+local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true, auto = true }
 elro = {
   miniBox = widget(), terrainOn = true, glyphs = true, prompts = true,
   legend_groups = function() return {} end,
@@ -35,6 +35,7 @@ elro = {
   starter = { words_on = function() return st.starter end },
   prompts_on = function() return elro.prompts end,
   nanny = function() return nanny end,
+  auto_on = function() return st.auto end,
 }
 for _, k in ipairs({ "flags", "regions", "floors", "mobs", "descs" }) do elro[k] = { on = function() return st[k] end } end
 elro.legendPane = { _closed = false }
@@ -45,6 +46,7 @@ local function set(t, k) return function(a) ran = a t[k] = a == "on" end end
 local fns = {
   cmd_terrain = set(elro, "terrainOn"), cmd_glyphs = set(elro, "glyphs"), cmd_landmarks = set(st, "starter"),
   cmd_flags = set(st, "flags"), cmd_borders = set(st, "regions"), cmd_floors = set(st, "floors"),
+  cmd_automerge = set(st, "auto"),
   cmd_mobs = set(st, "mobs"), cmd_descs = set(st, "descs"), cmd_prompts = set(elro, "prompts"),
   cmd_mapecho = set(elro, "mapEcho"), cmd_levels = set(conf, "showUpperLowerLevels"), cmd_stitch = set(conf, "mapStitchAreas"),
   cmd_stubs = function(a) ran = a if a == "edges" or a == "classic" then elro.stubMode = a else elro.stubsShown = a == "on" end end,
@@ -64,10 +66,14 @@ for _, g in ipairs(L.OPTIONS) do
 end
 
 L.show_tab("options")
-check("two rows wait for a newer Mudlet", #links == #rows - 2 and text:find("newer Mudlet", 1, true) ~= nil, #links .. " of " .. #rows)
+local waiting = 0
+for i, l in ipairs(links) do
+  if l[3]:find("newer version of Mudlet", 1, true) then waiting = waiting + 1 l[2]() end
+end
+check("two rows wait for a newer Mudlet, and say so when pointed at", #links == #rows and waiting == 2 and ran == nil and text:find("newer Mudlet", 1, true) ~= nil, waiting .. " of " .. #rows)
 native = true
 L.show_tab("options")
-check("a line for every row", #links == #rows)
+check("a newer Mudlet has them all", #links == #rows and not text:find("newer Mudlet", 1, true))
 local bad = {}
 for i, row in ipairs(rows) do
   if not elro[L.RUN[row[2]:match("^%S+")]] then bad[#bad + 1] = row[2] end

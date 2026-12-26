@@ -5,6 +5,7 @@ local handlers = {}
 registerAnonymousEventHandler = function(ev, fn) handlers[ev] = fn ; return ev end
 killAnonymousEventHandler = function() end
 dofile("analysis/engine_load.lua")
+elro.auto_on = function() return false end       -- three separate maps are wanted here
 
 local fail, checks = 0, 0
 local function eq(got, want, what)

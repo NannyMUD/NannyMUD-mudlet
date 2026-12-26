@@ -170,7 +170,7 @@ L.RUN = {
   mapterrain = "cmd_terrain", mapglyphs = "cmd_glyphs", mapstubs = "cmd_stubs", maplandmarks = "cmd_landmarks",
   mapflags = "cmd_flags", mapborders = "cmd_borders", mapfloors = "cmd_floors", maplevels = "cmd_levels",
   mapvert = "vert_report", mapmobs = "cmd_mobs", mapdesc = "cmd_descs", mapprompts = "cmd_prompts",
-  mapecho = "cmd_mapecho", mapstitch = "cmd_stitch",
+  mapecho = "cmd_mapecho", mapstitch = "cmd_stitch", mapautomerge = "cmd_automerge",
 }
 L.OPTIONS = {
   { "ON THE MAP",
@@ -181,6 +181,7 @@ L.OPTIONS = {
     { "Ways to other areas", "mapflags", function() return elro.flags.on() end },
     { "Area borders", "mapborders", function() return elro.regions.on() end, drawn },
     { "Floor patches", "mapfloors", function() return elro.floors.on() end, drawn },
+    { "Join small areas", "mapautomerge", function() return elro.auto_on() end },
     { "Levels above, below", "maplevels", config("showUpperLowerLevels"), has_config("showUpperLowerLevels") },
     { "Neighbours in 3D", "mapstitch", config("mapStitchAreas"), has_config("mapStitchAreas") } },
   { "FLOORS",
@@ -220,7 +221,9 @@ local function fill_options(c)
       if not here(row) then
       elseif row[4] and not row[4]() then
         greyed = true
-        c:cecho("<dim_grey>[ ] " .. row[1] .. "<reset>\n")
+        -- a link only for its tooltip
+        c:cechoLink("<dim_grey>[ ] " .. row[1] .. "<reset>", function() end, "Needs a newer version of Mudlet than this one", true)
+        c:echo("\n")
       else
         local on = row[3]()
         local box = row.pick and (on and "(o)" or "( )") or (on and "[x]" or "[ ]")

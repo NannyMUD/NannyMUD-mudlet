@@ -588,20 +588,47 @@ function elro.cmd_merges()
   for a, b in pairs(elro.islands or {}) do
     cecho("\n<cyan>  " .. a .. " -> " .. b .. "   (an island: only a boat goes there)<reset>") ; any = true
   end
+  local joined = {}
+  for a in pairs(elro.auto_hosts()) do joined[#joined + 1] = a end
+  table.sort(joined)
+  for _, a in ipairs(joined) do
+    cecho("\n<cyan>  " .. a .. " -> " .. elro.resolve_area(a) .. "   (joined by itself)<reset>") ; any = true
+  end
   if not any then cecho("\n<cyan>  (none)<reset>") end
   cecho("\n")
+end
+
+-- mapunmerge all: the player's own merges go, and areas join by themselves again
+local function unmerge_all()
+  local list = {}
+  for a, b in pairs(elro.merge) do list[#list + 1] = a .. " -> " .. b end
+  if #list == 0 then cecho("\n<yellow>[elro]: you have no merges of your own.\n<reset>") return end
+  table.sort(list)
+  elro.merge, elro.mergeAt = {}, {}
+  elro.save_merge()
+  elro.kv_save("elro.mergeAt", elro.mergeAt)
+  elro.hints_changed(string.format("undid %d merge%s of yours: %s.%s", #list, #list == 1 and "" or "s",
+    table.concat(list, ", "), elro.auto_on() and " Areas join by themselves where they fit; 'mapmerges' lists them." or ""))
 end
 
 -- mapunmerge <area>: undo a merge, whoever made it.
 function elro.cmd_unmerge(src)
   if elro.merge == nil then elro.load_merge() end
   src = (src or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if src == "all" then return unmerge_all() end
+  if not elro.hints_loaded then elro.load_hints() end
   if elro.merge[src] then
     local into = elro.merge[src]
     elro.merge[src] = nil
     elro.save_merge()
     if elro.mergeAt == nil then elro.mergeAt = elro.kv_load("elro.mergeAt") end
     elro.mergeAt[src] = nil ; elro.kv_save("elro.mergeAt", elro.mergeAt)
+    if elro.auto_on() then
+      -- pinned, or it would join by itself again
+      elro.hintIgnore[src] = "1"
+      elro.hints_changed("'" .. src .. "' has its own map again. 'maphints on " .. src .. "' lets it join by itself.")
+      return
+    end
     local areas = elro.cs_areas()
     if areas[into] then elro.dirty[areas[into]] = true end
     cecho("\n<green>[elro]: unmerged '" .. src .. "' (marked dirty; run 'maprelayout this' to rebuild).\n<reset>")
@@ -611,6 +638,11 @@ function elro.cmd_unmerge(src)
     elro.hintIgnore[src] = "1"
     elro.hints_changed("'" .. src .. "' keeps its own map from now on, apart from the rest of its island. " ..
                   "'maphints on " .. src .. "' puts it back.")
+    return
+  end
+  if elro.auto_hosts()[src] then
+    elro.hintIgnore[src] = "1"
+    elro.hints_changed("'" .. src .. "' keeps its own map from now on. 'maphints on " .. src .. "' lets it join by itself again.")
     return
   end
   local h = elro.hint_table()[src]
@@ -652,18 +684,23 @@ function elro.cmd_hints(arg)
 end
 
 -- The canvas name for server area `name`: the player's own merge first, else the
--- server's hint, then merge redirects followed transitively (cycle-guarded).
+-- server's hint, then merge redirects followed transitively (cycle-guarded), an area
+-- joined by itself last. Also returns whether one of those was on the way.
 -- ONE definition, read by onRoom and recompute_areas alike: two that disagree
 -- flip a room's tab on every entry.
 function elro.resolve_area(name, mh)
-  local m = elro.merge or {}
+  local m, auto, used = elro.merge or {}, elro.auto_hosts(), false
   if not m[name] then
     local h = elro.hint_for(name, mh)
     if h then name = h end
   end
   local seen = {}
-  while m[name] and not seen[name] do seen[name] = true ; name = m[name] end
-  return name
+  while not seen[name] do
+    seen[name] = true
+    if m[name] then name = m[name]
+    elseif auto[name] then name, used = auto[name], true end
+  end
+  return name, used
 end
 
 -- ---- area_min knob (persistent) ----
@@ -2324,6 +2361,7 @@ function elro.recompute_areas()
   if elro.merge == nil then elro.load_merge() end
   if elro.outerPick == nil then elro.load_outer() end
   if not elro.areamin_loaded then elro.load_areamin() end
+  elro.auto_update()
   if not elro.vertpack_loaded then elro.load_vertpack() end
   if not elro.stubshow_loaded then elro.load_stubshow() end
   if not elro.mapecho_loaded then elro.load_mapecho() end
@@ -2336,6 +2374,7 @@ function elro.recompute_areas()
   for nm, aid in pairs(elro.cs_areas()) do invArea[aid] = nm end
   local sarea, groups, forced, recs = {}, {}, {}, {}
   local placed = {}                        -- rooms whose area the player or server chose
+  local joined = {}                        -- ...or an automatic join, which an island may overrule
   local exempt = {}                        -- server areas the fold may not touch
   for id in pairs(all) do
     local rec = cs_room(id)
@@ -2368,7 +2407,9 @@ function elro.recompute_areas()
     if adopt and adopt ~= "" then eff = adopt ; forced[eff] = true ; placed[id] = true
     elseif fold and fold ~= "" then eff = fold ; forced[eff] = true ; placed[id] = true
     else
-      eff = elro.resolve_area(sa, rec.mh)
+      local auto
+      eff, auto = elro.resolve_area(sa, rec.mh)
+      if auto then joined[id] = true end
       if eff ~= sa then forced[eff] = true ; placed[id] = true
       elseif elro.hint_pinned(sa) then forced[sa] = true end   -- an unmerge keeps its tab
     end
@@ -2433,7 +2474,7 @@ function elro.recompute_areas()
     effOf[id] = eff
   end
   -- an island's areas on one canvas, then an area in pieces on one for each
-  local hosted = elro.join_islands(effOf, placed, recs)
+  local hosted = elro.join_islands(effOf, placed, recs, joined)
   elro.split_pieces(effOf, placed, recs, invArea, hosted)
   for id in pairs(all) do
     local aid = elro.areaId(effOf[id])
@@ -7148,6 +7189,7 @@ function elro.map_replaced()
   elro.bg_cancel(true)
   elro.smap, elro.merge, elro.declWait, elro.outerPick, elro.hidBlock = nil, nil, nil, nil, nil
   elro.mergeAt, elro.canvasName, elro.lastRec = nil, nil, nil
+  elro.autoHost, elro.autoLive, elro.autoChoice = nil, nil, nil
   elro.hints_loaded = nil
   elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
   elro.promptsOn, elro.strict = nil, nil
@@ -7179,7 +7221,7 @@ local CHOICES = {
   "elro.stubsShown", "elro.stubMode", "elro.stubHalo", "elro.stubHaloMin", "elro.areamin", "elro.hintsOff",
   "elro.prompts", "elro.strict", "elro.descs", "elro.flags", "elro.borders", "elro.floors",
   "elro.landmarkWords", "elro.mobs", "elro.mobs.seen", "elro.mobs.ignore", "elro.mobs.players",
-  "elro.manual.twoway",
+  "elro.manual.twoway", "elro.automerge",
 }
 
 -- mapwipe: delete the whole map, or every room the SERVER reported in one area.
@@ -7421,7 +7463,8 @@ function elro.goto_area(name)
     there = getRoomArea(from) == aid and (not only or home)
     if elro.merge == nil then elro.load_merge() end
     -- in the part of it merged into another's map
-    if home and nm:lower() == want and elro.merge[nm] == elro.areaName(getRoomArea(from)) then there = true end
+    local drawn = elro.resolve_area(nm)
+    if home and nm:lower() == want and drawn ~= nm and drawn == elro.areaName(getRoomArea(from)) then there = true end
   end
   if there then
     cecho("\n<green>[elro]: already in '" .. nm .. "'.\n<reset>") return

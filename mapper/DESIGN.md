@@ -328,6 +328,16 @@ it needs nothing from Mudlet and the unjoined pieces no longer have to be packed
   gates are not cut. The game sends no property for a boat, so one is a room recorded as entered by
   `enter ship|boat|ferry` with no compass way out. The mainland is never an island, however little of
   it a new map has. `mapunmerge` pins an area out through `hintIgnore`, as it does for a server hint.
+- Automatic joins (`automerge.lua`) are the last step of `resolve_area`, after the player's merge and
+  the hints. Areas with ways between them in both directions, crossing no hub, share a canvas (one-way ones are mostly gates and transports), the pair making the
+  smallest map first, up to `autoMergeMax` rooms. The limit is 500 because a full relayout of 350 to
+  530 rooms takes 2 to 4 seconds on the author's map and 660 takes 5. On that map the rule finds 55 of
+  the 58 pairs the author had merged by hand; at 300 rooms it finds 37. Asking that an area has no way
+  to a hub, which is what "transit area" suggests, found only 32 at 400.
+- A join is stored (`elro.autoHost`) and kept, since choosing the best groups anew on each visit would
+  move whole areas while exploring. A group is dropped and chosen again only at 1.2 times the limit, or
+  when an area in it is pinned. Undoing a merge with this on pins the area too, or it would join
+  again at once; `mapunmerge all` does not pin, since it is there to hand the choice to the rule.
 - Merging is on the label's menu, undoing on the room's: a merged area has no label left to click.
   Undoing there pins the area (`hintIgnore`), because dropping the player's merge alone could leave a
   hint or its island drawing it on the same canvas. Neither is offered for the world map, where one

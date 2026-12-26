@@ -19,6 +19,7 @@ local MAPUD = {}
 _G.setMapUserData = function(k, v) MAPUD[k] = v end
 _G.getMapUserData = function(k) return MAPUD[k] or "" end
 cecho = function() end
+elro.auto_on = function() return false end       -- test_automerge.lua has those
 elro.flush_dirty = function() elro.recompute_areas() return 0 end
 elro.flush = elro.flush_dirty
 

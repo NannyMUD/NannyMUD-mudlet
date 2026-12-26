@@ -60,6 +60,7 @@ function tempTimer(_, fn) TID = TID + 1 ; TIMERS[TID] = fn ; return TID end
 function killTimer(id) TIMERS[id] = nil end
 
 for _, m in ipairs(dofile("lua/modules.lua")) do dofile("lua/" .. m) end
+elro.auto_on = function() return false end       -- the layout of the dumped area alone
 elro.shippedHints = nil   -- NannyMUD's own merge hints are not test data
 
 -- ⛔⛔ TRACECHECK/RENDERSTEP RENDER THE **LAST** COMPOSE, NOT THE BIGGEST ONE. `_stepLog` is reset

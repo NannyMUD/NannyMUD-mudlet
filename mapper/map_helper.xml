@@ -610,6 +610,13 @@ elro.cmd_unmerge(matches[2])</script>
 				<regex>^mapunmerge (.+)$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapautomerge</name>
+				<script>elro.with_rest(matches[2], elro.cmd_automerge)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapautomerge(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapfold</name>
 				<script>local dir = elro.norm(matches[2])
 if not elro.current then
