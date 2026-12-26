@@ -196,10 +196,23 @@ which has no `nmp` command to answer them.
 **The admin's server (`!NMAP`, 2026-10-01)** sends `-1` where the old one sent
 `0`, for both `id` and `from`; `nmp_line` reads either. It sends no line for a
 move into the dark or one with no look, so the next line's `from` can name a
-room the client never put the player in: `nmp_line` treats any such `from` as
-`0`, a jump, and draws no edge. The dark itself is the NannyMUD trigger on the
+room the client never put the player in. If the map does not have that room,
+`nmp_room` treats the `from` as `0`, a jump, and draws no edge, so a dark room
+stays off the map. If it does, the silent move led there (`via`): see "Silent
+exits" below. The dark itself is the NannyMUD trigger on the
 exact line "A dark room.", which calls `elro.offgrid()`; the map side knows
 nothing of the text, so another mud changes only that trigger.
+
+**Silent exits (2026-12-26).** An exit that puts the player in the next room
+without reporting it (`crawl hole`) used to be noted one room too far, as
+`crawl hole, west`: every `from` that was not the current room was thrown away.
+It is the room the player really left, so the commands before the reported step
+lead there, and that is the way `maphidden` offers. A way kept earlier with the
+extra step is replaced the next time it is walked (`hid_shorten`). Once a silent
+exit is recorded the map follows it: a prompt that answers its command after an
+exits line, with no Room.Info, moves the player (`silent_answered`). In a burst
+the Room.Info of a later command can come before that text, so `sent_match` marks
+the commands it overtakes, and they no longer move anyone.
 
 **Compact prompts (2026-10-02).** Since the driver sends GA, Mudlet ends the line
 at every prompt, so a speedwalk or a multi-command alias prints one prompt line per

@@ -4851,6 +4851,19 @@ function elro.sent_pop()
   return table.remove(elro.sentQ, 1)
 end
 
+-- The command a Room.Info reporting `dir` answers: the first one waiting for its room that
+-- says so, else the one in flight. A burst's Room.Info can come before the prompts of the
+-- commands ahead of it, so those are marked as past too.
+function elro.sent_match(dir)
+  local q, want, at = elro.sentQ, elro.as_dir(dir or ""), nil
+  for i, e in ipairs(q) do
+    if not e.info and elro.as_dir(e.cmd) == want then at = i break end
+  end
+  at = at or 1
+  for i = 1, math.min(at, #q) do q[i].info = true end
+  return q[at]
+end
+
 -- A burst (a speedwalk, an alias or key sending several commands) shows only its
 -- last prompt. Two commands sent within promptBurstMs are one burst, so a command
 -- that never got its own prompt cannot hide the prompt of the next one typed.
@@ -4869,7 +4882,7 @@ end
 
 function elro.on_prompt()
   local h, nxt = elro.sent_pop(), elro.sentQ[1]
-  if h and h.hid then elro.hid_answered(h.hid) end
+  if h and h.hid then elro.silent_answered(h) ; elro.hid_answered(h.hid) end
   -- only a bare '>': a prompt with anything in it (a pager, a weapon's state) is always shown
   local bare = type(line) == "string" and line:find("^%s*>%s*$") ~= nil
   -- an empty Enter asks for a prompt
@@ -4920,12 +4933,16 @@ function elro.strict_on()
   return elro.strict
 end
 
--- Was `dir` the command in flight? Compared as directions, so 's' is 'south'.
+-- a command as a direction to compare: 's' is 'south'
+function elro.as_dir(s)
+  return elro.norm((s:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")))
+end
+
+-- Was `dir` the command in flight?
 function elro.dir_sent(dir)
   local h = elro.sentQ[1]
   if not h or not dir or elro.now_ms() - h.at > elro.sentAgeMs then return false end
-  local function canon(s) return elro.norm((s:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " "))) end
-  return canon(h.cmd) == canon(dir)
+  return elro.as_dir(h.cmd) == elro.as_dir(dir)
 end
 
 -- mapstrict [on|off]
@@ -5144,10 +5161,15 @@ function elro.nmp_room(f)
   elro.hid_moved()
   f.dir = elro.amend_dir(f.dir)
   if from and from < 0 then from = 0 end
-  -- A move the client never saw (into the dark, or with no look) leaves `from`
-  -- naming a room it did not put the player in: a jump, so no edge is drawn.
-  if from and from ~= 0 and elro.current and from ~= elro.current then from = 0 end
-  if from and from ~= 0 and elro.strict_on() and not elro.dir_sent(f.dir) then from = 0 end
+  local sent = elro.sent_match(f.dir)
+  -- After a move the client never saw (into the dark, or with no look) `from` names the
+  -- room that move led to. `via` is that room when the map has it; any other is a jump, so
+  -- no edge is drawn and a dark room stays off the map.
+  local via
+  if from and from ~= 0 and elro.current and from ~= elro.current then
+    if id > 0 and roomExists(from) then via = from else from = 0 end
+  end
+  if from and from ~= 0 and elro.strict_on() and not elro.dir_sent(f.dir) then from, via = 0, nil end
   -- Strict mode: a known room reported under another area is a garbled line;
   -- the ids are digits and survive, the area is letters and may not.
   if id > 0 and elro.strict_on() and roomExists(id) then
@@ -5166,8 +5188,17 @@ function elro.nmp_room(f)
     return
   end
   local was, recording = elro.current, elro.rec ~= nil
+  if via then
+    elro.rec_via(was, via)
+    elro.walk_via(via)
+  end
+  elro.silentWay = nil
   elro.onRoom(id, from, f.dir, f.name, f.area, f.exits, f.terr, f.mha, f.mh, f.decl, f.given)
-  elro.hid_note(was, id, from, recording)
+  if via then
+    elro.hid_via(was, via, id, sent, recording)
+  else
+    elro.hid_note(was, id, from, recording)
+  end
 end
 
 -- The area of a Room.Info: as sent, else the map's for a known room, else that of the
@@ -5942,6 +5973,17 @@ function elro.rec_finish(to)
   cecho("<cyan>[elro]: one way only: " .. from .. " -> " .. to .. ". 'maprecordundo' takes it back.\n<reset>")
 end
 
+-- maprecordmove over a move the game did not report: the step after it names the room it led to
+function elro.rec_via(was, via)
+  local r = elro.rec
+  if not r or r.route or r.from ~= was then return end
+  if r.interactive then
+    if #r.cmds < 2 then return end
+    r.cmds[#r.cmds] = nil                -- the step after it
+  end
+  elro.rec_finish(via)
+end
+
 -- maprecordundo: take back the edge the last maprecordmove or maprecordroute recorded, and
 -- put back the recording it replaced, if any.
 function elro.rec_undo()
@@ -5961,6 +6003,13 @@ function elro.rec_undo()
   end
   elro.smap[key] = u.prev
   if u.prev and type(addSpecialExit) == "function" then pcall(addSpecialExit, u.from, u.to, u.prev) end
+  -- the longer ways it stood in for
+  for _, l in ipairs(u.longs or {}) do
+    if roomExists(l.to) then
+      elro.smap[u.from .. ":" .. l.to] = l.cmd
+      if type(addSpecialExit) == "function" then pcall(addSpecialExit, u.from, l.to, l.cmd) end
+    end
+  end
   elro.smap_index_dirty()
   elro.save_smap()
   elro.glyph_room(u.from)
@@ -6067,6 +6116,94 @@ function elro.hid_note(was, id, from, recording)
   local cap = off > 0 and elro.routeMax or elro.hidMaxCmds
   if #cmds == 0 or #cmds > cap or hid_linked(was, id) then return end
   if elro.hid_blocks()[hid_key(was, cmds)] then return end
+  elro.hid_add(was, id, cmds)
+end
+
+-- Ways out of `from` recorded as `cmds` and then a compass step that `to` has as an exit
+-- (kept before the game was understood to name the room between): replaced by from -> to.
+-- Returns whether there were any.
+function elro.hid_shorten(from, to, cmds)
+  if elro.smap == nil then elro.load_smap() end
+  local joined, longs = table.concat(cmds, elro.SDELIM), {}
+  local head, ways = joined .. elro.SDELIM, {}
+  for d, dest in pairs(getRoomExits(to) or {}) do ways[elro.norm(d)] = tonumber(dest) end
+  for k, v in pairs(elro.smap) do
+    local a, b = k:match("^(%d+):(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a == from and b ~= to and v:sub(1, #head) == head then
+      local last = v:sub(#head + 1)
+      if not last:find(elro.SDELIM, 1, true) and ways[elro.as_dir(last)] == b then
+        longs[#longs + 1] = { to = b, cmd = v }
+      end
+    end
+  end
+  if #longs == 0 then return false end
+  local prev = elro.smap[from .. ":" .. to]
+  if prev and prev ~= joined then return false end
+  for _, l in ipairs(longs) do
+    elro.smap[from .. ":" .. l.to] = nil
+    if type(removeSpecialExit) == "function" then pcall(removeSpecialExit, from, l.cmd) end
+    elro.markDirty(getRoomArea(l.to))
+  end
+  elro.record_edge(from, to, cmds)
+  elro.markDirty(getRoomArea(from)) ; elro.markDirty(getRoomArea(to))
+  elro.lastRec = { from = from, to = to, prev = prev, joined = joined, longs = longs }
+  cecho("<cyan>[elro]: it leads to " .. to .. ", so the way kept with one more step is replaced." ..
+        " 'maprecordundo' puts it back.\n<reset>")
+  return true
+end
+
+-- An arrival whose `from` the client did not see the player enter: the commands before the
+-- one just answered (`sent`) led from `was` to `via`.
+function elro.hid_via(was, via, id, sent, recording)
+  local cmds, rest, past = {}, {}, false
+  for _, e in ipairs(elro.hidSent) do
+    if past then rest[#rest + 1] = e
+    elseif sent and e == sent.hid then past = true
+    else cmds[#cmds + 1] = e.cmd end
+  end
+  local off = elro.hidOff or 0
+  elro.hidSent, elro.hidOff = rest, 0
+  if not elro.hidLive then elro.hidLive = true return end
+  if recording or #cmds == 0 or #cmds > (off > 0 and elro.routeMax or elro.hidMaxCmds) then return end
+  if elro.hid_blocked(was, cmds) or elro.hid_shorten(was, via, cmds) or hid_linked(was, via) then return end
+  -- blocked when it was noted together with the step after it
+  local long = { unpack(cmds) }
+  long[#long + 1] = sent and sent.cmd
+  if elro.hid_blocked(was, long) then return end
+  elro.hid_add(was, via, cmds)
+end
+
+-- A command answered with a room shown but no Room.Info: when the map has exactly one way
+-- out of here by it, the player went that way.
+function elro.silent_answered(h)
+  if not h.hid.moved or h.info or elro.rec or elro.offmap or not elro.current then return end
+  local w = elro.silentWay
+  if not w or w.from ~= elro.current then w = { from = elro.current, cmds = {} } ; elro.silentWay = w end
+  w.cmds[#w.cmds + 1] = h.hid.cmd
+  if elro.smap == nil then elro.load_smap() end
+  local joined, head, to = table.concat(w.cmds, elro.SDELIM), w.from .. ":", nil
+  for k, v in pairs(elro.smap) do
+    if v == joined and k:sub(1, #head) == head then
+      if to then return end
+      to = tonumber(k:sub(#head + 1))
+    end
+  end
+  if not to or not roomExists(to) then return end
+  -- the way is known, so its commands are no part of a hidden one
+  local s, rest, past = elro.hidSent, {}, false
+  for _, e in ipairs(s) do
+    if past then rest[#rest + 1] = e elseif e == h.hid then past = true end
+  end
+  elro.hidSent = past and rest or s
+  elro.silentWay = nil
+  elro.current = to
+  elro.walk_seen(to)
+  elro.stub_halo_update()
+  elro.recenter()
+end
+
+function elro.hid_add(was, id, cmds)
   local h = elro.hidden
   for i = #h, 1, -1 do if h[i].from == was and h[i].to == id then table.remove(h, i) end end
   h[#h + 1] = { from = was, to = id, cmds = cmds, at = os.time() }
@@ -6190,6 +6327,7 @@ function elro.hid_take(verb, e)
     elro.record_edge(e.from, e.to, e.cmds)
     elro.lastRec = { from = e.from, to = e.to, prev = prev, joined = table.concat(e.cmds, elro.SDELIM) }
     cecho("<cyan>[elro]: one way only. 'maprecordundo' takes it back.\n<reset>")
+    elro.markDirty(getRoomArea(e.from)) ; elro.markDirty(getRoomArea(e.to))
   end
   elro.hid_changed(e.from, e.to)
 end
@@ -7356,6 +7494,12 @@ function elro.walk_seen(id)
   end
   if elro.walkPath and elro.walkPath[id] then return end
   elro.walk_end(true)
+end
+
+-- a step the game did not report landed: the next one says so
+function elro.walk_via(via)
+  local nxt = elro.walkQueue and elro.walkQueue[elro.walkAt + 1]
+  if nxt and nxt.to == via then elro.walk_seen(via) end
 end
 
 function elro.gotoRoom(target)

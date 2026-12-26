@@ -196,5 +196,101 @@ eq(elro.hid_blocks()["1\tclimb rainbow"], true, "the block is read back from the
 elro.cmd_hidden("unblock 1")
 eq(UD["elro.hidblock"], "", "unblock takes it off")
 
+-- 9. a silent exit: 21 -crawl hole-> 31 shows a room but sends no Room.Info; 20-21 and 30-31
+-- are joined east and west, as walked first
+elro.hidBlock = nil ; UD = {} ; elro.offmap = nil ; elro.rec = nil ; elro.lastRec = nil
+local function fresh() elro.smap = {} ; SPECIAL = {} ; elro.hidden = {} ; elro.hidSent = {} ; elro.sentQ = {} ; elro.silentWay = nil end
+local EX = { [20] = "west", [21] = "east", [30] = "east", [31] = "west" }
+local function info(id, from, dir) elro.nmp_room({ id = id, from = from, dir = dir, name = "R" .. id, area = "quarry", exits = EX[id] }) end
+local function walk(cmd, id, from) elro.sent_push(cmd) ; info(id, from, cmd) ; elro.on_prompt() end
+local function silent(cmd) elro.sent_push(cmd) ; elro.hid_moved() ; elro.on_prompt() end
+fresh()
+info(20, 0, "none") ; walk("west", 21, 20)
+info(30, 0, "none") ; walk("east", 31, 30)
+info(20, 0, "none") ; walk("west", 21, 20)
+fresh()
+silent("crawl hole")
+eq(elro.current, 21, "an unknown silent exit: the map waits for the next step")
+walk("west", 30, 31)
+eq(#elro.hidden, 1, "one way noted")
+eq(elro.hidden[1] and elro.hidden[1].to, 31, "...to the room the hole leads to")
+eq(elro.hidden[1] and table.concat(elro.hidden[1].cmds, "|"), "crawl hole", "...without the step after it")
+elro.cmd_hidden("keep 1")
+eq(elro.smap["21:31"], "crawl hole", "kept")
+
+-- the map follows a silent exit it knows, and the next step is an ordinary one
+elro.current = 21
+silent("crawl hole")
+eq(elro.current, 31, "the map follows a known silent exit")
+walk("west", 30, 31)
+eq(elro.current, 30, "...and the step after it")
+eq(#elro.hidden, 0, "...with nothing noted")
+elro.current = 21
+elro.sent_push("crawl hole") ; elro.on_prompt()
+eq(elro.current, 21, "no room shown: the crawl failed, the map stays")
+elro.hidSent = {}
+silent("open box")
+eq(elro.current, 21, "another command that shows an exits line moves nobody")
+
+-- a burst whose Room.Info overtakes the text of the crawl before it
+fresh() ; elro.record_edge(21, 31, { "crawl hole" }) ; elro.record_edge(30, 20, { "crawl hole" })
+elro.current = 21
+elro.sent_push("crawl hole") ; elro.sent_push("west")
+info(30, 31, "west")
+elro.hid_moved() ; elro.on_prompt() ; elro.hid_moved() ; elro.on_prompt()
+eq(elro.current, 30, "the overtaken crawl does not move the player again")
+eq(#elro.hidden, 0, "...and nothing is noted")
+-- ...and one whose crawl comes last
+elro.current = 20
+elro.sent_push("west") ; elro.sent_push("crawl hole")
+info(21, 20, "west")
+elro.hid_moved() ; elro.on_prompt() ; elro.hid_moved() ; elro.on_prompt()
+eq(elro.current, 31, "a crawl at the end of a burst is followed")
+
+-- a speedwalk through it, and one that ends there
+elro.current = 21 ; SENT = {}
+elro.walk_steps({ "x", "west" }, { "31", "30" })
+eq(table.concat(SENT, "|"), "crawl hole|west", "the walk sends the crawl")
+elro.sent_push("crawl hole") ; elro.sent_push("west")
+info(30, 31, "west")
+eq(elro.walkQueue, nil, "the walk has arrived, the silent step counted")
+elro.sentQ = {} ; elro.hidSent = {} ; elro.current = 21
+elro.walk_steps({ "x" }, { "31" })
+silent("crawl hole")
+eq(elro.walkQueue, nil, "a walk that ends behind the hole arrives")
+
+-- ways kept with one more step are replaced when walked again, and undo puts them back
+fresh() ; elro.current = 21
+elro.record_edge(21, 30, { "crawl hole", "west" }) ; elro.record_edge(21, 5, { "crawl hole", "jump" })
+silent("crawl hole")
+walk("west", 30, 31)
+eq(elro.smap["21:31"], "crawl hole", "the short way is recorded")
+eq(elro.smap["21:30"], nil, "...the one with a step more is gone")
+eq(elro.has_special(21, 30), false, "...from Mudlet too")
+eq(elro.smap["21:5"], "crawl hole;;jump", "...another way through the hole stays")
+elro.rec_undo()
+eq(elro.smap["21:31"], nil, "undo takes the short way back")
+eq(elro.smap["21:30"], "crawl hole;;west", "...and puts the long one back")
+eq(elro.has_special(21, 30), true, "...in Mudlet too")
+
+-- the room behind the hole is not on the map: noted as before, and not drawn
+fresh() ; elro.current = 21
+silent("crawl hole")
+info(30, 77, "west")
+eq(elro.hidden[1] and elro.hidden[1].to, 30, "an unknown room between: the way to the first known one")
+eq(roomExists(77), false, "...and the unknown one is not put on the map")
+
+-- blocked before, together with the step after it
+fresh() ; elro.current = 21 ; elro.hid_block(21, { "crawl hole", "west" })
+silent("crawl hole") ; walk("west", 30, 31)
+eq(#elro.hidden, 0, "a way blocked with one more step stays blocked")
+elro.hidBlock = {}
+
+-- maprecordmove through a silent exit records where it leads
+fresh() ; elro.current = 21
+elro.rec_start("crawl hole") ; silent("crawl hole") ; walk("west", 30, 31)
+eq(elro.smap["21:31"], "crawl hole", "maprecordmove records the room behind the hole")
+eq(elro.smap["21:30"], nil, "...not the one after it")
+
 print(string.format("test_route: %d check(s), %d failure(s)", checks, fails))
 os.exit(fails == 0 and 0 or 1)

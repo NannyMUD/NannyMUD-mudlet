@@ -5,6 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "A way the game does not report, such as crawling through a hole, is noted to the room it leads to and no longer to the one after it, and once kept the map follows you through it. One you kept before is put right the next time you walk it and take a step further.", "maphelp maphidden" },
     { "More floors sit beside their stairs: one with no room right there may now be up to three times as far off, on a longer dashed line, before it goes on its own level. 'maprelayout all' redraws the maps you have.", "maphelp mapvert" },
     { "Boxes, borders, floor patches and landmark names come back at once after you load another map or look at one with mapimport, and mapwipe keeps your settings.", "maphelp mapwipe" },
     { "mapmerge takes an area's name in any case and says so when your map has no such area. 'mapwin' opens the map again where it was. A label of your own is no longer taken for a landmark's name.", "maphelp mapmerge" },
