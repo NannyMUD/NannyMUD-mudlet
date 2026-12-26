@@ -50,6 +50,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.
 - The damage figure on the foe's gauge no longer shows wild numbers such as -185% when you fight several foes of the same name in a row: the game's line that one died now tells it that the next is another, so the last one's kill no longer counts as a hit on it. Rates learned wrongly put themselves right after a few fights. (`nanny help vitals`)
 - The game's pager fills the window: its 'stty rows' is set from the height of the main window, at login and when the height changes. The columns are left alone. 'nanny rows off', or the settings window, turns it off. (`nanny help rows`)
+- The score card's paragon level and its bar are right again. The game had stopped sending a number they were worked out from, so the card stayed at an old level, and could show experience below zero.
 
 ### NannySounds
 

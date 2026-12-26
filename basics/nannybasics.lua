@@ -1573,10 +1573,12 @@ local function level_rec(name)
   return L
 end
 -- Paragon level P+1 is (P+1) million spent over baseexp, the server's needexp target.
+-- Without baseexp the odd part of the target is the base, which stays under a million.
 local function learn_level(L, s, lvl, e, np)
   local changed
   local n, b = tonumber(s.needexp or s.neededexp), tonumber(s.baseexp)
-  if lvl == 19 and e and n and b then
+  if lvl == 19 and e and n then
+    b = b or (e + n) % 1e6
     local cost = e + n - b
     if cost >= 1e6 and cost % 1e6 == 0 and (L.para ~= cost / 1e6 - 1 or L.base ~= b) then
       L.para, L.base, changed = cost / 1e6 - 1, b, true

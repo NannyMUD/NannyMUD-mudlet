@@ -311,6 +311,15 @@ check(rec.stXp[3] == "Paragon  22,000,000 reached  +350,000", "a fresh session p
 N.status({ level = 19, exp = 22781524, baseexp = 21431524, needexp = 20650000, name = "Testchar" })
 check(rec.stXp[3] == "Paragon  1,350,000 / 23,000,000" and N.stXpOver == false, "advanced: the next target, gold gone " .. tostring(rec.stXp[3]))
 check(rec.stTitle:find("Paragon 21", 1, true), "...and the title says Paragon 21")
+-- without baseexp the level still follows, up and down, and an old base is replaced
+N.lv.nobase = { para = 2, base = 900000, np = {} }
+N.status({ level = 19, exp = 889998, needexp = 10790684, name = "Nobase" })
+check(N.lv.nobase.para == 10 and N.lv.nobase.base == 680682, "no baseexp: paragon 10 and its base " .. tostring(N.lv.nobase.para))
+check(rec.stTitle:find("Paragon 10", 1, true) and rec.stXp[3] == "Paragon  209,316 / 12,000,000", "...and the bar " .. tostring(rec.stXp[3]))
+N.status({ level = 19, exp = 5510319, needexp = 16592165, name = "Nobase" })
+check(N.lv.nobase.para == 21 and N.lv.nobase.base == 102484, "a live payload of paragon 21")
+N.status({ level = 19, exp = 5510319, needexp = 15592165, name = "Nobase" })
+check(rec.stTitle:find("Paragon 20", 1, true), "a death takes the level back down")
 -- below paragon: NP against the level's target, learned the same way
 N.status({ level = 12, exp = 1, np = 50000, neednp = 10000, basenp = 40000, name = "Lowchar" })
 check(not rec.stTitle:find("Paragon", 1, true) and rec.stXp[3] == "NP  50,000 / 60,000", "below 19: an NP bar " .. tostring(rec.stXp[3]))
