@@ -21,6 +21,7 @@ cecho = function() end
 elro.flush_dirty = function() end
 elro.flush = function() end
 elro.bg_busy = function() return false end
+elro.stubMode = "edges"      -- an unexplored way is then an exit to look for
 
 -- ---- the two cell helpers core owns, called directly ----------------------
 -- If another module redefines elro.cell_index these die rather than mislead.

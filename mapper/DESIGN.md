@@ -575,9 +575,10 @@ advertised direction with no edge becomes a real exit to a second placeholder ro
 exits out can never be on a path, so it is not locked, which would paint it red), and
 `draw_area_stubs` draws it as a grey half-line with no arrowhead, in the pass that
 stays smooth. Mudlet draws no stub for a direction that has an exit. Verdict on the first
-try: "works, blazing fast too", and it became the default (`mapstubs edges`; `classic` is
-Mudlet's stubs with the halo, kept for comparison; a map without a saved mode converts once
-at load).
+try: "works, blazing fast too", and it was the default (`mapstubs edges`) until the
+stubs were fixed in Mudlet itself. `classic`, Mudlet's stubs with the halo, is the default again.
+Half-lines a map only has from that time are converted back once at load; `elro.stubChosen` marks a
+mode the player picked, which stays.
 
 * **Its own placeholder, not 899999.** An off-map mark (blue, arrowed, to 899999) says "known
   and unmappable"; a frontier link says "not been there". Same drawing path, two ids, so the
@@ -1108,7 +1109,7 @@ than failing, so a clone gets a real suite instead of a red tree.
 
 ### Outlines of the levels above and below (regions.lua `ghosts`)
 
-Mudlet's rings for other levels do not say whose they are. With `maplevels on` every level gets the
+Mudlet's rings for other levels do not say whose they are. With `maplevels` on every level gets the
 outlines of the areas one up and one down, dashed and faint, under everything else. A piece under its
 own area has one too: without it, half a floor shows as loose rings. Only the largest piece of an area gets
 a name, and names go last so the viewed level's own have first pick of the room. Mudlet has no call to

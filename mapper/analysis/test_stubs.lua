@@ -303,6 +303,31 @@ ok(VIEW == elro.OFF_ROOM, "the bare login form (from=0) moves the view too")
 ok((getRoomUserData(2, "xoff") or "") == "", "...and records no exit anywhere")
 elro.offmap = nil
 
+print("the default: Mudlet's own stubs, and half-lines nobody picked go back to them once")
+do
+  local get, set, timer, resync, mode = getMapUserData, setMapUserData, tempTimer, elro.stub_resync, elro.stubMode
+  local ud, later, redone = {}, nil, 0
+  getMapUserData = function(k) return ud[k] or "" end
+  setMapUserData = function(k, v) ud[k] = v end
+  tempTimer = function(_, f) later = f return 1 end
+  elro.stub_resync = function() redone = redone + 1 return 0 end
+  local src = io.open("lua/core.lua", "rb"):read("*a"):gsub("\r\n", "\n")
+  local load_it = loadstring(src:match("\nfunction elro%.load_stubshow%(%)(.-)\nend\n"))
+  load_it()
+  ok(elro.stubMode == "classic" and not later, "a new map has Mudlet's stubs, with nothing to redo")
+  ud, elro.stubMode = { ["elro.stubMode"] = "edges" }, "classic"
+  load_it()
+  ok(elro.stubMode == "classic" and later, "a map that got half-lines by default goes back")
+  later()
+  ok(redone == 1, "...its rooms redone")
+  later = nil
+  elro.set_stubmode("edges")
+  load_it()
+  ok(elro.stubMode == "edges" and not later, "half-lines that were picked stay")
+  getMapUserData, setMapUserData, tempTimer, elro.stub_resync = get, set, timer, resync
+  elro.set_stubmode(mode)
+end
+
 print("edges mode: the frontier is an exit to the placeholder, drawn as a half-line")
 fresh() ; LINES = {}
 elro.onRoom(1, 0, "none", "Hall", "t", "north,south,east", "indoors")

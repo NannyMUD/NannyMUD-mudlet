@@ -174,15 +174,15 @@ table.sort(laid) ; eq(table.concat(laid, " "), "alpha beta", "mapunsteal")
 elro.layout_one = real
 
 -- 10. another map loaded: its drawings start afresh and its own settings count
-build() ; ud = { ["elro.borders"] = "on", ["elro.landmarkWords"] = "off", ["elro.descs"] = "off" }
+build() ; ud = { ["elro.borders"] = "off", ["elro.landmarkWords"] = "off", ["elro.descs"] = "off" }
 elro.map_replaced()
-eq(elro.regions.on(), true, "borders as in the map") ; eq(elro.starter.words_on(), false, "landmark names too")
+eq(elro.regions.on(), false, "borders as in the map") ; eq(elro.starter.words_on(), false, "landmark names too")
 elro.transitions.laid[1], elro.regions.laid[1], elro.floors.laid[1] = 6, 6, 6
 elro.mapdraw.items[1] = { t1 = true } ; elro.starter.labels = { { 1, 0, "Church" } }
 ud = {} ; handlers.sysMapLoaded()
 eq(elro.transitions.laid[1] or elro.regions.laid[1] or elro.floors.laid[1], nil, "no map counts as drawn")
 eq(next(elro.mapdraw.items), nil, "...nor any drawing as there") ; eq(#elro.starter.labels, 0, "...nor any landmark name")
-eq(elro.regions.on(), false, "borders as in the other map") ; eq(elro.descs.on(), true, "...and descriptions")
+eq(elro.regions.on(), true, "borders as in the other map") ; eq(elro.descs.on(), true, "...and descriptions")
 
 -- 11. a full wipe keeps the player's settings, not what belonged to the map
 build() ; ud = { ["elro.borders"] = "on", ["elro.flags"] = "off", ["elro.terrainOn"] = "off", ["elro.smap"] = "1:2\tclimb" }

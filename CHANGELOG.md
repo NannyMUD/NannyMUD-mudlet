@@ -8,6 +8,8 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- Area borders, floor patches and the levels above and below are on from the start, the levels faint and only in a Mudlet that can make them so. What you turned off yourself stays off, and the Options tab beside the map has a box for each. (`maphelp mapborders`)
+- Unexplored exits are drawn as Mudlet's own stubs again; a map that has the short lines changes over once. 'mapstubs edges' brings them back. (`maphelp mapstubs`)
 - Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have. (`maphelp mapvert`)
 - With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below'. Click the name to look at that level. (`maphelp maplevels`)
 - An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map. (`maphelp mapglyphs`)

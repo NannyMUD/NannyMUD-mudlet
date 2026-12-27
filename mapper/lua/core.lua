@@ -766,10 +766,10 @@ function elro.set_vertpack(mode)
   elro.flush()
 end
 
--- ---- Mudlet settings this mapper starts off (stitching, the rings of other levels) ----
--- Mudlet's own profile settings. Off unless the player chose with the command: stitched
--- neighbours overlap, since our areas are laid out one by one, and the rings of the levels
--- above and below cover the level shown once floors are stacked. A choice is kept in the map.
+-- ---- Mudlet settings this mapper has a default of its own for (stitching, other levels) ----
+-- Mudlet's own profile settings. Stitching is off, since our areas are laid out one by one and
+-- neighbours overlap. The levels above and below are on where they can be made faint; solid, they
+-- cover the level shown. A choice made with the command is kept in the map.
 local MUDLET_PREFS = {
   stitch = { key = "mapStitchAreas", ud = "elro.stitch", cmd = "mapstitch", what = "stitching",
              since = "it came with the 3D map in 5.1",
@@ -792,9 +792,27 @@ local function pref_set(P, on)
   return pcall(setConfig, P.key, on) and true or false
 end
 
+elro.LEVEL_ALPHA = 51                       -- a fifth, of 255
+-- makes the other levels faint, once for a map: after that their opacity is the player's.
+-- False in a Mudlet where a script cannot
+local function faint_levels()
+  local ok, v = pcall(getConfig, "mapUpperLevelAlpha")
+  if not ok or type(v) ~= "number" then return false end
+  local okd, done = pcall(getMapUserData, "elro.levelsFaint")
+  if okd and done == "1" then return true end
+  for _, k in ipairs({ "mapUpperLevelAlpha", "mapLowerLevelAlpha" }) do
+    local okv, a = pcall(getConfig, k)
+    if okv and a == 255 then pcall(setConfig, k, elro.LEVEL_ALPHA) end
+  end
+  pcall(setMapUserData, "elro.levelsFaint", "1")
+  return true
+end
+
 function elro.mudlet_prefs_boot()
   -- the choice is applied both ways: Mudlet does not always keep its own setting between logins
-  for _, P in pairs(MUDLET_PREFS) do pref_set(P, pref_chosen(P) == "on") end
+  pref_set(MUDLET_PREFS.stitch, pref_chosen(MUDLET_PREFS.stitch) == "on")
+  local levels = pref_chosen(MUDLET_PREFS.levels)
+  pref_set(MUDLET_PREFS.levels, levels == "on" or levels == nil and faint_levels())
 end
 -- once the map is loaded, so a choice kept in it is seen
 if type(tempTimer) == "function" then tempTimer(2, function() elro.mudlet_prefs_boot() end) end
@@ -820,6 +838,7 @@ end
 
 function elro.cmd_stitch(arg) pref_cmd(MUDLET_PREFS.stitch, arg) end
 function elro.cmd_levels(arg)
+  if (arg or ""):lower():find("^%s*on") then faint_levels() end
   pref_cmd(MUDLET_PREFS.levels, arg)
   if arg and arg ~= "" then elro.redraw_round() end   -- the borders outline those levels
 end
@@ -4293,16 +4312,18 @@ function elro.load_stubshow()
   local ok, s = pcall(getMapUserData, "elro.stubsShown")
   if ok and type(s) == "string" and s ~= "" then elro.stubsShown = (s ~= "off") end
   local ok2, m = pcall(getMapUserData, "elro.stubMode")
-  if ok2 and (m == "edges" or m == "classic") then elro.stubMode = m
-  elseif type(tempTimer) == "function" then
-    -- a map from before the mode existed carries Mudlet's stubs: convert it once
-    elro.set_stubmode("edges")
+  local ok3, chosen = pcall(getMapUserData, "elro.stubChosen")
+  if ok2 and m == "edges" and not (ok3 and chosen == "1") and type(tempTimer) == "function" then
+    -- half-lines from when they were the default, not picked: back to Mudlet's stubs once
+    elro.set_stubmode("classic")
     tempTimer(2, function()
       local n = elro.stub_resync(nil)
-      cecho(string.format("\n<green>[elro]: unexplored exits are now drawn as half-lines (%d room(s) "
-        .. "converted, once). 'mapstubs classic' brings Mudlet's stubs back.\n<reset>", n))
+      elro.stub_halo_update()
+      cecho(string.format("\n<green>[elro]: unexplored exits are drawn as Mudlet's own stubs again (%d room(s) "
+        .. "converted, once). 'mapstubs edges' brings the short lines back.\n<reset>", n))
     end)
-  end
+  elseif ok2 and (m == "edges" or m == "classic") then elro.stubMode = m
+  else elro.set_stubmode("classic") end
 end
 -- Read at load, not only at the first relayout: a fully explored map never relayouts, and the
 -- conversion above would wait for ever.
@@ -4310,13 +4331,16 @@ if type(tempTimer) == "function" then
   tempTimer(3, function() if not elro.stubshow_loaded then elro.load_stubshow() end end)
 end
 
--- How a frontier direction is shown: "edges" (default) is an exit to the frontier placeholder
--- drawn as our half-line (see FRONTIER_ROOM), "classic" Mudlet's own exit stub with the halo.
+-- How a frontier direction is shown: "classic" (default) is Mudlet's own exit stub with the halo,
+-- "edges" an exit to the frontier placeholder drawn as our half-line (see FRONTIER_ROOM).
 -- Persisted with the map.
-elro.stubMode = elro.stubMode or "edges"
+elro.stubMode = elro.stubMode or "classic"
 function elro.set_stubmode(mode)
   elro.stubMode = mode
-  if type(setMapUserData) == "function" then pcall(setMapUserData, "elro.stubMode", mode) end
+  if type(setMapUserData) == "function" then
+    pcall(setMapUserData, "elro.stubMode", mode)
+    pcall(setMapUserData, "elro.stubChosen", "1")
+  end
 end
 
 function elro.set_stubshow(on)
@@ -7311,7 +7335,8 @@ end
 -- the player's choices kept in the map's data, which a full wipe writes back
 local CHOICES = {
   "elro.vertPack", "elro.stitch", "elro.levels", "elro.terrainOn", "elro.glyphsOn", "elro.mapEcho",
-  "elro.stubsShown", "elro.stubMode", "elro.stubHalo", "elro.stubHaloMin", "elro.areamin", "elro.hintsOff",
+  "elro.stubsShown", "elro.stubMode", "elro.stubChosen", "elro.levelsFaint",
+  "elro.stubHalo", "elro.stubHaloMin", "elro.areamin", "elro.hintsOff",
   "elro.prompts", "elro.strict", "elro.descs", "elro.flags", "elro.borders", "elro.floors",
   "elro.landmarkWords", "elro.mobs", "elro.mobs.seen", "elro.mobs.ignore", "elro.mobs.players",
   "elro.manual.twoway", "elro.automerge",
@@ -7371,8 +7396,7 @@ function elro.map_wipe(arg)
     elro.map_replaced()
     elro.dirty = {}
     for k, v in pairs(kept) do pcall(setMapUserData, k, v) end
-    -- without a stub mode the next load converts the map again
-    if elro.set_stubmode then elro.set_stubmode(elro.stubMode or "edges") end
+    if elro.set_stubmode then elro.set_stubmode(elro.stubMode or "classic") end
     elro.current = nil
     if type(saveMap) == "function" then pcall(saveMap) end
     elro.mark_aliases_rebuild()

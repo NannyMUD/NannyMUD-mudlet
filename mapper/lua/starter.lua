@@ -155,9 +155,6 @@ function S.install(quiet)
   if type(elro.STARTER_MAP) ~= "table" then
     cecho("\n<red>[elro]: the starter map is missing from this package.\n<reset>") return
   end
-  -- a fresh map has nothing to convert, so no conversion notice
-  local okm, mode = pcall(getMapUserData, "elro.stubMode")
-  if not (okm and mode and mode ~= "") and elro.set_stubmode then elro.set_stubmode("edges") end
   local n = quiet and elro.import_merge(elro.STARTER_MAP, false) or elro.import_confirm(elro.STARTER_MAP, "the starter map")
   for _, p in ipairs(S.places) do
     if roomExists(p.id) then setRoomUserData(p.id, "lmk", p.area and "a" or tostring(p.tier)) end

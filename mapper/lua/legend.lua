@@ -163,7 +163,7 @@ end
 local function stubs(mode)
   return function()
     if not elro.stubshow_loaded and elro.load_stubshow then elro.load_stubshow() end
-    return (elro.stubMode or "edges") == mode
+    return (elro.stubMode or "classic") == mode
   end
 end
 L.RUN = {
@@ -188,8 +188,8 @@ L.OPTIONS = {
     { "Side by side", "mapvert on", vert("on"), pick = true },
     { "On own levels, for 3D", "mapvert stack", vert("stack"), pick = true } },
   { "UNEXPLORED EXITS AS",
-    { "Short lines", "mapstubs edges", stubs("edges"), pick = true },
-    { "Mudlet's stubs", "mapstubs classic", stubs("classic"), pick = true } },
+    { "Mudlet's stubs", "mapstubs classic", stubs("classic"), pick = true },
+    { "Short lines", "mapstubs edges", stubs("edges"), pick = true } },
   { "KEPT FOR EACH ROOM", nanny = true,
     { "Monsters seen", "mapmobs", function() return elro.mobs.on() end, nanny = true },
     { "Description", "mapdesc", function() return elro.descs.on() end, nanny = true } },

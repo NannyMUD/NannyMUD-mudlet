@@ -19,7 +19,7 @@ local STEP = { up = 1, down = -1 }
 function F.on()
   if F.state == nil then
     local ok, s = pcall(getMapUserData, "elro.floors")
-    F.state = ok and s == "on"
+    F.state = not (ok and s == "off")
   end
   return F.state
 end

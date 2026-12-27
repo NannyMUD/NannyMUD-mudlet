@@ -300,6 +300,17 @@ do
   eq(cfg.showUpperLowerLevels == true and ud["elro.levels"] == "on", true, "'maplevels on'")
   elro.mudlet_prefs_boot()
   eq(cfg.showUpperLowerLevels, true, "a chosen 'on' survives the next start")
+  -- on by default, and faint, where a script can make them faint
+  cfg, ud = { mapUpperLevelAlpha = 255, mapLowerLevelAlpha = 120 }, {}
+  elro.mudlet_prefs_boot()
+  eq(cfg.showUpperLowerLevels, true, "on by default where they can be faint")
+  eq(cfg.mapUpperLevelAlpha == elro.LEVEL_ALPHA and cfg.mapLowerLevelAlpha == 120, true, "...a solid one made faint, a chosen one kept")
+  cfg.mapUpperLevelAlpha = 255
+  elro.mudlet_prefs_boot()
+  eq(cfg.mapUpperLevelAlpha, 255, "...only once")
+  elro.cmd_levels("off")
+  elro.mudlet_prefs_boot()
+  eq(cfg.showUpperLowerLevels, false, "a chosen 'off' survives the next start")
   cecho = real_cecho
 end
 

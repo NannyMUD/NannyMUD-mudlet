@@ -399,7 +399,7 @@ R.colors = R.colors or {}   -- [canvas] = { [area] = the colour of its outline }
 function R.on()
   if R.state == nil then
     local ok, s = pcall(getMapUserData, "elro.borders")
-    R.state = ok and s == "on"
+    R.state = not (ok and s == "off")
   end
   return R.state
 end
