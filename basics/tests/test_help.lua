@@ -17,11 +17,11 @@ local r = H.lookup("rot")
 check(r.kind == "detail" and #r.rows == 1 and r.rows[1][1]:match("^nanny rot") ~= nil, "a command: its full text")
 check(H.lookup("nanny rot").kind == "detail", "...with 'nanny' in front too")
 check(H.lookup("nanny").kind == "detail", "bare 'nanny' is a command of its own")
-check(H.lookup("game").kind == "page" and H.lookup("mouse").kind == "page", "the pages by name")
-r = H.lookup("gauge")
+check(H.lookup("xml").kind ~= "none" and H.lookup("mouse").kind == "page", "the pages by name")
+r = H.lookup("rotation")
 local hit = {}
 for _, row in ipairs(r.rows or {}) do hit[row[1]:match("^nanny%s+(%a+)")] = true end
-check(r.kind == "found" and hit.rot and r.pages[1] == "game", "any other word searches the rows and pages")
+check(r.kind == "found" and hit.rot and r.pages[1] == "mouse", "any other word searches the rows and pages")
 check(H.lookup("xyzzy").kind == "none", "nothing found says so")
 for _, row in ipairs(H.all_rows()) do
   if #row[2] > 70 or not row[3] then check(false, "row shape: " .. row[1]) end

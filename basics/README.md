@@ -78,7 +78,6 @@ In Mudlet, `nanny help` lists these, `nanny help <command>` shows one in full an
 - **`nanny hide <pane>`** Close a pane, the same as the X on its title strip. The panes: vitals, chat, score, cooldowns, party, guild and log.
 - **`nanny show <pane>`** Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar.
 - **`nanny layout`** Where each pane is, and whether the GMCP log is shown.
-- **`nanny gmcp`** Reads the game's 'toggle' list and turns on each GMCP package that is off: gmcp itself, vitals, foe, status, group, room, channels, and the gmcp of any guild or club listed there (prophets). Discord's two are left as they are. A guild whose toggle the list does not show is tried as 'toggle <guild> gmcp', but only while no guild package has come yet, since a toggle that is already on would turn off.
 - **`nanny lag [on|off]`** 'on' prints, after each move, the time from your command leaving to the new room arriving, in milliseconds: '[north: 85 ms]'. A speedwalk's moves are timed one by one. This is mostly the game's side and the network: a room the game has to build the first time you enter it shows here, and NannyBasics' own share is under 'nanny profile'. Bare, the number of moves, the average and the slowest; 'off' stops. Lasts until you restart.
 - **`nanny profile [on|off]`** 'on' starts timing what NannyBasics does: the banner, the strip, the Tab words, the chat, the xml mode and the layout of the panes. Walk or speedwalk, then bare 'nanny profile' lists each with its calls, total, average and longest time in milliseconds, the most costly first; a row includes what it calls. 'off' stops. With the mapper, its phases of each move are listed too, as map.*, map.total being a move's whole.
 - **`nanny chat`** The chat pane lists the channels down the left, each with a count of the messages you have not seen (none for what is in sight: everything under All, your own lines), and groups messages under who said them: a coloured name with the verb, the channel under All, and the time, then each line under it, until someone else speaks or five minutes pass. What you say, tell, whisper and shout shows under your name, and a line that names you is marked in gold. See 'nanny chat tell', 'nanny chat cmd', 'nanny chat font' and 'nanny chat split'.
@@ -112,7 +111,7 @@ In Mudlet, `nanny help` lists these, `nanny help <command>` shows one in full an
 
 ### The game's data
 
-- **`nanny`** Which kinds of data the game has sent so far, and how often. A pane that stays empty usually needs its toggle in the game: 'nanny help game' lists them.
+- **`nanny`** Which kinds of data the game has sent so far, and how often. The game sends its data to this package by itself, with nothing to turn on; Mudlet's own GMCP setting has to be on, as it is by default.
 - **`nanny log`** Show or hide the GMCP log, the raw data as it arrives. Hidden by default.
 - **`nanny hello`** Ask the game again for every kind of data NannyBasics reads; useful after a toggle in the game.
 - **`nanny encoding [on|off]`** Players' text reaches you in whatever encoding their own client uses, so some players' letters come out wrong. With this on, the game is read as Latin-1, which keeps every byte, and UTF-8 and Windows text is turned back into the right letters; what you type goes out as Latin-1. On from the start; 'off' puts back the encoding your profile had before.
@@ -131,7 +130,7 @@ In Mudlet, `nanny help` lists these, `nanny help <command>` shows one in full an
 
 ### The package
 
-- **`nanny help [command or word]`** Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do), 'nanny help game' (the toggles in the game) and 'nanny help xml' (the game's xml mode and your colours).
+- **`nanny help [command or word]`** Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do) and 'nanny help xml' (the game's xml mode and your colours).
 - **`nanny update [file]`** Download the newest release and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when a release is out.
 - **`nanny src [path|off]`** For development: load nannybasics.lua from this path instead of the package's own copy, so 'nanny reload' picks up edits; 'off' goes back to the built-in copy from the next start.
 - **`nanny reload`** Load the file set with 'nanny src' again.
@@ -145,21 +144,6 @@ In Mudlet, `nanny help` lists these, `nanny help <command>` shows one in full an
 - **The rotation strip.** On the Strigoi guild pane, left click steps the mode, right click picks the next list.
 
 Sizes, places and closed panes are remembered across restarts.
-
-## In the game
-
-The game sends each kind of data only to players who ask. Each toggle is typed in the game and remembered when you log in again.
-
-- `toggle gmcp`: GMCP itself; Mudlet has it on by default.
-- `toggle gmcp vitals`: The HP and SP gauges and the body gauges.
-- `toggle gmcp foe`: The foe gauge.
-- `toggle gmcp channels`: The chat pane.
-- `toggle gmcp status`: The score card.
-- `toggle gmcp group`: The party pane.
-- `toggle gmcp discord`: Discord status from your client.
-- `toggle strigoi gmcp`: The guild pane, for the Strigoi.
-- `toggle druids gmcp`: The guild pane, for druids.
-- `toggle vampires gmcp`: The guild pane and your blood, for vampires.
 
 <!-- help:end -->
 
@@ -181,8 +165,7 @@ nanny rot trace                               print every send, landing and refu
 ```
 
 The strip on the guild pane shows the mode, the list and the next power. Left click steps the
-mode, right click the list. It needs the foe gauge and the guild pane on (`toggle gmcp foe`,
-`toggle strigoi gmcp`), and nothing goes out without a foe.
+mode, right click the list. Nothing goes out without a foe.
 
 A power counts as used when it shows up in your stack, and the next one goes out then. The game
 updates the stack about one round late, so a power is only given up on after three updates. If

@@ -232,7 +232,7 @@ H.pages = {
   } },
   setup = { title = "Recommended setup", paras = {
     "What this mapper sets for you, and what to set yourself. Every choice below can be changed back.",
-    "In the game|'toggle gmcp' and 'toggle gmcp room' switch the map data on; both are remembered at your next login.",
+    "In the game|Nothing to switch on: the game sends the map data by itself. Mudlet's own GMCP setting has to be on, as it is by default.",
     "The map window|'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes. Mudlet's own Map button works too.",
     "Floors in 2D|'mapvert on' (the default) docks each floor beside the one it connects to, so you see every floor at once. A floor with no room beside its stair goes on its own level over it.",
     "Other levels in 2D|Shown as faint rings, in a Mudlet where the mapper can make them faint. In an older one they are hidden: after 'maplevels on', set the alpha channel of the upper and lower level colours in Preferences to about 50. 'maplevels off' hides them. With 'mapborders on' each area there has a dashed outline and its name; click the name to look at that level.",
@@ -255,7 +255,7 @@ H.pages = {
     "From a file|Settings, the Mapper tab, 'Load map...'. This REPLACES the map in that profile; the two are not merged. Save your own first if you may want it back.",
     "Joining two maps|'mapimport <profile>' adds what another profile's map has and this one lacks, and keeps this one's where they disagree. Bare 'mapimport' lists the profiles.",
     "After a map is loaded or copied into a profile that is open, close and reopen that profile so the mapper reads the new map from the start.",
-    "The file carries everything: rooms, exits, the special exits you recorded, terrain, merges, folds, your marks and room notes, and the rooms speedwalks keep out of. Only the map window's size and corner belong to the profile. The receiving profile needs this package too, and 'toggle gmcp' and 'toggle gmcp room' in the game to keep mapping.",
+    "The file carries everything: rooms, exits, the special exits you recorded, terrain, merges, folds, your marks and room notes, and the rooms speedwalks keep out of. Only the map window's size and corner belong to the profile. The receiving profile needs this package too.",
     "A map shows where you have been. Handing one over hands over that exploring.",
   } },
 }
@@ -377,8 +377,7 @@ function elro.map_help(arg)
     cecho(head .. (r.advanced and "advanced commands" or "everyday commands") .. "\n")
     if not r.advanced then
       -- two help systems, and a new player cannot tell which is which
-      for _, l in ipairs(wrap("These commands belong to this Mudlet package and are never sent to the game. "
-          .. "The game's own side is 'toggle gmcp' and 'toggle gmcp room', which switch the map data on.", width - 3)) do
+      for _, l in ipairs(wrap("These commands belong to this Mudlet package and are never sent to the game.", width - 3)) do
         cecho("<cyan>  " .. l .. "<reset>\n")
       end
     end

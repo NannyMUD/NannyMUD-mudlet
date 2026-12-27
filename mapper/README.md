@@ -49,18 +49,11 @@ to another program and back, the text of the session you are not in can go black
 lost; click into that session and it redraws. It has only been seen after locking the map window
 from its right-click menu; `mapwin lock` does the same job and has not caused it.
 
-**2. Switch the map data on, in game.** The game sends it only to players who ask for it,
-over GMCP, the channel Mudlet uses for game data beside the text:
+**2. Walk.** The map draws itself. The game sends the map data over GMCP, the channel Mudlet uses
+for game data beside the text, and there is nothing to switch on in the game. Mudlet has GMCP
+switched on by default.
 
-```
-toggle gmcp        GMCP itself
-toggle gmcp room   the map data
-```
-
-Each toggle switches its setting and says whether it is now on; both are remembered when you
-log in again. Mudlet has GMCP switched on by default.
-
-GMCP is the way to use it. The game also tells the mapper which room each exit leads to, once
+The game also tells the mapper which room each exit leads to, once
 that room is known, so walking through an area once connects the rooms you have visited, not
 only the steps you took between them.
 
@@ -245,7 +238,7 @@ Shaping the map by hand, mazes, diagnostics and tuning; `maphelp advanced` in Mu
 
 What this mapper sets for you, and what to set yourself. Every choice below can be changed back.
 
-- **In the game.** 'toggle gmcp' and 'toggle gmcp room' switch the map data on; both are remembered at your next login.
+- **In the game.** Nothing to switch on: the game sends the map data by itself. Mudlet's own GMCP setting has to be on, as it is by default.
 - **The map window.** 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes. Mudlet's own Map button works too.
 - **Floors in 2D.** 'mapvert on' (the default) docks each floor beside the one it connects to, so you see every floor at once. A floor with no room beside its stair goes on its own level over it.
 - **Other levels in 2D.** Shown as faint rings, in a Mudlet where the mapper can make them faint. In an older one they are hidden: after 'maplevels on', set the alpha channel of the upper and lower level colours in Preferences to about 50. 'maplevels off' hides them. With 'mapborders on' each area there has a dashed outline and its name; click the name to look at that level.
@@ -293,7 +286,7 @@ Mudlet 5.1 has a new 3D map, still an experiment, so it is off until you switch 
 
 After a map is loaded or copied into a profile that is open, close and reopen that profile so the mapper reads the new map from the start.
 
-The file carries everything: rooms, exits, the special exits you recorded, terrain, merges, folds, your marks and room notes, and the rooms speedwalks keep out of. Only the map window's size and corner belong to the profile. The receiving profile needs this package too, and 'toggle gmcp' and 'toggle gmcp room' in the game to keep mapping.
+The file carries everything: rooms, exits, the special exits you recorded, terrain, merges, folds, your marks and room notes, and the rooms speedwalks keep out of. Only the map window's size and corner belong to the profile. The receiving profile needs this package too.
 
 A map shows where you have been. Handing one over hands over that exploring.
 

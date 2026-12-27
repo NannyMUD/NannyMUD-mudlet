@@ -4405,8 +4405,6 @@ HELP.sections = {
     { "nanny show <pane>", "bring a closed pane back",
       "Bring a closed pane back, the same as its entry in the right-click menu of any strip or bar." },
     { "nanny layout", "where each pane is", "Where each pane is, and whether the GMCP log is shown." },
-    { "nanny gmcp", "turn on everything the game can send",
-      "Reads the game's 'toggle' list and turns on each GMCP package that is off: gmcp itself, vitals, foe, status, group, room, channels, and the gmcp of any guild or club listed there (prophets). Discord's two are left as they are. A guild whose toggle the list does not show is tried as 'toggle <guild> gmcp', but only while no guild package has come yet, since a toggle that is already on would turn off." },
     { "nanny lag [on|off]", "how long each move takes to come back",
       "'on' prints, after each move, the time from your command leaving to the new room arriving, in milliseconds: '[north: 85 ms]'. A speedwalk's moves are timed one by one. This is mostly the game's side and the network: a room the game has to build the first time you enter it shows here, and NannyBasics' own share is under 'nanny profile'. Bare, the number of moves, the average and the slowest; 'off' stops. Lasts until you restart." },
     { "nanny profile [on|off]", "where the time goes while you walk",
@@ -4461,7 +4459,7 @@ HELP.sections = {
   } },
   { title = "The game's data", rows = {
     { "nanny", "what has arrived from the game",
-      "Which kinds of data the game has sent so far, and how often. A pane that stays empty usually needs its toggle in the game: 'nanny help game' lists them." },
+      "Which kinds of data the game has sent so far, and how often. The game sends its data to this package by itself, with nothing to turn on; Mudlet's own GMCP setting has to be on, as it is by default." },
     { "nanny log", "show or hide the GMCP log",
       "Show or hide the GMCP log, the raw data as it arrives. Hidden by default." },
     { "nanny hello", "ask the game for its data again",
@@ -4490,7 +4488,7 @@ HELP.sections = {
       "The icons on the cooldown bars, the Strigoi's powers and the tome's spells alike: painted pictures (art, the default), dark symbols, or emoji. A spell with no picture of its own keeps its emoji." },  } },
   { title = "The package", rows = {
     { "nanny help [command or word]", "this list; a command in full, or a search",
-      "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do), 'nanny help game' (the toggles in the game) and 'nanny help xml' (the game's xml mode and your colours)." },
+      "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do) and 'nanny help xml' (the game's xml mode and your colours)." },
     { "nanny update [file]", "install the newest release",
       "Download the newest release and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when a release is out." },
     { "nanny src [path|off]", "development: load the code from a file",
@@ -4513,21 +4511,8 @@ HELP.pages = {
     "Your own triggers|They still work: a highlight a trigger of yours puts on a line wins over the colour the client would paint. One thing changes: a line can start with a mark the client cuts away afterwards, so a trigger pattern beginning with '^' may no longer match; leave the '^' out. A line coloured differently from before: 'nanny xml classes' names the classes of each line and the colour each gets, so you can set that class in the game ('colour <class> <colour>').",
     "Hits|For telling at a glance how hard a fight is going. 'nanny xml hits on' colours each hit by its damage tier, from the sound the game sends after it (so it also turns the game's sound support on, 'toggle msp'): your hits from light yellow up to deep pink, the hits on you from pale blue up to magenta, so the two stay apart; a miss is tier 0, a muted tan or grey. 'nanny xml hits mine' colours only yours, 'nanny xml numbers on' also puts the tier in front ('7: You hit ...'). On with the built-in colours, off if you have colours of your own, since it paints over your attack colours; turn off a script of your own that does the same. A hit left in its usual colour: 'nanny xml hits trace' shows how each hit and sound paired.",
   } },
-  game = { title = "In the game", code = true, paras = {
-    "The game sends each kind of data only to players who ask. Each toggle is typed in the game and remembered when you log in again.",
-    "toggle gmcp|GMCP itself; Mudlet has it on by default.",
-    "toggle gmcp vitals|The HP and SP gauges and the body gauges.",
-    "toggle gmcp foe|The foe gauge.",
-    "toggle gmcp channels|The chat pane.",
-    "toggle gmcp status|The score card.",
-    "toggle gmcp group|The party pane.",
-    "toggle gmcp discord|Discord status from your client.",
-    "toggle strigoi gmcp|The guild pane, for the Strigoi.",
-    "toggle druids gmcp|The guild pane, for druids.",
-    "toggle vampires gmcp|The guild pane and your blood, for vampires.",
-  } },
 }
-HELP.page_order = { "mouse", "game" }
+HELP.page_order = { "mouse" }
 
 -- the word after 'nanny' that names a row, or "nanny" for the bare command
 local function help_word(row) return row[1]:match("^nanny%s+(%a+)") or "nanny" end
@@ -4632,7 +4617,7 @@ function N.help(arg)
     cecho("\n")
     short_row("nanny help <command>", "that command in full")
     short_row("nanny help <word>", "every entry that mentions the word")
-    short_row("nanny help mouse|game|xml", "dragging and clicking; the toggles in the game; xml mode")
+    short_row("nanny help mouse|xml", "dragging and clicking; xml mode")
   elseif r.kind == "detail" then
     for _, row in ipairs(r.rows) do
       cecho("\n<yellow>  " .. row[1] .. "<reset>\n")
@@ -4667,8 +4652,6 @@ function N.cmd(arg)
     N.prof_cmd(rest, say)
   elseif verb == "lag" and N.lag_cmd then
     N.lag_cmd(rest, say)
-  elseif verb == "gmcp" and N.gmcp_cmd then
-    N.gmcp_cmd(rest, say)
   elseif verb == "chat" then
     local how, word = rest:match("^(%a+)%s+(.+)$")
     local name
@@ -4827,7 +4810,7 @@ function N.cmd(arg)
     for k, n in pairs(N.seen) do names[#names + 1] = k .. " x" .. n end
     table.sort(names)
     say("received: " .. (#names > 0 and table.concat(names, ", ") or "nothing yet") ..
-        "\n  A pane that stays empty needs its toggle in the game: 'nanny help game' lists them." ..
+        "\n  A pane that stays empty has had nothing from the game yet. Mudlet's own GMCP setting has to be on." ..
         "\n  'nanny help' lists the commands. This is NannyBasics " .. N.VERSION .. ".")
   end
 end
@@ -4937,7 +4920,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "gmcpon.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
