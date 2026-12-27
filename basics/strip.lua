@@ -6,6 +6,7 @@ NannyBasics = NannyBasics or {}
 local N = NannyBasics
 N.strip = N.strip or {}
 local S = N.strip
+S.BODY_TEXT = "background-color: rgba(0,0,0,0); padding-left: 3px; font-size: 7pt; font-weight: bold;"
 -- banner.lua styles tooltips; loaded without it, a plain one
 N.tip = N.tip or function(l, text) if l then pcall(function() l:setToolTip(text or "") end) end end
 
@@ -131,8 +132,31 @@ function S.restyle()
     local b = N.BODY[i]
     g.front:setStyleSheet("background-color: " .. b[3] .. "; border-radius: 2px;")
     g.back:setStyleSheet("background-color: " .. b[4] .. "; border-radius: 2px;")
-    g.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 3px; font-size: 7pt; font-weight: bold;")
+    g.text:setStyleSheet(S.BODY_TEXT)
   end
+end
+
+-- N.point("tox"): a pulsing rim on one of the body gauges, for a guide to point at; N.point() ends it.
+-- False when the strip is not on the screen.
+function N.point(key)
+  if S.pointT then pcall(killTimer, S.pointT) S.pointT = nil end
+  local g
+  for i, b in ipairs(N.BODY) do
+    local bg = (S.bodyG or {})[i]
+    if bg then bg.text:setStyleSheet(S.BODY_TEXT) end
+    if b[1] == key then g = bg end
+  end
+  if not g or not S.box or S.box.hidden or S.box.auto_hidden then return false end
+  local lit, left = false, 120
+  local function beat()
+    lit, left = not lit, left - 1
+    if left <= 0 then return N.point() end
+    g.text:setStyleSheet("background-color: rgba(0,0,0,0); padding-left: 1px; font-size: 7pt; font-weight: bold;"
+      .. " border-radius: 2px; border: 2px solid " .. (lit and "#ffd98a" or "#8a6a2a") .. ";")
+    S.pointT = tempTimer(0.5, beat)
+  end
+  beat()
+  return true
 end
 
 -- made on first use inside the vitals pane, and kept across reloads like the pane itself
