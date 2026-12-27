@@ -10,13 +10,14 @@ local C = NannyBasics.colours
 local X = NannyXml
 C.opts = C.opts or {}
 
--- Until any 'colour list' line is read, these, in the game's colour names.
+-- The colours of a player who set none in the game.
 C.defaults = {
-  short = { "boldwhite" }, exit = { "green" }, monster = { "boldred" }, player = { "boldmagenta" },
-  misc_in_long = { "yellow" }, say = { "yellow" }, said = { "yellow" }, tell = { "boldgreen" },
-  told = { "green" }, whisper = { "cyan" }, whispered = { "cyan" }, shout = { "boldyellow" },
-  shouted = { "boldyellow" }, attack = { "red" }, attacked = { "boldred" }, died = { "boldred" },
-  killed = { "boldred" }, hpinfo = { "magenta" }, danger = { "red" }, npc_said = { "yellow" },
+  short = { "floral_white" }, exit = { "spring_green" }, container = { "steel_blue" },
+  monster = { "boldmagenta" }, player = { "cyan" }, autoloader = { "boldblack" }, drink = { "cyan" },
+  tell = { "boldwhite" }, told = { "boldwhite" }, party = { "boldyellow" },
+  attack = { "boldred" }, attacked = { "boldgreen" }, hpinfo = { "boldwhite" }, shape_info = { "boldwhite" },
+  simyarin = { "boldwhite" }, strigoi_powers = { "boldblack" }, strigoi_low = { "green" },
+  strigoi_medium = { "yellow" }, strigoi_high = { "red" },
 }
 local function file()
   return type(getMudletHomeDir) == "function" and (getMudletHomeDir() .. "/nanny_colours.lua") or nil
@@ -41,19 +42,25 @@ function C.save()
   pcall(table.save, f, t)
 end
 
--- a switch, as the player set it or else its default. Hits are off until asked for: their tier
--- colours would paint over the player's own attack colours.
-C.OPT_DEFAULT = { hits = false, numbers = false, off = "ansi" }
+-- whether the default colours are used: with none set in the game, or where one is missing if asked for
+function C.themed()
+  if not C.set then C.load() end
+  local d = C.opts.defaults
+  return d == true or (d == nil and next(C.set) == nil)
+end
+
+-- a switch, as the player set it or else its default. Hits by tier come with the default colours;
+-- else they are off until asked for, as they would paint over the player's own attack colours.
+C.OPT_DEFAULT = { numbers = false, off = "ansi" }
 function C.opt(name)
   if not C.set then C.load() end
   local v = C.opts[name]
+  if v == nil and name == "hits" then return C.themed() end
   if v == nil then v = C.OPT_DEFAULT[name] end
   return v
 end
 
--- a class's { fg, bg }, or nil: the player's own once any are known. An empty 'colour list'
--- means the player set none and saw the game's text uncoloured, so nothing is painted then,
--- unless they asked for the defaults; before any list is read, the defaults.
+-- a class's { fg, bg }, or nil: the player's own from the game, else the defaults where those are used.
 -- classes the game itself colours when the player set none, so 'colour list' never names them
 C.GAME = { danger = { "red" }, danger_raw = { "magenta" } }
 
@@ -69,10 +76,10 @@ function C.of(class)
 end
 
 function C.game_of(class)
-  if next(C.set) then return C.set[class] or C.GAME[class] end
-  local d = C.opts.defaults
-  if d == true or (d == nil and not C.opts.empty) then return C.defaults[class] end
-  return nil
+  if C.set[class] then return C.set[class] end
+  local themed = C.themed()
+  if themed and C.defaults[class] then return C.defaults[class] end
+  return (themed or next(C.set)) and C.GAME[class] or nil
 end
 
 -- The standard terminal colours, used when Mudlet's own ANSI palette cannot be read.
@@ -120,25 +127,65 @@ function C.learn_line(s)
   if not C.set then C.load() end
   -- a list asked for afresh replaces the old one: a class removed in the game goes here too
   if C.fresh then C.set, C.fresh = {}, false end
-  C.opts.empty = nil
   C.set[class] = { fg, bg }
   C.save()
   return true
 end
 
 -- Ask the game for 'colour list' with its lines kept off the screen, up to the next prompt.
--- A list with no classes means the player set none: the defaults then.
-function C.ask_colours()
+-- A list with no classes means the player set none: the defaults then. `after(none)` once answered.
+function C.ask_colours(after)
   if type(send) ~= "function" then return end
-  C.quiet, C.fresh = true, true
+  C.quiet, C.fresh, C.after = true, true, after
   send("colour list", false)
-  if type(tempTimer) == "function" then tempTimer(5, function() C.quiet_end() end) end
+  if type(tempTimer) == "function" then tempTimer(5, function() C.after = nil ; C.quiet_end() end) end
 end
 
 function C.quiet_end()
   if not C.quiet then return end
   C.quiet = false
-  if C.fresh then C.set, C.fresh = {}, false ; C.opts.empty = true ; C.save() end
+  if C.fresh then C.set, C.fresh = {}, false ; C.save() end
+  local after = C.after
+  C.after = nil
+  if after then after(next(C.set) == nil) end
+end
+
+-- ---- a new player ----
+-- Below this level, with no colours in the game and no choice made here, the game's xml mode is
+-- turned on once, for the default colours. After a login it waits for a room (C.inside is false
+-- until then), as a command would answer the login's questions. Installed by a player already in
+-- the game, their level is enough: the game sends it to nobody else.
+C.NEW_BELOW = 9
+function C.newcomer()
+  if not C.set then C.load() end
+  if C.opts.asked or C.asking or C.inside == false or not X or X.state == true or next(C.set) then return end
+  local s = type(gmcp) == "table" and type(gmcp.Char) == "table" and gmcp.Char.Status
+  local lvl = type(s) == "table" and tonumber(s.level)
+  if not lvl or lvl >= C.NEW_BELOW or tostring(s.name or ""):lower() == "guest" then return end
+  C.asking = true
+  tempTimer(1, function()
+    C.asking = false
+    if C.inside == false or C.opts.asked or X.state == true then return end
+    C.ask_colours(function(none)
+      C.opts.asked = true
+      if none then C.opts.defaults, C.welcome = true, true end
+      C.save()
+      if none then X.want(true) end
+    end)
+  end)
+end
+
+function C.in_room()
+  C.inside = true
+  C.newcomer()
+end
+
+function C.welcomed()
+  if not C.welcome then return end
+  C.welcome = nil
+  cecho("\n<cyan>[nanny]: the game's text now comes in colours: monsters, exits, what lies in a room and how"
+    .. " hard each hit is. 'nanny xml off' turns them off. Before you play with another client, type"
+    .. " 'toggle ansi on', or it shows marks in the text.<reset>\n")
 end
 
 -- nanny xml [on|off|hits on|off|numbers on|off|defaults on|off]
@@ -197,8 +244,8 @@ function C.cmd(arg)
         .. (C.opt("hits") and "" or " Hits are not coloured now: 'nanny xml hits on'."))
   elseif d == "on" or d == "off" then
     if not C.set then C.load() end
-    -- on: the defaults wherever the game has no colours of yours; off: back to the list's say
-    C.opts.defaults = d == "on" or nil
+    -- on: the defaults wherever the game has no colours of yours; off: the list's alone
+    C.opts.defaults = d == "on"
     C.save()
     say(d == "on" and "the default colours are used where you set none in the game."
         or "colours as your 'colour list' says: none set, nothing painted.")
@@ -230,6 +277,9 @@ function C.cmd(arg)
       return
     end
     local plain = not on and C.opt("off") == "plain"
+    if not C.set then C.load() end
+    C.opts.asked = true
+    C.save()
     if not X.want(on, plain) then
       say("the game's xml mode is already " .. (on and "on" or "off") .. ".")
     else
@@ -244,8 +294,8 @@ function C.cmd(arg)
     say(string.format("xml mode is %s. Colours: %s. Hits by damage tier: %s. 'nanny help xml' explains.",
       X.state == true and "on" or X.state == false and "off" or "not known yet (on once tags are seen)",
       n > 0 and (n .. " class(es) of yours, from 'colour list'")
-        or C.of("say") and "the defaults"
-        or "none (your 'colour list' is empty; 'nanny xml defaults on' for ours)",
+        or C.themed() and "the defaults"
+        or "none (you set none in the game; 'nanny xml defaults on' for ours)",
       C.opt("hits") and ((C.opt("hits") == "mine" and "yours only" or "yours and on you")
         .. (C.opt("numbers") and ", tier in front" or "")) or "off"))
   end
@@ -253,8 +303,20 @@ end
 
 -- xml mode seen to come on: read the player's colours, quietly
 if X and X.on_state then
-  X.on_state("colours", function(on) if on then C.ask_colours() end end)
+  X.on_state("colours", function(on) if on then C.ask_colours() ; tempTimer(1, C.welcomed) end end)
 end
+for _, id in ipairs(C.handlers or {}) do pcall(killAnonymousEventHandler, id) end
+C.handlers = {}
+if type(registerAnonymousEventHandler) == "function" then
+  C.handlers = {
+    registerAnonymousEventHandler("sysConnectionEvent", function() C.inside = false end),
+    registerAnonymousEventHandler("sysDisconnectionEvent", function() C.inside = false end),
+    registerAnonymousEventHandler("gmcp.Room.Info", function() C.in_room() end),
+    registerAnonymousEventHandler("gmcp.Char.Status", function() C.newcomer() end),
+  }
+end
+-- the level may have come before this package
+if type(tempTimer) == "function" then tempTimer(1, function() C.newcomer() end) end
 
 -- `base`: the colour of untouched text; a span already in another colour was coloured by a
 -- trigger of the player's (a highlight), and that wins
@@ -412,6 +474,11 @@ if type(tempRegexTrigger) == "function" then
     C.learn_line(line or "")
     if C.quiet then deleteLine() end
   end)
+end
+if type(tempRegexTrigger) == "function" then
+  -- the room at the login: the game shows it but sends no Room.Info before the first move
+  if C.roomT then pcall(killTrigger, C.roomT) end
+  C.roomT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() C.in_room() end)
 end
 if type(tempPromptTrigger) == "function" then
   if C.promptT then pcall(killTrigger, C.promptT) end

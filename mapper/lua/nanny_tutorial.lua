@@ -368,10 +368,14 @@ end
 
 local tip_card, tip_next
 
+local function finishes(card, cmd)
+  for _, p in ipairs(card and card.sent or {}) do if cmd:find(p) then return true end end
+  return false
+end
+
 function T.sent(cmd)
   local n, tip = T.lesson(), T.tip
   local at = tip and tip.at
-  local c = n and T.LESSONS[n] or at and T.TIPS[tip.name].cards[at]
   cmd = tostring(cmd or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local stat = cmd:match("^advance%s+(%a%a%a)")
   if T.playing() and T.STATS[stat or ""] then
@@ -396,19 +400,30 @@ function T.sent(cmd)
       if T.loads >= T.LOADS then T.need("sell") end
     end)
   end
-  for _, p in ipairs(c and c.sent or {}) do
-    if cmd:find(p) then
-      -- once the answer has been read
-      kill("teachT")
-      T.teachT = tempTimer(2.5, function()
-        T.teachT = nil
-        if n then
-          if T.lesson() == n then teach(n + 1) end
-        elseif T.tip == tip and tip.at == at then tip_card(at + 1) end
-      end)
-      return
+  local cards = n and T.LESSONS or at and T.TIPS[tip.name].cards
+  if not cards then return end
+  -- the next card waits a moment; what is typed meanwhile goes to the card that is coming
+  local w = T.teachT and T.coming
+  local now = w and w.n == n and w.tip == tip and w.at == at and w.to or n or at
+  -- with the gear in hand the lessons may be done in any order
+  if n == 1 and now == 1 then T.did = nil end
+  if n and now > 1 then
+    for i = now + 1, #cards do
+      if finishes(cards[i], cmd) then T.did = T.did or {} T.did[i] = true end
     end
   end
+  if not finishes(cards[now], cmd) then return end
+  local to = now + 1
+  while n and T.did and T.did[to] do to = to + 1 end
+  T.coming = { n = n, tip = tip, at = at, to = to }
+  -- once the answer has been read
+  kill("teachT")
+  T.teachT = tempTimer(2.5, function()
+    T.teachT = nil
+    if n then
+      if T.lesson() == n then teach(to) end
+    elseif T.tip == tip and tip.at == at then tip_card(to) end
+  end)
 end
 
 -- ---- tips while exploring: each comes once, when it is needed ------------------
@@ -924,7 +939,7 @@ end
 
 -- the game sends these only to a client that asked
 function T.hello()
-  if T.playing() and type(sendGMCP) == "function" then pcall(sendGMCP, 'Core.Supports.Add ["Char 1"]') end
+  if (T.playing() or T.get() == "offer") and type(sendGMCP) == "function" then pcall(sendGMCP, 'Core.Supports.Add ["Char 1"]') end
 end
 
 -- a line about coins, just after something was put in the pack
@@ -1172,12 +1187,25 @@ end
 
 local function active() return T.get() == "offer" or T.walking() or T.lesson() ~= nil or T.tip ~= nil end
 
+-- the package came to a player already in the game, whose room was shown before it: the game
+-- sends a level to nobody else, so that will do
+local function in_game()
+  local s = type(gmcp) == "table" and type(gmcp.Char) == "table" and gmcp.Char.Status
+  if T.login and T.mid and type(s) == "table" and s.level then T.seen_room() end
+end
+
+local function wait_login()
+  T.login, T.mid = true, true
+  T.hello()
+  in_game()
+end
+
 -- an empty map: the offer waits for the first room the game shows. False when it is not for this player.
 function T.arm()
   if too_high() then return false end
   set("offer")
   plain(true)
-  if elro.current then T.moved() else T.login = true end
+  if elro.current then T.moved() else wait_login() end
   return true
 end
 
@@ -1192,7 +1220,7 @@ function T.resume()
     T.lit = {}
     for _, w in ipairs(T.WALK) do if roomExists(w.id) then T.lit[w.id] = true end end
   end
-  if elro.current then T.moved() else T.login = true end
+  if elro.current then T.moved() else wait_login() end
   return true
 end
 
@@ -1268,10 +1296,13 @@ function wire(on)
         T.warn()
       end)
     end),
-    registerAnonymousEventHandler("sysConnectionEvent", function() T.login = true end),
+    registerAnonymousEventHandler("sysConnectionEvent", function() T.login, T.mid = true, nil end),
     registerAnonymousEventHandler("sysProtocolEnabled", function(_, p) if p == "GMCP" then T.hello() end end),
     -- raised for every Char message, before the event of the message itself
-    registerAnonymousEventHandler("gmcp.Char", function(_, key) T.char(key) end),
+    registerAnonymousEventHandler("gmcp.Char", function(_, key)
+      if key == "gmcp.Char.Status" then in_game() end
+      T.char(key)
+    end),
     registerAnonymousEventHandler("sysDataSendRequest", function(_, cmd) T.sent(cmd) end),
     -- a command of the mapper's own is not sent to the game
     registerAnonymousEventHandler("elroMarkSet", function(_, name) T.sent("mapmark " .. name) end),
@@ -1280,10 +1311,10 @@ function wire(on)
   }
   T.lineT = {
     tempRegexTrigger([=[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]=], function() T.seen_room() end),
-    tempRegexTrigger([=[^(?:> ?)*You killed ]=], function() T.killed() end),
-    tempRegexTrigger([=[^You die\.$]=], function() T.dead() end),
-    tempRegexTrigger([=[^You reappear in a more solid form]=], function() T.alive() end),
-    tempRegexTrigger([=[^(?:> ?)*From what\?]=], function() T.no_corpse() end),
+    tempRegexTrigger([=[^(?:> ?|<[^>]*>)*You killed ]=], function() T.killed() end),
+    tempRegexTrigger([=[^(?:<[^>]*>)*You die\.(?:<[^>]*>)*$]=], function() T.dead() end),
+    tempRegexTrigger([=[^(?:<[^>]*>)*You reappear in a more solid form]=], function() T.alive() end),
+    tempRegexTrigger([=[^(?:> ?|<[^>]*>)*From what\?]=], function() T.no_corpse() end),
     tempRegexTrigger([=[You have outgrown it\.]=], function() T.outgrown = true T.gear_ready() end),
     tempRegexTrigger([=[You solved my riddle!]=], function() T.solved() end),
     tempRegexTrigger([=[you failed to move anything]=], function() T.nothing() end),
@@ -1294,7 +1325,7 @@ function wire(on)
     tempRegexTrigger([=[You must advance your level to gain more experience]=], function() T.need("stats") end),
     tempRegexTrigger([=[You can spend (\d+) experience points]=], function() T.can_spend(tonumber(matches[2])) end),
     tempRegexTrigger([=[you do not have enough experience]=], function() T.spent() end),
-    tempRegexTrigger([=[^\w+\.*: (Con|Dex|Int|Str)\s+\d+ costs\s+(\d+) xp]=], function() T.priced(matches[2], matches[3]) end),
+    tempRegexTrigger([=[^(?:<[^>]*>)*\w+\.*: (Con|Dex|Int|Str)\s+\d+ costs\s+(\d+) xp]=], function() T.priced(matches[2], matches[3]) end),
     tempRegexTrigger([=[you are not of high enough level]=], function() T.capped(line) end),
   }
 end

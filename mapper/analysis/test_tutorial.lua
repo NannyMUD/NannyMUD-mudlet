@@ -75,6 +75,15 @@ gmcp = { Char = { Status = { level = 12 } } }
 login()
 ok(T.get() == "no" and installs == 1 and not T.shown, "nor when the level comes after the login")
 
+-- installed by a player already in the game: their room was shown before the package came
+new()
+gmcp = { Char = { Status = { level = 1 } } }
+elro.starter.on_load() run(1)
+ok(T.shown and T.shown.big, "in the game already: the welcome card comes by itself")
+new()
+elro.starter.on_load() run(1)
+ok(not T.shown, "no level yet: not in the game")
+
 -- the way drawn, from a login the game sent no room for
 new()
 elro.starter.on_load()
@@ -134,6 +143,19 @@ T.state, T.shown, T.login, elro.current = nil, nil, nil, nil
 elro.starter.on_load()
 login()
 ok(T.lesson() == 2 and T.shown.key == "wear all", "a restart keeps the lesson")
+-- typed faster than the cards come
+T.sent("wear all") T.sent("wield mace")
+ok(T.shown.key == "wear all", "two at once: the card waits for the answers")
+run(1)
+ok(T.shown.key == "eq", "...and both count")
+T.did = nil
+T.state = "learn 2" T.shown = nil T.moved()
+T.sent("wield mace")
+ok(#queue == 0 and T.shown.key == "wear all", "the weapon first: the gear is still asked for")
+T.sent("wear all") run(1)
+ok(T.shown.key == "eq", "...and the weapon not again")
+T.did = nil
+T.state = "learn 2" T.shown = nil T.moved()
 T.sent("wear all") run(1)
 ok(T.shown.key == "wield mace", "then the weapon")
 T.sent("wield mace") run(1)
@@ -582,8 +604,7 @@ walk(1)
 ok(elro.current == 1 and T.shown.key == "pray", "in the church: pray")
 T.sent("pray") T.alive() settle()
 ok(T.tip.name == "death" and T.shown.key == "wear all", "alive: the gear on again first")
-T.sent("wear all") settle()
-T.sent("wield mace") settle()
+T.sent("wear all") T.sent("wield mace") settle()
 ok(T.tip.name == "corpse" and #T.shown.buttons == 2 and not T.lit, "weak: healing or the corpse is a choice, with no way drawn yet")
 local before = T.state
 press(1)

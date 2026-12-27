@@ -49,6 +49,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### NannyBasics
 
+- The game's text comes in colours from the start for a new player: monsters, exits, what lies in a room and how hard each hit is. Played before without colours? 'nanny xml on' gives you them; if you have your own in the game, those stay. 'nanny xml defaults off' leaves the text plain. (`nanny help xml`)
 - 'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there. (`nanny help import`)
 - With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.
 - Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.

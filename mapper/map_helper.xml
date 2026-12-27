@@ -936,7 +936,7 @@ function elro.load_modules()
       cecho("\n&lt;red&gt;[elro] FAILED to load " .. path .. ":&lt;reset&gt; " .. tostring(err) .. "\n")
     end
   end
-  cecho(string.format("\n&lt;green&gt;[elro] ElrohirMapper %s loaded%s. 'maphelp' is this client's help; in the game, 'toggle gmcp' and 'toggle gmcp room' switch the map data on.&lt;reset&gt;\n",
+  cecho(string.format("\n&lt;green&gt;[elro] ElrohirMapper %s loaded%s. 'maphelp' is this client's help.&lt;reset&gt;\n",
         tostring(elro.VERSION or "?"),
         failed &gt; 0 and (" with " .. failed .. " module(s) FAILED") or ""))
   -- AND DROP THE C-SPACE SNAPSHOT. `elro` survives a reload on purpose, so

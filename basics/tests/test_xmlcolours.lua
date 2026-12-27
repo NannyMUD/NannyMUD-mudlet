@@ -58,7 +58,9 @@ local C = NannyBasics.colours
 
 -- colours: learned from 'colour list', both modes; until then the defaults
 C.set = {}
-eq(C.of("monster")[1], "boldred", "no colours learned: the default scheme")
+eq(C.of("monster")[1], "boldmagenta", "no colours learned: the default scheme")
+eq(C.of("danger")[1], "red", "...with what the game itself colours")
+eq(C.opt("hits"), true, "...and hits by tier")
 eq(C.learn_line("Class: 'monster' ('monster') boldgreen"), true, "a 'colour list' line is read")
 eq(C.learn_line("Class: 'say' ('<say>say</say>') yellow, background blue"), true, "...in xml mode too, with a background")
 eq(C.of("monster")[1], "boldgreen", "the player's own colour")
@@ -186,11 +188,13 @@ C.learn_line("Class: 'tell' ('<tell>tell</tell>') boldcyan")
 C.quiet_end()
 eq(C.of("tell")[1] == "boldcyan" and C.of("attack") == nil, true, "a fresh list replaces the old one")
 C.ask_colours() ; C.quiet_end()
-eq(C.of("monster"), nil, "an empty list: the player sees no colours, so nothing is painted")
-C.cmd("defaults on")
-eq(C.of("monster")[1], "boldred", "'nanny xml defaults on': the defaults all the same")
+eq(C.of("monster")[1], "boldmagenta", "an empty list: the defaults")
 C.cmd("defaults off")
-eq(C.of("monster"), nil, "...and off again")
+eq(C.of("monster"), nil, "'nanny xml defaults off': nothing is painted")
+C.cmd("defaults on")
+C.set = { say = { "yellow" } }
+eq(C.of("say")[1] .. " " .. C.of("monster")[1], "yellow boldmagenta", "defaults on: they fill in what the player's list leaves out")
+C.set = {}
 eq(#sent, 3, "...no more toggles sent")
 C.cmd("on")
 eq(#sent, 3, "already on: nothing sent")
@@ -209,6 +213,57 @@ eq(sent[#sent], "toggle xml off", "...and remembered for the next 'nanny xml off
 NannyXml.state = true
 C.cmd("off ansi")
 eq(sent[#sent], "toggle ansi on", "'off ansi' goes back to the game's colours")
+
+-- a new player: xml mode is turned on once, from inside a room, unless the game has colours of theirs
+local timers = {}
+tempTimer = function(_, f) timers[#timers + 1] = f end
+local function run() local t = timers ; timers = {} for _, f in ipairs(t) do f() end end
+local function fresh(level, inside)
+  C.set, C.opts, C.inside, C.asking, C.quiet, C.welcome = {}, {}, inside, false, false, nil
+  NannyXml.state = nil
+  timers, sent, saidLast = {}, {}, nil
+  cecho = function(s) saidLast = s end
+  gmcp = { Char = { Status = { name = "Newbie", level = level } } }
+  C.newcomer()
+  local t = timers[1]
+  timers = {}
+  if t then t() end
+end
+fresh(1, nil)
+eq(sent[1], "colour list", "installed in the middle of the game: the level is enough")
+fresh(1, false)
+eq(#sent, 0, "a new player at the login: nothing is sent")
+C.in_room()
+eq(#timers, 1, "...until a room is shown, before any move")
+fresh(9, true)
+eq(#sent, 0, "past the newbie levels: nothing is sent")
+fresh(1, true)
+eq(sent[1], "colour list", "a new player: the game is asked for their colours first")
+C.quiet_end()
+eq(sent[2], "toggle xml on", "...none set: xml mode is asked for")
+eq(saidLast, nil, "...nothing is said until it is on")
+NannyXml.answer("xml mode turned on.")
+run()
+eq(saidLast ~= nil and saidLast:find("nanny xml off", 1, true) ~= nil, true, "...then one message with the way back")
+C.quiet_end()
+eq(C.of("monster")[1], "boldmagenta", "...in the default colours")
+eq(C.opt("hits"), true, "...hits by tier too")
+local before = #sent
+NannyXml.state = false
+C.newcomer() ; run()
+eq(#sent, before, "turned off again: never turned on by itself twice")
+fresh(1, true)
+C.learn_line("Class: 'say' ('say') yellow")
+C.quiet_end()
+eq(#sent, 1, "colours set in the game: the mode is left alone")
+eq(C.of("monster"), nil, "...and only theirs are used")
+fresh(1, true)
+run()                                       -- no answer in time
+eq(#sent, 1, "no answer: nothing is changed")
+eq(C.opts.asked, nil, "...and the next login tries again")
+fresh(1, true) ; C.quiet_end()
+C.cmd("off")
+eq(C.opts.asked, true, "a choice of the player's own is remembered")
 
 print(string.format("test_xmlcolours: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail > 0 and 1 or 0)
