@@ -585,9 +585,10 @@ T.TIPS = {
         body = "Things can hold other things, like your backpack does. <b>exa pot</b> shows what is in it." },
       { title = "On to the next area", key = "east",
         body = "Snowstar's area, for players up to level 9, starts in the clearing just east of here. Do not go west: a dragon lives there, and it kills new players fast." },
-      { title = "You are on your own now", good = true, last = "Let me look around",
+      { title = "You are on your own now", good = true, last = "Let me look around", web = "https://nanny.thorn.vip/",
         body = "Stay on this side of Greedo's room: only the rooms east of it are for new players. The monsters can be stronger than the ones you know, so fight one at a time, and walk away while you still have half your health.<br>"
-          .. "There are quests too, which are not the same as puzzles: type <b>list</b> in the announcement center, just south of the road by the shop, to see them. The tourist office, near the bank, has a guided tour of the town and booklets about other areas. That was the tutorial. Have fun!" },
+          .. "There are quests too, which are not the same as puzzles: type <b>list</b> in the announcement center, just south of the road by the shop, to see them. The tourist office, near the bank, has a guided tour of the town and booklets about other areas.<br>"
+          .. "The game's website, <b>nanny.thorn.vip</b>, has hints for the quests, and pages about the puzzles, the guilds and the world. That was the tutorial. Have fun!" },
     } },
   stats = { to = 1474, place = "the guild", title = "Time to advance",
     why = "You can spend your experience there.",
@@ -719,7 +720,7 @@ function tip_card(n)
   local body = fill(c.body)
   if point(c.point) then body = body .. " " .. c.pointed end
   T.card({ title = c.title, body = body, key = fill(c.key), good = c.good, quit = tip_end,
-    buttons = c.last and { { c.last, tip_end, true } } or c.next and { { c.next, function() tip_card(c.skip or n + 1) end, true } } or nil })
+    buttons = c.last and { { c.last, tip_end, true }, c.web and { "Open the website", function() openUrl(c.web) end } or nil } or c.next and { { c.next, function() tip_card(c.skip or n + 1) end, true } } or nil })
 end
 
 -- a player who just got a new body is weak, and what killed them may still be at the corpse

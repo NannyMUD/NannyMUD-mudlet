@@ -450,6 +450,12 @@ T.sent("get all from pot") settle()
 ok(T.shown.key == "east", "then on to the area")
 walk(far.beyond)
 ok(elro.current == far.beyond and T.shown.title == "You are on your own now", "there")
+do
+  local url
+  openUrl = function(u) url = u end
+  press(2)
+  ok(url == "https://nanny.thorn.vip/" and T.shown and T.shown.title == "You are on your own now", "the website opens and the card stays")
+end
 press(1)
 ok(not T.tip, "and it is theirs to explore")
 T.tip, T.state, elro.current = nil, "play rest sell bank", far.to
