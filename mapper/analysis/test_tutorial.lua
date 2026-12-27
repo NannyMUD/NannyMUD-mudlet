@@ -398,7 +398,7 @@ T.roamed(T.JOIN[2])
 ok(not T.tip, "a long walk without a kill, but level 1: the others are too dangerous")
 T.lvl = 2
 T.roamed(T.JOIN[2])
-ok(T.tip and T.tip.name == "next" and T.shown.buttons[1][1] == T.AREAS[1].place, "at level 2: other areas")
+ok(T.tip and T.tip.name == "next", "at level 2: the next area")
 T.stop()
 
 -- another newbie area
@@ -407,19 +407,124 @@ kept["elro.tutorial"], T.state, T.tip, T.due, elro.current = "play rest sell ban
 status(5, 10, 2, 0)
 ok(not T.tip, "level 2: the first area still")
 status(5, 10, 3, 0)
-ok(T.tip and T.tip.name == "next" and #T.shown.buttons == 3 and not T.lit, "level 3: other newbie areas to choose from")
-local kept_state = T.get()
-for i, a in ipairs(T.AREAS) do
-  T.tip, T.state, elro.current = nil, kept_state, 1847
-  T.close()
-  T.need("next")
-  press(i)
-  ok(T.lit and T.lit[a.to], a.place .. ": the whole way is on the map")
-  walk(a.to)
-  ok(elro.current == a.to and T.shown.title == "You are on your own now", a.place .. ": there")
-end
+local far = T.TIPS.next
+ok(T.tip and T.tip.name == "next" and T.lit[far.to], "level 3: the way to a puzzle, all of it on the map")
+walk(far.to)
+ok(elro.current == far.to and T.shown.key == "get pot", "there: try to take it")
+T.sent("get pot") settle()
+ok(T.shown.buttons and not T.shown.key and T.shown.body:find("riddle"), "the riddle, with no answer given")
+T.sent("say a guess") settle()
+ok(T.tip.at == 2, "a guess leaves the card up")
+press(1)
+ok(T.shown.key == "east", "left for another day: on to the area")
+T.tip.at = 2
+T.solved()
+ok(T.shown.key == "get pot" and T.shown.good, "solved: the pot")
+T.sent("get all") settle()
+ok(T.shown.key == "get all from pot", "and what is in it")
+T.solved()
+ok(T.shown.key == "get all from pot", "said twice, nothing goes back")
+T.sent("get all from pot") settle()
+ok(T.shown.key == "east", "then on to the area")
+walk(far.beyond)
+ok(elro.current == far.beyond and T.shown.title == "You are on your own now", "there")
 press(1)
 ok(not T.tip, "and it is theirs to explore")
+T.tip, T.state, elro.current = nil, "play rest sell bank", far.to
+T.need("next")
+at(far.beyond, "a clearing", { "west" }, far.to, "east")
+ok(T.tip and T.tip.at == #far.cards, "straight past the puzzle: the last card all the same")
+T.stop()
+
+-- gear outgrown
+T.forget()
+kept["elro.tutorial"], T.state, elro.current = "play stats", nil, 1474
+gmcp = { Char = { Status = { gold = 50, level = 2 } } }
+T.outgrown = true
+T.gear_ready()
+ok(not T.tip, "a piece of gear gone, but no money: not yet")
+gmcp.Char.Status.gold = 300
+T.gear_ready()
+ok(T.tip and T.tip.name == "gear" and T.shown.key == "up" and T.lit[229], "money for it: the way to the smithy")
+walk(229)
+ok(elro.current == 229 and T.shown.key == "read sign", "there: what it costs")
+T.sent("read sign") settle()
+press(1)
+ok(not T.tip, "and how to buy")
+T.outgrown = true
+T.gear_ready()
+ok(not T.tip, "once")
+T.state, gmcp = "play bank", { Char = { Status = { gold = 5 } } }
+T.outgrown = true
+T.gear_ready()
+ok(T.tip and T.tip.name == "gear", "money in the bank will do")
+T.stop()
+
+-- the guild's kick
+T.forget()
+kept["elro.tutorial"], T.state = "play stats level next", nil
+local function guild_at(level, guild)
+  gmcp = { Char = { Status = { level = level, guild = guild, gold = 5, neednp = 1 } } }
+  T.char("gmcp.Char.Status")
+end
+guild_at(4, "Adventurer")
+ok(not T.tip, "level 4: no kick yet")
+guild_at(5, "Vikings")
+ok(not T.tip, "another guild: not its kick")
+guild_at(5, "Adventurer")
+ok(T.tip and T.tip.name == "kick" and T.shown.key == "read guide", "level 5: the kick, wherever the player is")
+T.sent("read guide") settle()
+press(1)
+ok(not T.tip, "and what it costs")
+guild_at(5, "Adventurer")
+ok(not T.tip, "once")
+T.state = "play stats level next"
+guild_at(6, nil)
+ok(T.tip and T.tip.name == "kick", "no guild sent: told all the same")
+T.stop()
+
+-- the dangerous side of that room
+T.forget()
+kept["elro.tutorial"], T.state = "play next", nil
+local function step_to(num, from, cmd, ways)
+  gmcp = { Room = { Info = { num = num, name = "a room", area = "world", exits = ways, from = from, cmd = cmd } } }
+  elro.gmcp_room()
+  T.login = nil
+  T.peril_move(gmcp.Room.Info)
+  T.moved()
+  T.warn()
+end
+local PIT = 700001
+step_to(far.beyond, far.to, "east", { "west" })
+ok(not T.shown, "east is safe")
+step_to(far.to, far.beyond, "west", { "east", "west" })
+step_to(PIT, far.to, "west", { "east", "west" })
+ok(T.shown and T.shown.title == "Turn back!" and T.shown.key == "east", "west: turn back, and how")
+step_to(PIT + 1, PIT, "west", { "east" })
+ok(T.shown and T.shown.title == "Turn back!" and T.shown.key == "east", "further on it is still there")
+step_to(PIT, PIT + 1, "east", { "east", "west" })
+step_to(far.to, PIT, "east", { "east", "west" })
+ok(not T.shown and not T.peril, "back: gone")
+T.tip, T.state = nil, "play"
+T.need("next")
+T.tip.at = 5
+step_to(PIT, far.to, "west", { "east", "west" })
+ok(T.shown.title == "Turn back!" and T.tip and T.tip.name == "next", "west in the middle of the lesson: it waits")
+step_to(far.to, PIT, "east", { "east", "west" })
+ok(T.shown and T.shown.key == "east" and T.shown.title ~= "Turn back!", "and goes on when they are back")
+T.tip, T.state = nil, "play next"
+T.close()
+step_to(PIT + 2, far.to, "north", { "south" })
+ok(T.shown and T.shown.title == "Careful here" and T.shown.key == "south", "north: a milder word")
+step_to(PIT + 3, PIT + 2, "north", { "south" })
+ok(not T.shown, "said once on the way")
+step_to(PIT, far.to, "west", { "east", "west" })
+T.shown.quit()
+step_to(PIT + 1, PIT, "west", { "east" })
+ok(not T.shown, "closed by the player: their own choice")
+T.dead()
+ok(T.tip.name == "death" and not T.fell, "killed there: no way back to the corpse is offered")
+T.forget()
 T.stop()
 
 -- hurt again, with money: the tavern

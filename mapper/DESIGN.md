@@ -512,9 +512,18 @@ walked. Marks are taught there, as a place to come back to. The stool is a room 
 `sit`, and the starter map has that way, so the mark leads all the way to it. The tavern waits for two other
 trips, so that the player has found the way by hand before learning to skip it.
 
+The first gear goes a piece at a time as the player grows, and the smithy comes when the first piece does. It is
+shown rather than the shop since it always has the same goods, and only when there is money, on hand or in the bank.
+
+The guild's spells are told at level 5, when the first one for fighting comes, and only to those still in the
+guild every player starts in. Light comes at level 3 but waits for that card, to keep the tips few.
+
 The last lesson comes when the first area has little left to kill (many rooms walked there without a kill,
-from level 2 since the others are more dangerous), or at level 3: a choice of three others, with the way
-drawn to the one picked. Tips not yet needed (dying, say) still come after it.
+from level 2 since the next one is more dangerous), or at level 3. It leads to a puzzle that lies beside
+another newbie area, so one trip shows both. Only one side of
+that room is for new players, so the way to the dangerous side brings a card that stays, with the way back,
+until they have returned; without it the trip would send them past something that kills at once. The card never gives the answer, which differs between players
+anyway. Tips not yet needed (dying, say) still come after it.
 
 Cards about a kill belong to its room: they go when the player walks on, and are taught at a later one. Each
 comes once. One at a time; the others wait, and only dying and being hurt go before one that is up. The way

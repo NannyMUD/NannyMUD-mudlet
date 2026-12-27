@@ -131,7 +131,7 @@ function T.card(c)
       l:setClickCallback(b[2])
     end
   end
-  if not c.buttons or c.close then
+  if not c.buttons then
     local l = label("X", x + w - 30, y + 8, 22, 22, BTN:format("transparent", "#4c4668"))
     l:echo("<center>&#10005;</center>")
     l:setToolTip(c.quit and "Close" or "Leave the tutorial; 'maptutorial' starts it again")
@@ -426,23 +426,12 @@ T.LOW = 0.4                                  -- the part of full health that cou
 T.WELL = 0.8                                 -- and the part that is enough to go back for one's things
 T.GOLD_HEAL = 100                            -- the coins that make a paid healer worth the trip
 T.BANK = 50                                  -- the coins worth taking to the bank
-T.NEXT_LEVEL = 3                             -- the level at which other newbie areas are shown
+T.NEXT_LEVEL = 3                             -- the level at which the next newbie area is shown
 T.KILLS, T.ROAM = 5, 25                      -- or sooner: so many kills, then so many rooms without one
+T.KICK = 5                                   -- the level that brings the guild's kick
+T.GEAR = 270                                 -- the coins that buy a helmet, the cheapest armour
 T.LOADS = 5                                  -- lots of loot in the pack that make a trip to the shop
 T.EXP = 1000                                 -- the experience worth a trip to the guild
-
--- the newbie areas to go on to; `rooms`: the way there from the village
-T.AREAS = {
-  { to = 9480, place = "Beginner's World", why = "The monsters there are stronger than in Blanka's, so go with full health.",
-    lost = "From the village green go west three times, south three times and then west.",
-    rooms = { 16, 37, 38, 609, 610, 611, 9480 } },
-  { to = 399, place = "the Farm", why = "It suits new players and has no level limit.",
-    lost = "From the village green go south five times and then west.",
-    rooms = { 3, 20, 182, 181, 399 } },
-  { to = 14613, place = "Snowstar's area", why = "It is made for players up to level 9.",
-    lost = "From the village green go east twice, north seven times, east, north three times and then east.",
-    rooms = { 8, 23, 24, 199, 200, 201, 202, 2187, 2188, 2189, 2190, 14613 } },
-}
 
 -- `to`: the room to be in for the cards; `lost`: where it is, when the map has no way there
 T.TIPS = {
@@ -547,12 +536,43 @@ T.TIPS = {
       { title = "Money for a bad day", good = true, last = "Got it",
         body = "If you die, come here first: <b>withdraw</b> and an amount gives you coins to pay for healing, before you go back for your things. <b>say teller help</b> lists what else the bank does." },
     } },
-  -- the last lesson; the place is one of T.AREAS, picked on a card
-  next = { title = "Somewhere new",
+  gear = { to = 229, place = "the smithy", title = "You have outgrown some gear", rooms = { 229 },
+    why = "You can buy weapons and armour there.",
+    body = "You lose a piece of your first gear at each level, so now it is time to buy your own. The smithy in the village sells weapons and armour.",
+    lost = "From the road just west of the shop go south and then west.",
     cards = {
+      { title = "The smithy", key = "read sign", sent = { "^read%s+sign", "^look%s+at%s+sign", "^exa%a*%s+sign" },
+        body = "The smith always has the same things for sale. The sign lists them with their prices." },
+      { title = "Something of your own", good = true, last = "Got it",
+        body = "Type <b>buy</b> and the name of a thing, and then <b>wear</b> or <b>wield</b> it. If you are short of coins, the bank is close by. "
+          .. "The shop is worth a look too: <b>list</b> shows what other players have sold there." },
+    } },
+  kick = { cards = {
+    { title = "You can kick now", key = "read guide", sent = { "^read%s+guide" }, next = "Next",
+      body = "The Adventurers' Guild, which every new player belongs to, teaches a few spells. At level 5 you get <b>kick</b>, for use in a fight. Your guide has more about them." },
+    { title = "Try it in your next fight", good = true, last = "Got it",
+      body = "Just type <b>kick</b> while you are fighting. Each kick takes 10 sp. You also have <b>light</b> for dark places, which takes 20, and at level 10 comes <b>stun</b>, which takes 15." },
+  } },
+  -- the last lesson: a puzzle, and the newbie area `beyond` it, where the last card is
+  next = { to = 2190, beyond = 14613, place = "Greedo's room", title = "Ready for more?",
+    rooms = { 8, 23, 24, 199, 200, 201, 202, 2187, 2188, 2189, 2190, 14613 },
+    why = "There is a puzzle to solve, and a new area beside it.",
+    body = "Blanka's gets too easy after a while. North of the village is another newbie area, and on the way there is something new: a puzzle. Spend your experience and heal up before you go.",
+    lost = "From the village green go east twice, north seven times, east and then north three times.",
+    cards = {
+      { title = "A puzzle", key = "get pot", sent = { "^get%s", "^take%s" },
+        body = "There is more to do here than fighting: the game has many puzzles, and solving one is rewarded. Greedo the dwarf guards a pot of gold. See what happens when you try to take it." },
+      { title = "What is the answer?", next = "Leave it for now", skip = 5,
+        body = "He asks a riddle, and not everyone gets the same one. Think it over, and when you have an idea, <b>say</b> it to him. If you are stuck you can ask other players for a hint, or leave it and come back another day." },
+      { title = "You solved it!", good = true, key = "get pot", sent = { "^get%s", "^take%s" },
+        body = "Your first puzzle! It gave you experience too. The pot is yours now." },
+      { title = "Look inside", key = "get all from pot", sent = { "^get%s.*pot", "^take%s.*pot" },
+        body = "Things can hold other things, like your backpack does. <b>exa pot</b> shows what is in it." },
+      { title = "On to the next area", key = "east",
+        body = "Snowstar's area, for players up to level 9, starts in the clearing just east of here. Do not go west: a dragon lives there, and it kills new players fast." },
       { title = "You are on your own now", good = true, last = "Let me look around",
-        body = "This is {place}. The monsters can be much stronger than the ones you know: fight one at a time, and walk away while you still have half your health. "
-          .. "That was the tutorial! Type <b>mapstarter</b> for more places like this, and <b>maphelp</b> for all the map can do." },
+        body = "Stay on this side of Greedo's room: only the rooms east of it are for new players. The monsters can be stronger than the ones you know, so fight one at a time, and walk away while you still have half your health.<br>"
+          .. "There are quests too, which are not the same as puzzles: type <b>list</b> in the announcement center, just south of the road by the shop, to see them. The tourist office, near the bank, has a guided tour of the town and booklets about other areas. That was the tutorial. Have fun!" },
     } },
   stats = { to = 1474, place = "the guild", title = "Time to advance",
     why = "You can spend your experience there.",
@@ -581,7 +601,7 @@ T.TIPS = {
         body = "Now your stats can go higher again. Stats first, then the next level." },
     } },
 }
-local ORDER = { "death", "corpse", "rest", "heal", "loot", "ground", "refused", "coins", "score", "stats", "level", "sell", "bank", "next" }
+local ORDER = { "death", "corpse", "rest", "heal", "loot", "ground", "refused", "coins", "score", "stats", "level", "sell", "bank", "gear", "kick", "next" }
 
 function T.playing() return T.get():match("^play") ~= nil end
 local function shown(name) return (T.get() .. " "):find(" " .. name .. " ", 1, true) ~= nil end
@@ -677,15 +697,14 @@ function tip_card(n)
   local c = T.TIPS[T.tip.name].cards[n]
   if not c or c.food and not T.food or c.gone and not T.tip.gone then return tip_end() end
   if c.money and not amount() then return tip_card(n + 1) end
-  local function fill(s) return s and s:gsub("{(%a+)}", { item = T.item, food = T.food, stat = T.next_stat(), from = T.from, amount = amount(),
-    place = T.tip.goal and T.tip.goal.place }) or nil end
+  local function fill(s) return s and s:gsub("{(%a+)}", { item = T.item, food = T.food, stat = T.next_stat(), from = T.from, amount = amount() }) or nil end
   if c.next and T.tip.name == "stats" and not T.next_stat() then n = n + 1 c = T.TIPS.stats.cards[n] end
   T.tip.at = n
   T.stop_drawing()
   local body = fill(c.body)
   if point(c.point) then body = body .. " " .. c.pointed end
   T.card({ title = c.title, body = body, key = fill(c.key), good = c.good, quit = tip_end,
-    buttons = c.last and { { c.last, tip_end, true } } or c.next and { { c.next, function() tip_card(n + 1) end, true } } or nil })
+    buttons = c.last and { { c.last, tip_end, true } } or c.next and { { c.next, function() tip_card(c.skip or n + 1) end, true } } or nil })
 end
 
 -- a player who just got a new body is weak, and what killed them may still be at the corpse
@@ -706,18 +725,6 @@ local function corpse_choice()
       { "Risk it", function() T.well = true tip_show() end } } })
 end
 
-local function area_choice()
-  local buttons = {}
-  for i, a in ipairs(T.AREAS) do
-    buttons[i] = { (a.place:gsub("^the ", "The ")), function() T.tip.goal = a tip_show() end }
-  end
-  T.card({ title = "Ready for more?", big = true, close = true, quit = tip_end, buttons = buttons,
-    body = "Blanka's gets too easy after a while, and there are other places for new players. They can be more dangerous, so spend your experience and heal up first. Pick one and the map shows the way:<br>"
-      .. "<b>Beginner's World</b>: west of the village, up to level 9. Clearly harder than Blanka's.<br>"
-      .. "<b>The Farm</b>: south of the village, no level limit.<br>"
-      .. "<b>Snowstar's area</b>: north of the village, up to level 9." })
-end
-
 -- the card for where the player is now: the next step of the way, or what to do there
 function tip_show()
   local tip = T.tip
@@ -725,16 +732,16 @@ function tip_show()
     if not T.shown then corpse_choice() end
     return
   end
-  if tip.name == "next" and not tip.goal then
-    if not T.shown then area_choice() end
+  local t = T.TIPS[tip.name]
+  local to = tip.name == "corpse" and T.fell or t.to
+  if t.beyond and tip.at and here() == t.beyond then
+    if tip.at < #t.cards then
+      kill("teachT")
+      T.stop_drawing()
+      tip_card(#t.cards)
+    end
     return
   end
-  local t = T.TIPS[tip.name]
-  if tip.goal then
-    local a = tip.goal
-    t = { title = t.title, to = a.to, place = a.place, why = a.why, lost = a.lost, rooms = a.rooms, body = a.why }
-  end
-  local to = tip.name == "corpse" and T.fell or t.to
   if t.seat and here() == t.seat then
     if (tip.at or 1) == 1 then
       kill("teachT")
@@ -747,6 +754,8 @@ function tip_show()
     if not (tip.at and T.shown) then tip_card(tip.at or 1) end
     return
   end
+  -- the wrong way out of the last trip's room: its card waits under the warning
+  if tip.at and t.beyond and T.peril then return end
   -- leaving is the player's choice; only a ghost is led back
   if tip.at and tip.name ~= "death" then return tip_end() end
   tip.at = nil
@@ -903,6 +912,10 @@ function T.char(key)
     T.points = ch.Status.neednp == nil
     if level_ready() then T.need("level") end
     if T.bank_ready() then tip_next() end
+    T.gear_ready()
+    -- some characters are sent without their guild
+    local guild = tostring(ch.Status.guild or "adventurer"):lower()
+    if (lvl or 0) >= T.KICK and guild:find("adventurer", 1, true) then T.need("kick") end
     if (lvl or 0) >= T.NEXT_LEVEL and trips() >= 2 then T.need("next") end
     local kept = T.keptLvl == lvl and T.kept or 0
     if (tonumber(ch.Status.exp) or 0) - kept >= T.EXP then T.need("stats") end
@@ -943,9 +956,64 @@ function T.nothing()
   if T.putT and (T.loads or 0) > 0 then T.loads = T.loads - 1 end
 end
 
+-- ways out of a room that a new player should not take; `stay`: the card is up until they are back
+T.PERIL = { [2190] = {
+  west = { title = "Turn back!", stay = true,
+    body = "This is no place for a new player. The dragon Tinyani lives out here and will kill you in no time." },
+  north = { title = "Careful here",
+    body = "This side is not a newbie area. It is safer to go back, and then east." },
+} }
+T.PERIL_FAR = 8                              -- steps from the room after which the card gives up
+
+-- a move, as the game tells it: the warning to show for it, or nil
+function T.peril_move(info)
+  if type(info) ~= "table" or not T.playing() or T.ghost then T.peril = nil return end
+  local from, id = tonumber(info.from) or 0, tonumber(info.num)
+  local cmd = tostring(info.cmd or "")
+  local p = (T.PERIL[from] or {})[elro.norm and elro.norm(cmd) or cmd]
+  if p then T.peril = { from = from, p = p }
+  elseif T.peril and (id == T.peril.from or not T.peril.p.stay) then T.peril = nil end
+  if T.warned and not T.peril then
+    T.warned = nil
+    T.close()
+  end
+  return T.peril
+end
+
+function T.warn()
+  local w = T.peril
+  if not w or w.hushed or T.tip and URGENT[T.tip.name] then return end
+  local ids, dir = way(w.from)
+  if ids and #ids > T.PERIL_FAR then w.hushed = true T.close() return end
+  T.warned = true
+  T.card({ title = w.p.title, body = w.p.body, key = dir, quit = function()
+    w.hushed, T.warned = true, nil
+    T.close()
+    if T.tip then tip_show() end
+  end })
+end
+
+-- a piece of the first gear is gone: the smithy, once there is money for it, on hand or in the bank
+function T.gear_ready()
+  if T.outgrown and (shown("bank") or (purse() or 0) >= T.GEAR) then
+    T.outgrown = nil
+    T.need("gear")
+  end
+end
+
+-- the riddle was answered
+function T.solved()
+  if T.tip and T.tip.name == "next" and (T.tip.at or 9) <= 2 then
+    kill("teachT")
+    tip_card(3)
+  end
+end
+
 function T.dead()
   T.loads = nil
-  T.ghost, T.fell = true, not T.login and elro.current or nil
+  -- no way is shown back to a place that kills at once
+  T.ghost, T.fell = true, not T.login and not (T.peril and T.peril.p.stay) and elro.current or nil
+  T.peril, T.warned = nil, nil
   T.back, T.well = nil, nil
   T.need("death")
 end
@@ -1141,7 +1209,7 @@ function T.forget()
   for _, n in ipairs({ "drawT", "pulseT", "moveT", "teachT", "lootT", "putT", "advT", "corpseT" }) do kill(n) end
   T.tip, T.due, T.item, T.food, T.spoils, T.ghost, T.fell, T.full = nil, nil, nil, nil, nil, nil, nil, nil
   T.back, T.well, T.fought, T.loads, T.where, T.toBank = nil, nil, nil, nil, nil, nil
-  T.kills, T.quietRooms = nil, nil
+  T.kills, T.quietRooms, T.peril, T.warned, T.outgrown = nil, nil, nil, nil, nil
   T.stat, T.lvl, T.points, T.kept, T.keptLvl, T.price, T.spend = nil, nil, nil, nil, nil, nil, nil
   T.state, T.lit, T.goal, T.new, T.login, T.told = nil, nil, nil, nil, nil, nil
 end
@@ -1191,9 +1259,14 @@ function wire(on)
       T.login = nil
       local info = type(gmcp) == "table" and gmcp.Room and gmcp.Room.Info
       T.roamed(type(info) == "table" and info.area)
-      if not active() then return end
+      local peril = T.peril_move(info)
+      if not active() and not peril then return end
       kill("moveT")
-      T.moveT = tempTimer(0.25, function() T.moveT = nil T.moved() end)
+      T.moveT = tempTimer(0.25, function()
+        T.moveT = nil
+        if active() then T.moved() end
+        T.warn()
+      end)
     end),
     registerAnonymousEventHandler("sysConnectionEvent", function() T.login = true end),
     registerAnonymousEventHandler("sysProtocolEnabled", function(_, p) if p == "GMCP" then T.hello() end end),
@@ -1211,6 +1284,8 @@ function wire(on)
     tempRegexTrigger([=[^You die\.$]=], function() T.dead() end),
     tempRegexTrigger([=[^You reappear in a more solid form]=], function() T.alive() end),
     tempRegexTrigger([=[^(?:> ?)*From what\?]=], function() T.no_corpse() end),
+    tempRegexTrigger([=[You have outgrown it\.]=], function() T.outgrown = true T.gear_ready() end),
+    tempRegexTrigger([=[You solved my riddle!]=], function() T.solved() end),
     tempRegexTrigger([=[you failed to move anything]=], function() T.nothing() end),
     tempRegexTrigger([=[That would spoil it!]=], function() T.spoils = true end),
     tempRegexTrigger([=[The (.+) will not let itself be put into the .*pack\.]=], function() T.refused(matches[2]) end),
