@@ -12,6 +12,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - The list of colours beside the map is no longer empty until a restart when NannyBasics is installed after the mapper. (`maphelp maplegend`)
 - Area borders, floor patches and the levels above and below are on from the start, the levels faint and only in a Mudlet that can make them so. What you turned off yourself stays off, and the Options tab beside the map has a box for each. (`maphelp mapborders`)
 - Unexplored exits are drawn as Mudlet's own stubs again; a map that has the short lines changes over once. 'mapstubs edges' brings them back. (`maphelp mapstubs`)
+- Walls that go round a yard are drawn round it: where a castle's battlements must cross the way in, they cross it at the gate and no longer behind the yard. Where we know of a balcony over such a yard, it faces the yard. 'maprelayout all' redraws the maps you have. (`maphelp maprelayout`)
 - Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have. (`maphelp mapvert`)
 - With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below'. Click the name to look at that level. (`maphelp maplevels`)
 - An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map. (`maphelp mapglyphs`)

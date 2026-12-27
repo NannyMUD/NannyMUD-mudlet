@@ -20,6 +20,10 @@ elro.shippedHints = {
     [139] = "world",   -- a tsc path room
     [10]  = "world",   -- morgar's magic shop
   },
+  -- areas where a room hanging on an inner wall looks out over the yard (inside.lua)
+  overlook = {
+    gurk = true,       -- the balcony over the courtyard
+  },
 }
 
 -- a reload or mapupdate keeps the loaded hints: read them again, so a changed list takes hold

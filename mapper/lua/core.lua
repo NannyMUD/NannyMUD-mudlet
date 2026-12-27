@@ -3046,6 +3046,8 @@ elro.KNOBS = {
   "vertNoCrossInFace", -- default ON. Refuse a dock whose connector crosses a placed edge AND
                        -- whose floor landed inside an enclosed face. "Inside" is a flood
                        -- (vert_enclosed) bounded by TUNE.vertFloodCap; it fails open.
+  "keepInside",        -- default ON. A loop crossed by its own way out keeps the yard beyond it
+                       -- inside (inside.lua).
   "vertPiston",        -- default ON. After docking, stretch one Tarjan bridge so a near-miss
                        -- vertical (within TUNE.vertPistonL1) draws straight. A bridge cancels
                        -- out of every closure sum, so stretching it breaks nothing; the gate

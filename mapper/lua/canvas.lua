@@ -1564,6 +1564,7 @@ function elro.compose_spqr_adj(rooms, adj, space)
     end
     -- rooms demotion cut off, before the floors dock: a stair among them needs a position
     norph = norph + elro.place_orphans(comp, adj, lc)
+    elro.keep_inside(lc, adj)
     -- the shelf pack is deferred to the foot of this function: a docked pair must be packed as one bbox
     lcs[ci] = lc
     elro.tr("  compose_spqr: comp size=" .. #comp .. " DONE (laid out)")

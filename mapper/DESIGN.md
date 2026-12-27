@@ -21,6 +21,7 @@ module never needs a package reinstall. Offline harnesses loop over the same lis
 | `tune.lua` | `TUNE`, the engine's numeric constants |
 | `coords.lua` | rooms the game gives coordinates: kept as sent, and used as each floor's layout |
 | `canvas.lua` | area adjacency, the flood layout (fallback), composition of an area from its components, orphans, the defect scanner, the write path |
+| `inside.lua` | a walled loop keeps the yard beyond its way out inside it |
 | `audit.lua` | exit provenance and the constraint audit: which exits are trustworthy, which get demoted |
 | `topo.lua` | topology: biconnected blocks, face tracing, the outer face, face fit, and the two crossing provers |
 | `levers.lua` | the lever engine: enumerating and ranking the moves that resolve one conflict |
@@ -297,6 +298,32 @@ Not urgent, on purpose or not yet: a walked closure that only CROSSES another ed
 forced, and the lowest severity), and a walked up/down between placed rooms (no compass
 geometry to judge; `vertPack` decides it in the relayout). Urgency requested while a build is
 in flight is not lost: `relayout_done` is level-triggered and rebuilds at once.
+
+### A loop keeps its yard (inside.lua)
+
+A house walled all round, a yard on the way out of it and a ring round everything: the exits force
+the wall to cross the way out once, but not where. The walk takes the short answer, behind the
+yard, which draws the yard outside the wall. Defect counts cannot tell the two apart, so
+`elro.keep_inside` decides after a piece is laid out: the wall is slid past the yard, to the last
+way that leads on to the ring. The yard must hold a loop of its own (a passage gains nothing), the
+wall must be straight with nothing hanging on it, and no defect of any kind may get worse.
+
+The rows a moved wall leaves empty are closed afterwards.
+
+This is a preference and not a proof: the exits allow both pictures, and the rule was written from
+one example. A yard that really lies outside the wall is drawn wrong, without any defect.
+
+An inner wall can be moved too, but only in the areas under `overlook` in the shipped hints
+(`nanny_hints.lua`). A dead end on its yard side may be a balcony, which should face the yard and
+not the back of the rooms at the way out, or just as well a closet; the exits do not say, and the
+move makes the house wider. There the wall is slid past those rooms and stops before the yard. Room
+is made by moving only what must move: a widening of the whole map would shear the diagonals of a
+town next door.
+
+It reads the drawing and not the exits, because an area merged with its neighbours no longer shows
+two faces that both claim to be outermost. Allowing the crossing only at the gate during the walk
+was tried first and gave more crossings. Of 48 saved areas and the 140 on the author's map it moves
+one castle.
 
 ### Regionalisation (core)
 
