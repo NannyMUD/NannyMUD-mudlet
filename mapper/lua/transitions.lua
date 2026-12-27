@@ -741,10 +741,9 @@ end
 
 function T.clear_all()
   if not T.native() then return end
-  if elro.draw_stop then T.stopped = elro.draw_stop() or T.stopped end
   for aid in pairs(T.sent) do T.drop(aid) end
   -- also boxes from before a profile reset, in areas not shown since
-  if not on() then elro.mapdraw.sweep_all("^t%d+$") end
+  elro.mapdraw.sweep_all("^t%d+$")
   drop_menus()
   T.items, T.laid, T.check = {}, {}, {}
 end
@@ -760,21 +759,6 @@ end
 local function me(aid)
   local id = elro.here and elro.here()
   if id and (aid == nil or getRoomArea(id) == aid) then return id end
-end
-
--- after the switch or a map change: start again from the area the player is in
-function T.refresh()
-  T.clear_all()
-  local id = me()
-  if on() and id then T.layout(getRoomArea(id)) end
-  -- the area on screen may be another one
-  if on() and T.shown and #area_rooms(T.shown) > 0 then T.layout(T.shown) end
-  -- a round given up for this leaves the other layers to draw
-  if T.stopped then
-    T.stopped = nil
-    if id then elro.canvas_show(getRoomArea(id)) end
-    if T.shown then elro.canvas_show(T.shown) end
-  end
 end
 
 -- the player moved: their map drawn if it has not been; one that grew is elro.canvas_grew's

@@ -15,6 +15,7 @@ local COMPASS = {
   northeast = true, northwest = true, southeast = true, southwest = true,
 }
 local STEP = { up = 1, down = -1 }
+local LEAVE = { out = true, exit = true, leave = true }
 
 function F.on()
   if F.state == nil then
@@ -25,7 +26,7 @@ function F.on()
 end
 
 -- the floors among these rooms: rooms of one area on one map level joined by compass exits. Each is
--- { rooms, area, z, level }, level counted along up and down from the largest storey it is joined to.
+-- { rooms, area, z, level, main }, level counted along up and down from `main`, the largest storey it is joined to.
 -- A storey is an area's floors that compass exits join, by way of other areas too
 function F.find(rooms)
   rooms = { unpack(rooms) }
@@ -47,13 +48,13 @@ function F.find(rooms)
           table.insert(near[id], to)
           table.insert(near[to], id)
         else
-          links[#links + 1] = { id, to, STEP[dir] or 0 }
+          links[#links + 1] = { id, to, STEP[dir] or 0, LEAVE[dir] }
         end
       end
     end
     for _, s in ipairs(elro.special_list and elro.special_list(id) or {}) do
       if area[s.to] == area[id] and s.to ~= id then
-        links[#links + 1] = { id, s.to, STEP[elro.cmd_vert and elro.cmd_vert(s.cmd) or ""] or 0 }
+        links[#links + 1] = { id, s.to, STEP[elro.cmd_vert and elro.cmd_vert(s.cmd) or ""] or 0, LEAVE[s.cmd:lower()] }
       end
     end
   end
@@ -90,11 +91,23 @@ function F.find(rooms)
     return f
   end)
   for _, id in ipairs(rooms) do table.insert(floor[id].storey.rooms, id) end
+  -- how well a way tells the height: 1 stairs both up and down again, 2 one way only, 3 a doorway,
+  -- which has a way 'out', 4 any other, such as a gate or a mirror
+  local climbs, doors = {}, {}
   for _, l in ipairs(links) do
     local a, b = floor[l[1]].storey, floor[l[2]].storey
+    climbs[a] = climbs[a] or {}
+    climbs[a][b] = climbs[a][b] or {}
+    climbs[a][b][l[3]] = true
+    if l[4] then doors[a], doors[b] = doors[a] or {}, doors[b] or {} doors[a][b], doors[b][a] = true, true end
+  end
+  for _, l in ipairs(links) do
+    local a, b, by = floor[l[1]].storey, floor[l[2]].storey, l[3]
     if a ~= b then
-      table.insert(a.links, { b, l[3] })
-      table.insert(b.links, { a, -l[3] })
+      local back = (climbs[b] or {})[a]
+      local rank = by == 0 and ((doors[a] or {})[b] and 3 or 4) or back and back[-by] and 1 or 2
+      table.insert(a.links, { b, by, rank })
+      table.insert(b.links, { a, -by, rank })
     end
   end
   local function larger(a, b)
@@ -103,31 +116,37 @@ function F.find(rooms)
   end
   table.sort(floors, larger)
   table.sort(storeys, larger)
-  -- stairs count before other ways, which say nothing about height
   for _, f in ipairs(storeys) do
     table.sort(f.links, function(a, b)
-      if (a[2] ~= 0) ~= (b[2] ~= 0) then return a[2] ~= 0 end
       if a[1] ~= b[1] then return a[1].rooms[1] < b[1].rooms[1] end
       return a[2] < b[2]
     end)
   end
   for _, main in ipairs(storeys) do
     if not main.level then
-      main.level = 0
-      local queue, head = { main }, 1
-      while queue[head] do
-        local f = queue[head]
-        head = head + 1
-        for _, l in ipairs(f.links) do
-          if not l[1].level then
-            l[1].level = f.level + l[2]
-            queue[#queue + 1] = l[1]
+      main.level, main.main = 0, main
+      -- the best way left from any floor reached so far, so a hole down to the street does not put a tower's top there
+      local queue, head = { {}, {}, {}, {} }, { 1, 1, 1, 1 }
+      local function reach(f)
+        for _, l in ipairs(f.links) do table.insert(queue[l[3]], { l[1], f.level + l[2] }) end
+      end
+      reach(main)
+      local rank = 1
+      while rank <= 4 do
+        local q = queue[rank][head[rank]]
+        if not q then rank = rank + 1
+        else
+          head[rank] = head[rank] + 1
+          if not q[1].level then
+            q[1].level, q[1].main = q[2], main
+            reach(q[1])
+            rank = 1
           end
         end
       end
     end
   end
-  for _, f in ipairs(floors) do f.level = f.storey.level end
+  for _, f in ipairs(floors) do f.level, f.main = f.storey.level, f.storey.main end
   return floors
 end
 
@@ -243,20 +262,10 @@ end
 -- another map is loaded, which has its own setting
 function F.forget() F.drawn, F.laid, F.state = {}, {}, nil end
 
--- after a relayout or the switch: the canvases on screen and under the player drawn again
-function F.refresh()
-  if elro.draw_stop then elro.draw_stop() end
+function F.clear_all()
   for aid in pairs(F.drawn) do F.drop(aid) end
   F.laid = {}
-  if not native() then return end
-  if not F.on() then
-    elro.mapdraw.sweep_all("^region:floor:")
-    return
-  end
-  local here = elro.here and elro.here()
-  if here and roomExists(here) then F.show(getRoomArea(here)) end
-  local shown = elro.transitions and elro.transitions.shown
-  if shown then F.show(shown) end
+  if native() then elro.mapdraw.sweep_all("^region:floor:") end
 end
 
 function elro.cmd_floors(arg)
@@ -269,7 +278,7 @@ function elro.cmd_floors(arg)
   end
   F.state = arg == "on"
   pcall(setMapUserData, "elro.floors", arg)
-  F.refresh()
+  elro.redraw_round()
   if type(saveMap) == "function" then pcall(saveMap) end
   cecho(F.state and "\n<green>[elro]: floor patches ON: floors above the main one lie on blue, floors below it on brown; with area borders, on a lighter or darker shade of the area's colour.\n<reset>"
     or "\n<green>[elro]: floor patches off.\n<reset>")

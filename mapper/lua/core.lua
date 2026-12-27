@@ -2732,19 +2732,18 @@ local function round_after_run()
 end
 
 -- Borders, patches and boxes of the maps on screen made again, and of the others when next shown.
--- The boxes come off first and go back last, else they are laid again after each of the others.
+-- Always as rounds: put on one by one, each drawing would fill all the free numbers below the last.
 function elro.redraw_round()
   elro.draw_stop()
-  local boxes = elro.transitions and elro.transitions.native() and elro.transitions
-  if boxes then boxes.clear_all() end
-  if elro.regions and elro.regions.refresh then elro.regions.refresh() end
-  if elro.floors and elro.floors.refresh then elro.floors.refresh() end
-  if boxes then boxes.refresh() end
   if not drawn_round() then return end
-  local here, shown = elro.here and elro.here(), elro.transitions.shown
-  here = here and roomExists(here) and getRoomArea(here)
-  if here then elro.typed_lines(here) end
-  if shown and shown ~= here then elro.typed_lines(shown) end
+  local T = elro.transitions
+  for _, L in ipairs({ T, elro.regions, elro.floors }) do
+    if L.on() then L.laid = {} else L.clear_all() end
+  end
+  elro.typedLaid = {}
+  local here = elro.here and elro.here()
+  if here and roomExists(here) then elro.canvas_show(getRoomArea(here)) end
+  if T.shown then elro.canvas_show(T.shown) end
 end
 
 -- A canvas has its new coordinates: what is drawn round its rooms is out of date. Redrawn now where

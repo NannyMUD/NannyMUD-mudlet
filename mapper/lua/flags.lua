@@ -361,7 +361,7 @@ function F.redraw_all()
   F.g, F.r = nil, nil
   F.sweep()
   F.stats = { tried = 0, made = 0, failed = 0, err = nil }
-  if F.native() then elro.transitions.refresh() end
+  if F.native() then elro.redraw_round() end
   if F.on() and not F.native() and elro.draw_area_stubs then
     local all = {}
     for id in pairs(elro.cs_all_rooms()) do all[id] = true end

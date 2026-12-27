@@ -166,7 +166,7 @@ check("outlines drawn after a box still lie under it", box and outlines > 0 and 
 -- after a profile reset the scripts know of nothing, and 'off' still clears the map
 M.items, M.found, T.sent, R.auto, R.drawn, R.laid = {}, {}, {}, {}, {}, {}
 R.state = false
-R.refresh()
+R.clear_all()
 check("borders off after a reset", getMapLabelId(5, "elro:t1:under") and #(function()
   local left = {}
   for _, l in pairs(labels) do if l.Name:match("^elro:region:") then left[#left + 1] = l end end

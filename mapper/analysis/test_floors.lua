@@ -48,6 +48,24 @@ world({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, -2 } },
   { { east = 2, down = 6 }, { east = 3 }, { east = 4 }, { east = 5 }, {}, {} },
   { [3] = "b" }, { [5] = { { to = 6, cmd = "enter mirror" } } })
 check("a level walk through another area keeps the level", same(levels(), { 0, 0, 0, 0, 0, -1 }))
+-- 1-3 the street, 4-5 over it, 6 a tower's top with a way straight down
+local high = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 3 }, { 1, 3 }, { 1, 6 } }
+local function tower(top, way)
+  world(high, { { east = 2, up = 4 }, { east = 3 }, {}, { east = 5, down = 1 }, { up = 6 }, top }, nil, way)
+  return levels()
+end
+check("a typed way to the street does not lower a tower's top",
+  same(tower({ down = 5 }, { [6] = { { to = 3, cmd = "jump" } } }), { 0, 0, 0, 1, 1, 2 }))
+check("nor does a hole down to it, where stairs go both ways",
+  same(tower({ down = 5 }, { [6] = { { to = 3, cmd = "slide down" } } }), { 0, 0, 0, 1, 1, 2 }))
+-- 1-3 the street, 4 a cave's entrance on it, 5 under 4, 6 under 5 with a gate to the street
+world({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 3 }, { 0, -3 }, { 0, -6 } },
+  { { east = 2 }, { east = 3 }, {}, { down = 5 }, { up = 4, down = 6 }, { up = 5 } }, nil,
+  { [1] = { { to = 6, cmd = "enter gate" } }, [6] = { { to = 1, cmd = "enter gate" } },
+    [3] = { { to = 4, cmd = "enter cave" } }, [4] = { { to = 3, cmd = "out" } } })
+check("the doorway tells how deep the cave is, not the gate", same(levels(), { 0, 0, 0, 0, -1, -2 }))
+check("a one-way stair up counts before a way with no height",
+  same(tower({}, { [6] = { { to = 3, cmd = "jump" } }, [5] = {} }), { 0, 0, 0, 1, 1, 2 }))
 world({ { 0, 0 }, { 1, 0 }, { 0, 0, 1 } }, { { east = 2, up = 3 }, {}, {} })
 check("a floor on its own map level", same(levels(), { 0, 0, 1 }))
 
@@ -77,7 +95,7 @@ elro.mapdraw.add = add
 elro.regions.clear("auto:1:a")
 F.state = false
 elro.mapdraw.sweep_all = function() end
-F.refresh()
+F.clear_all()
 check("off takes them away", next(drawn) == nil)
 
 -- layers: a new label takes the lowest free number, and lies over those with a lower one
@@ -107,7 +125,7 @@ elro.regions.state, F.state = true, true
 elro.regions.show(1)
 F.show(1)
 check("outlines, then patches, then names", layered())
-elro.regions.refresh()
+elro.regions.clear_all()
 elro.regions.laid = {}
 elro.regions.show(1)
 F.show(1)
@@ -217,6 +235,58 @@ check("a walled-in name lies over the outline", ny == -1, tostring(ny))
 local all = {}
 for bx = -9, 15 do for by = -9, 13 do all[bx .. "," .. by] = true end end
 check("a tag with no free spot is left out", elro.regions.label_spot(set, "1 up", nil, all) == nil)
+
+-- outlines of other levels: named by the true floor, not by the map level
+local levels_shown = true
+function getConfig() return levels_shown end
+local function strip(first, n, x, y, z)
+  for i = 0, n - 1 do
+    rooms[first + i] = { x + i, y, z }
+    exits[first + i] = i < n - 1 and { east = first + i + 1 } or {}
+  end
+end
+-- the text and tooltips of the outlines seen from a map level
+local function seen(z)
+  local tag, tips = {}, {}
+  for id, d in pairs(drawn) do
+    if id:find(":levels:", 1, true) and d.z == z then
+      for _, sh in ipairs(d.shapes) do if sh.text then tag[#tag + 1] = sh.text end end
+      if not id:find(":tag", 1, true) then tips[#tips + 1] = d.tooltip end
+    end
+  end
+  table.sort(tag) table.sort(tips)
+  return table.concat(tag, "|"), table.concat(tips, "|")
+end
+local function redraw()
+  drawn = {}
+  local R = elro.regions
+  R.forget() F.forget()
+  R.state, F.state = true, true
+  R.show(1)
+end
+-- the main floor 1-9 on map level 0, 11-13 two down on it too, 21-24 one down on the level under it
+rooms, exits, area, special = {}, {}, {}, {}
+strip(1, 9, 0, 0, 0) strip(11, 3, 20, 0, 0) strip(21, 4, 10, 6, -1)
+exits[1].down, exits[21].down = 21, 11
+redraw()
+local tag, tip = seen(0)
+check("between two floors of this level: its own tag", tag == "a 1 down" and tip == "a 1 down", tag .. ", " .. tip)
+tag = seen(-1)
+check("and that level sees the larger floor above it", tag == "a above", tag)
+-- only the deep floor is left on the level: what is drawn under it is above
+rooms[1], exits[1] = { 0, 0, 5 }, { east = 2, down = 21 }
+for i = 2, 9 do rooms[i][3] = 5 end
+redraw()
+tag, tip = seen(0)
+check("drawn under this level, but really above", tag == "a above" and tip == "a above", tag .. ", " .. tip)
+-- an ordinary map, and an area with no floor here
+rooms, exits, area = {}, {}, {}
+strip(1, 5, 0, 0, 0) strip(11, 4, 0, 3, -1) strip(21, 4, 0, 8, 1)
+exits[1].down = 11
+for i = 21, 24 do area[i] = "b" end
+redraw()
+tag = seen(0)
+check("below and above, as drawn", tag == "a below|b above", tag)
 
 print(fails == 0 and "all passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

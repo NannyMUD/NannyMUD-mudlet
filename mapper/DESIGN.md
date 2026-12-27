@@ -1158,14 +1158,25 @@ than failing, so a clone gets a real suite instead of a red tree.
 
 `tools/build-package.sh` produces the `.mpackage` and never included `analysis/` anyway.
 
+### How high a floor is (floors.lua `F.find`)
+
+Levels are counted out from the largest storey, and ways that disagree are common: a tower's top with a hole to
+the street, a cave with a gate back to its mouth. So it is not the nearest way that counts but the best one
+from any floor reached so far: stairs that go up and down again, then one-way ones, then a doorway (entered,
+and left by `out`), then any other typed way, which may well be a teleport. What must disagree then does so
+at the way that says least about height, and a staircase counts one floor a step.
+
 ### Outlines of the levels above and below (regions.lua `ghosts`)
 
 Mudlet's rings for other levels do not say whose they are. With `maplevels` on every level gets the
 outlines of the areas one up and one down, dashed and faint, under everything else. A piece under its
 own area has one too: without it, half a floor shows as loose rings. Only the largest piece of an area gets
 a name, and names go last so the viewed level's own have first pick of the room. Mudlet has no call to
-change the level alone, so a click on the name centres the view on a room there. All an area has on one
-level is one picture: a large map had 87 of these, and a round's time goes by how many labels it makes.
+change the level alone, so a click on the name centres the view on a room there. The
+name goes by the true floor, not the map level: a level can hold a floor "1 up" beside one "5 down", and what
+is drawn under them may lie between the two. Then neither "above" nor "below" is right for all of the level,
+so it has the tag its patch would have ("2 down"), to compare with the tags on this one. It does not follow
+the player, since that would draw the map again at each stair. All an area has on one level is one picture for each such name: a large map had 87 of these, and a round's time goes by how many labels it makes.
 
 ### Drawing rounds (core.lua `start_round`, mapdraw.lua `M.begin` / `M.commit`)
 
@@ -1178,5 +1189,8 @@ each new room, and the one after a relayout, held up the game for 130 to 250 ms,
 - `M.commit` changes only drawings whose picture, place or tooltip came out different. Mudlet draws labels
   by number and gives a new one the lowest free number, so one that changes takes its old number, and
   unseen labels hold the free numbers below it.
+- A full redraw (a switch, a renamed map, the package loaded again) is a round too. Put on one by one outside
+  a round, each drawing fills every free number below the last with a label nobody sees, over a millisecond
+  each: with the typed exits' lines on top, the world map made thousands and Mudlet hung.
 - One asked for while another runs follows it; starting over each time would never finish while the player
   walks. Only a relayout, which moves the rooms, starts it over.

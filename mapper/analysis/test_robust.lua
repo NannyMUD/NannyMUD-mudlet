@@ -247,6 +247,18 @@ do
   log = {} ; elro.canvas_moved(a) ; elro.draw_stop() ; pump()
   eq(table.concat(log, " "), "start", "given up, it does no more")
   eq(T.laid[a], nil, "...and its map is drawn when next shown")
+  -- a full redraw: a layer that is off is taken away at once, the others drawn in a round and only there
+  local typed = elro.typed_lines
+  local function inside(name) if next(elro.drawing) then log[#log + 1] = name else log[#log + 1] = name .. " OUTSIDE" end end
+  local show = R.show
+  R.show = function(aid) inside("borders") return show(aid) end
+  T.layout = function(aid) inside("boxes") T.laid[aid] = 6 end
+  elro.typed_lines = function(aid) inside("typed") elro.typedLaid[aid] = 6 end
+  F.on = function() return false end
+  F.clear_all = function() log[#log + 1] = "patches off" end
+  log = {} ; elro.canvas_moved(a) ; elro.redraw_round() ; pump()
+  eq(table.concat(log, " "), "borders start patches off borders start . . . boxes typed", "a full redraw is one round")
+  elro.typed_lines = typed
   elro.transitions, elro.regions, elro.floors, elro.draw_tick, elro.here, elro.DRAW_SLICE, elro.mapdraw.native = unpack(had)
 end
 
