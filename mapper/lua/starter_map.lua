@@ -77,6 +77,7 @@ elro.STARTER_MAP = { rooms = {
   [5049] = { name = "a forest path", area = "qqqq", x = 13, y = 8, z = 0, ex = { ["north"] = 5050, ["south"] = 5048 }, ud = { ["sarea"] = "qqqq", ["terr"] = "forest,outdoors", ["xcomp"] = "north,south" } },
   [5050] = { name = "a crossing in a field", area = "qqqq", x = 13, y = 9, z = 0, ex = { ["south"] = 5049, ["west"] = 5051 }, ud = { ["sarea"] = "qqqq", ["terr"] = "plain,outdoors", ["xcomp"] = "east,north,south,west" } },
   [5051] = { name = "The Sunshine Inn", area = "qqqq", x = 12, y = 9, z = 0, ex = { ["east"] = 5050 }, ud = { ["sarea"] = "qqqq", ["terr"] = "heal,indoors", ["xcomp"] = "east,west", lmk = "3", note = "The Sunshine Inn. Heals." } },
+  [9383] = { name = "The tavern, sitting on a barstool", area = "amylaar", x = 1, y = 0, z = 0, ex = {  }, ud = { ["sarea"] = "amylaar", ["terr"] = "heal,indoors", ["xcomp"] = "down" } },
   [9480] = { name = "a path", area = "anvil", x = 12, y = 13, z = 0, ex = { ["east"] = 611 }, ud = { ["sarea"] = "anvil", ["terr"] = "-", ["xcomp"] = "east,north,south,west", lmk = "3", note = "Beginner's World. Up to level 9." } },
   [9550] = { name = "a dark and murky graveyard", area = "azatoth", x = 7, y = 3, z = 1, ex = {  }, ud = { ["sarea"] = "azatoth", ["terr"] = "outdoors", ["xcomp"] = "east,north,west" } },
   [12327] = { name = "a room", area = "azatoth", x = 7, y = 0, z = 0, ex = { ["up"] = 9550 }, ud = { ["sarea"] = "brom", ["terr"] = "indoors", ["xcomp"] = "down,up", lmk = "3", note = "Rabbit Paradise. For levels 1 to 3." } },
@@ -84,5 +85,6 @@ elro.STARTER_MAP = { rooms = {
 }, mud = {
   ["elro.smap"] = "317:9550	enter graveyard\
 9550:12327	enter graveyard\
-9550:317	out",
+9550:317	out\
+2330:9383	sit",
 } }

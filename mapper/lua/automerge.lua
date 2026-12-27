@@ -111,7 +111,7 @@ local function drop_unlinked(auto, links)
 end
 
 local function say_joined(new)
-  if #new == 0 then return end
+  if #new == 0 or (elro.guide and elro.guide.quiet()) then return end
   table.sort(new)
   local msg = #new <= 3 and table.concat(new, ", ") .. " (joined by itself; 'mapunmerge <area>' takes it out)."
     or #new .. " areas are now drawn together with one they lead to. 'mapmerges' lists them, 'mapautomerge off' undoes it."

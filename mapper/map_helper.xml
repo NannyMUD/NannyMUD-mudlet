@@ -413,6 +413,13 @@ else say("walk watchdog: " .. (elro.walkWatchdog == false and "off" or tostring(
 				<regex>^mapstarter(?:\s+(\S+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>maptutorial</name>
+				<script>elro.cmd_tutorial(matches[2])</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^maptutorial(?:\s+(\S+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapnote</name>
 				<script>elro.cmd_note(matches[2])</script>
 				<command></command>

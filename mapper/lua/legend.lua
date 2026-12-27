@@ -318,7 +318,7 @@ end
 
 -- show it when the map is up, unless the player closed it
 function L.refresh()
-  if L.is_closed() or not elro.miniBox or elro.miniBox.hidden then
+  if (elro.guide and elro.guide.bare()) or L.is_closed() or not elro.miniBox or elro.miniBox.hidden then
     if L.box then pcall(function() L.box:hide() end) end
     narrow_map(nil)
     return
@@ -326,7 +326,8 @@ function L.refresh()
   if not build() then return end
   fit()
   narrow_map(width(L._font or font_max(), L._form))
-  pcall(function() L.box:show() ; L.box:raise() end)
+  -- its parts too: raising a container raises only itself
+  pcall(function() L.box:show() ; L.box:raiseAll() end)
   pcall(function() L.close:raise() end)
 end
 

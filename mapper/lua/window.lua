@@ -133,7 +133,8 @@ function elro.map_backdrop()
   local art = type(NannyBasics) == "table" and type(NannyBasics.pane_art) == "function" and NannyBasics.pane_art("map")
   local path = elro.miniBox and not elro._dockOpen and art or nil
   if path then
-    if not elro.miniBg then
+    local made = not elro.miniBg
+    if made then
       quietly(function()
         elro.miniBg = Geyser.Label:new({ name = BOX .. "Bg", x = 0, y = 0, width = "100%", height = "100%" }, elro.miniBox)
       end)
@@ -153,6 +154,8 @@ function elro.map_backdrop()
     end)
     if a ~= 0 then pcall(setMapBackgroundColor, 0, 0, 0, 0) end
     if type(raiseWindow) == "function" then pcall(raiseWindow, "mapper") end
+    -- a new label lies over the legend beside the map
+    if made and elro.legendPane and elro.legendPane.refresh then elro.legendPane.refresh() end
   else
     if elro.miniBg then pcall(function() elro.miniBg:hide() end) end
     if a == 0 then pcall(setMapBackgroundColor, 0, 0, 0, 255) end

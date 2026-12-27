@@ -401,7 +401,8 @@ function R.on()
     local ok, s = pcall(getMapUserData, "elro.borders")
     R.state = not (ok and s == "off")
   end
-  return R.state
+  -- a tour that keeps the rooms plain has no backdrops either
+  return R.state and not (elro.guide and elro.guide.env())
 end
 
 local function native() return elro.mapdraw and elro.mapdraw.native() end

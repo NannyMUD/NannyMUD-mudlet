@@ -8,6 +8,8 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- A new player is offered a tutorial in the church: the map draws the way to a newbie area one room at a time, and a card says what to type in each room. Later cards show looting, healing, selling and advancing when each is needed. 'maptutorial' starts it by hand. (`maphelp maptutorial`)
+- The list of colours beside the map is no longer empty until a restart when NannyBasics is installed after the mapper. (`maphelp maplegend`)
 - Area borders, floor patches and the levels above and below are on from the start, the levels faint and only in a Mudlet that can make them so. What you turned off yourself stays off, and the Options tab beside the map has a box for each. (`maphelp mapborders`)
 - Unexplored exits are drawn as Mudlet's own stubs again; a map that has the short lines changes over once. 'mapstubs edges' brings them back. (`maphelp mapstubs`)
 - Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have. (`maphelp mapvert`)

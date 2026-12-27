@@ -189,11 +189,13 @@ function elro.cmd_starter(arg)
   cecho("  Type a yellow word to walk there. 'mapstarter add' puts these places and the streets to them on your map.\n")
 end
 
--- a new player starts with the starter map; a map with rooms is never changed unasked
+-- a new player is offered the tutorial, or gets the starter map; a map with rooms is never changed unasked
 function S.on_load()
   if not elro.nanny() then return end
+  local tut = elro.tutorial
   if real_rooms() == 0 and type(elro.STARTER_MAP) == "table" then
     if type(setConfig) == "function" then pcall(setConfig, "mapRoundRooms", true) end
+    if tut and tut.arm() then return end
     S.install(true)
     cecho("\n<green>[elro]: your map starts with Lars Town and the places a new player needs. "
           .. "'mapstarter' lists them; type a yellow word there to walk to it.\n<reset>")
@@ -207,6 +209,7 @@ function S.on_load()
     end
     elro.terrain_repaint(ids)
     S.draw()
+    if tut then tut.resume() end
   end
 end
 

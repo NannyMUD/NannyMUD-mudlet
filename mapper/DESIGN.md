@@ -482,6 +482,48 @@ NannyMUD's own parts (starter map, landmarks, shipped hints, hubs, text triggers
 `elro.nanny()`. The address alone does not settle it, as some play through another one, so a
 message only NannyMUD sends does too, and the map remembers it.
 
+### The new player's tutorial
+
+`nanny_tutorial.lua` offers itself on an empty map in place of the starter map. A new player gets one idea at a
+time, as a card over the game's text, since a page to read first is what loses them. For the same reason
+the map stays bare while it runs: one room colour, no legend, only the way.
+
+The way crosses into other areas, so on a new map those are merged into the world's map until it ends; the
+walk would otherwise switch maps two rooms before the goal. Rooms come through `import_merge`, placed beside
+the one before. The whole starter map comes only to someone who turns the tutorial down: to a new player it
+is too much at once, so the map grows with what a lesson needs.
+
+The game sends no Room.Info at login. The first exits line after one counts as the church, where a new
+player always starts, and the first move's `from` puts it right.
+
+After the first lessons it waits, and gives tips when each is needed: looting after the first kill (from the
+ground when there is no corpse), what to do with things and food the pack does not take, taking coins out of
+it, `score` after the second kill, the pub when hurt, the shop after five lots of loot (the first pack holds
+more than a new player finds, so a full one is too late a sign), the guild at 1000 experience, the level
+once it raises no stat any further, the church after dying. The way back to the corpse is a choice, and
+healing the first one: a new body is weak, what killed the player is likely still there. There is no hurry,
+since what was in a corpse lies on the ground once it has rotted, so the way back is shown when the health
+is up again. The bank comes after that or after the first sale, when there is money to keep and the reason
+for it is fresh.
+
+The pub comes first because it is free; the tavern, which heals at once, waits until the player is hurt
+again with money to spend. It is the one shown because it sells all three kinds, cheaply, on the way already
+walked. Marks are taught there, as a place to come back to. The stool is a room of its own, reached by
+`sit`, and the starter map has that way, so the mark leads all the way to it. The tavern waits for two other
+trips, so that the player has found the way by hand before learning to skip it.
+
+The last lesson comes when the first area has little left to kill (many rooms walked there without a kill,
+from level 2 since the others are more dangerous), or at level 3: a choice of three others, with the way
+drawn to the one picked. Tips not yet needed (dying, say) still come after it.
+
+Cards about a kill belong to its room: they go when the player walks on, and are taught at a later one. Each
+comes once. One at a time; the others wait, and only dying and being hurt go before one that is up. The way
+to a place is worked out anew in every room, since the player may start from anywhere and wander.
+
+It is this game's alone, so the mapper does not know it: `elro.guide` is what any tour may lay over the map
+(a room's ring, one colour for all rooms, no legend, no notices), nil when there is none. The tutorial sets
+it, and listens to the game, only while it runs.
+
 ### Stair lines that cross
 
 Each group keeps the lines of its docked stairs (`G.runs`). `vert_ray` looks for a spot whose line, and

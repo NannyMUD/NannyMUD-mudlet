@@ -21,7 +21,7 @@ function F.on()
     local ok, s = pcall(getMapUserData, "elro.floors")
     F.state = not (ok and s == "off")
   end
-  return F.state
+  return F.state and not (elro.guide and elro.guide.env())
 end
 
 -- the floors among these rooms: rooms of one area on one map level joined by compass exits. Each is

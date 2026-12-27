@@ -3791,12 +3791,16 @@ end
 -- Priority: occluded (yellow) > maze (violet) > terrain dot. Each source is
 -- read from persistent userdata (occl / fold / terr) so a repaint after a
 -- restart reproduces the screen.
+-- `elro.guide`: what a guided tour lays over the map while it runs, or nil. ring(id) = a room's highlight,
+-- env() = one colour for every room, bare() = no legend, quiet() = no notices, forget() = another map came.
 function elro.highlight_paint(id)
   if type(highlightRoom) ~= "function" or not roomExists(id) then return end
   -- aOut is the RIM alpha and aIn the CENTRE (highlightRoom's real order). The
   -- occluded and maze values are passed through unchanged on purpose.
   local col, rad, aOut, aIn
-  if elro._shown == id then
+  if elro.guide then col, rad, aOut, aIn = elro.guide.ring(id) end
+  if col then
+  elseif elro._shown == id then
     col, rad, aOut, aIn = { 0, 230, 255 }, 1.6, 255, 60     -- mapshow's room, until you move
   elseif getRoomUserData(id, "occl") == "1" then
     col = (elro.classColours and elro.classColours.occluded) or { 255, 210, 0 }
@@ -3834,7 +3838,7 @@ function elro.terrain_paint(id, csv)
   if type(setRoomEnv) == "function" then
     local want = (elro.terrainOn and cell) and cell.env or 0
     local lmk = elro.starter and elro.starter.env and elro.starter.env(id)
-    if lmk then want = lmk end
+    if lmk then want = lmk elseif elro.guide then want = elro.guide.env() or want end
     local cur = type(getRoomEnv) == "function" and getRoomEnv(id) or nil
     -- env 0 = Mudlet's default; only written when it changes
     if cur ~= want and (want ~= 0 or cur ~= nil) then pcall(setRoomEnv, id, want) end
@@ -6823,6 +6827,7 @@ function elro.cmd_mark(arg)
   end
   mark_save(name)
   elro.banner_refresh()
+  if type(raiseEvent) == "function" then raiseEvent("elroMarkSet", name, here) end
   if name == "here" then
     cecho(string.format("\n<green>[elro]: 'here' is now %s (%d). 'mapreturn' walks back.\n<reset>",
           getRoomName(here) or "this room", here))
@@ -7310,7 +7315,7 @@ function elro.map_replaced()
   elro.hints_loaded = nil
   elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
   elro.promptsOn, elro.strict = nil, nil
-  for _, m in ipairs({ "mapdraw", "transitions", "regions", "floors", "flags", "starter", "descs", "mobs" }) do
+  for _, m in ipairs({ "mapdraw", "transitions", "regions", "floors", "flags", "starter", "guide", "descs", "mobs" }) do
     if elro[m] and elro[m].forget then elro[m].forget() end
   end
   elro.smap_index_dirty()

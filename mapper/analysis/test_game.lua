@@ -18,6 +18,7 @@ getMapUserData = function(k) return kept[k] or "" end
 setMapUserData = function(k, v) kept[k] = v end
 local installs = 0
 elro.starter.install = function() installs = installs + 1 end
+elro.tutorial.arm = function() return false end      -- test_tutorial has the offer
 local cut = 0
 local function play(h)
   host, kept, installs, cut = h, {}, 0, 0
