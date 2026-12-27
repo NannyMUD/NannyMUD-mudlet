@@ -12,14 +12,11 @@
 #              to `full` to pay it on every commit.
 #
 # WHAT IS NOT GATED, and why:
-#   test_areamin / test_audit / test_bgcs / test_noyield exit non-zero on this tree
-#   TODAY, before any of this. Gating on a red test blocks every commit, so they are
-#   listed here rather than run. Fix one, move it into FAST/FULL below.
+#   test_audit is red where the private dumps are present. Gating on a red test blocks
+#   every commit, so it is listed here rather than run.
 #   test_curl, test_currency, test_cycles, test_diageq, test_face_cost, test_facefit,
-#   test_facefit_report, test_families, test_place take a <dump> argument and are
-#   investigative tools, not pass/fail tests.
-#   test_outer, test_topo, test_wire, test_shear need *_extract.lua cuts of the
-#   deleted layout.lua and no longer run at all.
+#   test_facefit_report, test_families, test_place are tools for looking at one map
+#   (an invented one when none is named), not pass/fail tests.
 #
 # Skips silently if luajit is not on PATH, so the repo still works elsewhere.
 
@@ -28,23 +25,19 @@ cd "$(dirname "$0")/.." || exit 1
 
 command -v luajit >/dev/null 2>&1 || exit 0
 
-FAST="mapdraw transitions cross_rank relayout terrain near mazefit mazevertex stubs hints vert vertpack mapwipe onroom guesscheck shearall export special_draw special_dock cmd_dir view marks notes import coins gate nmp deledge route help vertstack manual flags xml mobs descs overview pieces automerge floors options robust coords game tutorial"
-SLOW="cd_layout count_defects"
+FAST="bgcs areamin regions shear mapdraw transitions cross_rank relayout terrain near mazefit mazevertex stubs hints vert vertpack mapwipe onroom guesscheck shearall export special_draw special_dock cmd_dir view marks notes import coins gate nmp deledge route help vertstack manual flags xml mobs descs overview pieces automerge floors options robust coords game tutorial"
+SLOW="cd_layout count_defects noyield"
 
 TESTS="$FAST"
 [ "$MODE" = "full" ] && TESTS="$FAST $SLOW"
 
 # The corpus dumps are real area topology and are not published, so a public clone
-# has none. Everything that builds its own fixtures still runs; what needs a dump
-# is skipped and said out loud, rather than failing and looking like a broken tree.
+# has none. The invented maps in analysis/maps stand in for them there.
 HAVE_DUMPS=0
 for d in analysis/*.txt; do
   [ -f "$d" ] && { HAVE_DUMPS=1 ; break ; }
 done
-if [ "$HAVE_DUMPS" = "0" ]; then
-  TESTS=$(echo "$TESTS" | sed 's/cd_layout//')
-  echo "gate: no corpus dumps present -- skipping the layout canary and cd_layout."
-fi
+[ "$HAVE_DUMPS" = "0" ] && echo "gate: no corpus dumps present -- checking the invented maps only."
 
 gfail=0
 
@@ -74,6 +67,17 @@ for t in $TESTS; do
     gfail=1
   fi
 done
+
+# The invented maps must be laid out as before; refresh their baseline on purpose only.
+if ! sh analysis/map_canary.sh /tmp/gate_maps.txt >/dev/null 2>&1; then
+  echo "gate: map_canary.sh did not run" >&2
+  gfail=1
+elif ! tr -d '\r' < analysis/maps/expected.out | diff -u - /tmp/gate_maps.txt >/tmp/gate_maps.diff 2>&1; then
+  echo "gate: the layout of an invented map MOVED" >&2
+  sed -n '3,40p' /tmp/gate_maps.diff | sed 's/^/    /' >&2
+  echo "    If this change is intended: sh mapper/analysis/map_canary.sh" >&2
+  gfail=1
+fi
 
 # The layout canary: 8 corpora verified byte-stable across processes. analysis/canary_out.txt
 # is the committed baseline -- a diff here means a layout changed, which may be a fix or a

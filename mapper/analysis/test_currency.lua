@@ -16,8 +16,7 @@
 --   EUCL   sqrt(dx^2+dy^2)     -- a diagonal costs 1.41x, the honest drawn length
 --   AREA   bounding box, and the enclosed area of each ring by the shoelace
 dofile("analysis/engine_load.lua")
-local A, B = arg[1], arg[2]
-if not (A and B) then error("usage: test_currency.lua <planar dump> <crossed dump>") end
+local A, B = arg[1] or "analysis/maps/castle.txt", arg[2] or "analysis/maps/bridge.txt"   -- <planar map> <crossed map>
 
 local DELTA = elro.delta
 local function load(path)

@@ -12,7 +12,7 @@
 -- Mudlet's (stock Lua 5.1, unrandomised) -- what transfers is WHETHER A DEFECT REPRODUCES, and the
 -- difference between runs.
 
-local dumpPath = arg[1] or error("usage: test_dump_layout.lua <dump> [knobs...]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 
 -- ---------------------------------------------------------------- fake Mudlet
 local M, TIMERS, TID = nil, {}, 0

@@ -31,7 +31,7 @@ check("square: one loop", #sq == 1)
 check("square: four corners", corners(sq[1]) == 4, tostring(corners(sq[1])))
 
 local L = region({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 1 }, { 0, 2 } })
-check("L: one loop, six corners", #L == 1 and corners(L[1]) == 6, #L .. " " .. corners(L[1]))
+check("L: one loop, its inner corner filled in", #L == 1 and corners(L[1]) == 8, #L .. " " .. corners(L[1]))
 
 local diag = region({ { 0, 0 }, { 1, 1 } })
 check("corner-touching pieces: two loops", #diag == 2, tostring(#diag))
@@ -46,7 +46,9 @@ check("ring: hole filled, one square loop", #r == 1 and corners(r[1]) == 4, #r .
 local gap = region({ { 0, 0 }, { 2, 0 } }, { { 1, 2 } })
 check("rooms two apart along an exit join", #gap == 1 and corners(gap[1]) == 4, #gap .. " " .. corners(gap[1]))
 local apart = region({ { 0, 0 }, { 2, 0 } })
-check("rooms two apart without an exit stay apart", #apart == 2, tostring(#apart))
+check("rooms with one free cell between them join", #apart == 1, tostring(#apart))
+local far = region({ { 0, 0 }, { 3, 0 } })
+check("rooms further apart without an exit stay apart", #far == 2, tostring(#far))
 
 -- counterclockwise: positive area
 local function area(p)
@@ -57,7 +59,7 @@ local function area(p)
   end
   return s / 2
 end
-check("L: area 5, counterclockwise", math.abs(area(L[1]) - 5) < 1e-9, tostring(area(L[1])))
+check("L: area 6, counterclockwise", math.abs(area(L[1]) - 6) < 1e-9, tostring(area(L[1])))
 
 -- labels: in the empty middle of a ring of rooms, else below a region with no room for one
 local function spot(list, text)

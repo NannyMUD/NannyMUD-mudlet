@@ -226,7 +226,7 @@ end
 -- These dumps are areas that LAY OUT CLEANLY today, so the audit must be nearly
 -- silent on them -- a contradiction here would mean the refutation rule is too
 -- eager, which is far worse than missing one. NB the dumps are read RAW: the
--- loader must NOT symmetrise the way test_outer.lua does, or every one-way exit
+-- loader must NOT symmetrise the way test_cd_layout.lua does, or every one-way exit
 -- is laundered into a reciprocal pair and the provenance split reads all-hard.
 do
   local function load(file)

@@ -17,7 +17,7 @@
 -- What it IS good for is SEGMENTATION: where cumulative turning passes +/-180 the arm has folded
 -- back on itself and gained an inside, and where it passes +/-360 it has closed a full loop.
 dofile("analysis/engine_load.lua")
-local dumpPath = arg[1] or error("usage: test_curl.lua <dump>")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 
 local DELTA = { east = {1,0}, northeast = {1,1}, north = {0,1}, northwest = {-1,1},
                 west = {-1,0}, southwest = {-1,-1}, south = {0,-1}, southeast = {1,-1} }

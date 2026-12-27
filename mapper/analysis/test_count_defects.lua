@@ -29,7 +29,7 @@ end
 
 -- ------------------------------------------------------------------ the live cut
 -- Cut `function elro.count_defects ... end` straight out of the engine file. No generated
--- intermediate file, so there is no re-cut step to forget (topo_extract.sh's stale-extract hazard).
+-- intermediate file, so there is no re-cut step to forget.
 local function cut_live(path)
   local src, inside = {}, false
   for line in io.lines(path) do

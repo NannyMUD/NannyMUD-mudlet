@@ -3,9 +3,9 @@
 --
 -- ⭐ NO EXTRACT. layout.lua loads standalone under luajit (`elro = {} ; dofile "layout.lua"`), so
 -- this drives the REAL functions and cannot go stale the way the sed/awk extracts do.
---   cd nmp/client/lua && luajit ../analysis/test_shear.lua
+--   luajit analysis/test_shear.lua      (from mapper/)
 elro = {}
-for _, m in ipairs(dofile("modules.lua")) do dofile(m) end
+for _, m in ipairs(dofile("lua/modules.lua")) do dofile("lua/" .. m) end
 elro.shippedHints = nil   -- NannyMUD's own merge hints are not test data
 -- core.lua:102 verbatim; core.lua itself needs Mudlet, layout.lua does not.
 elro.delta = {

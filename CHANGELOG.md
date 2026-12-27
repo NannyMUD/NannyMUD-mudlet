@@ -58,10 +58,6 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - The game's pager fills the window: its 'stty rows' is set from the height of the main window, at login and when the height changes. The columns are left alone. 'nanny rows off', or the settings window, turns it off. (`nanny help rows`)
 - The score card's paragon level and its bar are right again. The game had stopped sending a number they were worked out from, so the card stayed at an old level, and could show experience below zero.
 
-### NannySounds
-
-- With several profiles open, 'nanny sfx main' makes one of them the only one that makes sounds, in front or not, so switching tabs no longer cuts them off. 'nanny sfx main off' in any profile goes back to the one in front. (`nanny sfx`)
-
 ## 0.14.0 (2026-12-12)
 
 ### Mapper

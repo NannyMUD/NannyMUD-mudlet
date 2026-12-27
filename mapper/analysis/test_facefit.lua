@@ -32,7 +32,7 @@
 -- needed, which is the safe direction for a constraint the walk will build to.
 
 dofile("analysis/engine_load.lua")   -- shipped elro.faces / elro.pick_outer_face
-local dumpPath = arg[1] or error("usage: test_facefit.lua <dump> [--all] [--top=N]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 local TOP, ALL = 10, false
 for i = 2, #arg do
   local n = arg[i]:match("^%-%-top=(%d+)$") ; if n then TOP = tonumber(n) end

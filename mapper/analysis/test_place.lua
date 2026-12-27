@@ -29,7 +29,7 @@
 --              cells being distinct, which is exactly the job left over for the placement machinery.
 --   skew/lie   must be ZERO by construction; printed as a self-check on the solver.
 
-local dumpPath = arg[1] or error("usage: test_place.lua <dump> [--core] [--min=a:b=n,...] [-v]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 local CORE, VERB, MINSPEC = false, false, nil
 for i = 2, #arg do
   if arg[i] == "--core" then CORE = true end

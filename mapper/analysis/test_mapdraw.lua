@@ -12,7 +12,14 @@ local function reset()
   labels, nextLabel, calls, reads, written = {}, 0, {}, 0, nil
   if elro then elro.mapdraw.items, elro.mapdraw.found = {}, {} end
 end
-function getMudletHomeDir() return os.getenv("TEMP") or os.getenv("TMPDIR") or "." end
+-- the pictures stay in memory, so two runs at once do not read each other's
+local realopen, pictures = io.open, {}
+function io.open(path, mode)
+  if not path:find("%.svg$") then return realopen(path, mode) end
+  if mode == "w" then pictures[path] = "" elseif not pictures[path] then return nil end
+  return { write = function(_, d) pictures[path] = pictures[path] .. d end, read = function() return pictures[path] end, close = function() end }
+end
+function getMudletHomeDir() return "home" end
 function createMapImageLabel(aid, path, x, y, z, w, h, zoom, onTop, temporary)
   local f = io.open(path)
   written = f:read("*a")

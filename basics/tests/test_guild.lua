@@ -15,6 +15,7 @@ yajl = { to_string = function(t) return "{...}" end }
 
 local HERE = (debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "../"
 dofile(HERE .. "border.lua")
+NannyBasics.tip = function() end             -- strip.lua's; the tooltips are not looked at here
 dofile(HERE .. "nannybasics.lua")
 dofile(HERE .. "foresee.lua")
 local N = NannyBasics

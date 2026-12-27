@@ -15,7 +15,7 @@
 -- ⛔ AND THE RANKING IS TOTAL EXCESS, NEVER PER EDGE -- five metrics died of per-edge normalisation,
 -- which puts rand ABOVE soulfly every single time.
 dofile("analysis/engine_load.lua")
-local dumpPath = arg[1] or error("usage: test_face_cost.lua <dump> [--summary]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 local summary = (arg[2] == "--summary")
 
 local DELTA = { east = {1,0}, northeast = {1,1}, north = {0,1}, northwest = {-1,1},

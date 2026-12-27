@@ -12,7 +12,7 @@ dofile("analysis/engine_load.lua")
 local DELTA = { east = {1,0}, northeast = {1,1}, north = {0,1}, northwest = {-1,1},
                 west = {-1,0}, southwest = {-1,-1}, south = {0,-1}, southeast = {1,-1} }
 local ADJ, ORDER = {}, {}
-local path = arg[1] or error("usage: test_facefit_report.lua <dump> [tau]")
+local path = arg[1] or "analysis/maps/castle.txt"
 local f = assert(io.open(path))
 for ln in f:lines() do
   local id, _, _, ex = ln:match("^%s*(%d+) %((-?%d+),(-?%d+),%-?%d+%) area=%S+ %[(.*)%]%s*$")

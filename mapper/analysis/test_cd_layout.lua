@@ -137,7 +137,15 @@ local function lay(file, cd, engine)
 end
 
 local ONLY = ...
-local FILES = ONLY and { ONLY } or { "titleist.txt", "lyr.txt", "world_block.txt", "mael.txt" }
+local FILES = { ONLY }
+if not ONLY then
+  FILES = { "maps/castle.txt", "maps/bridge.txt", "maps/maze.txt", "maps/hill.txt" }
+  -- the private maps count too, where they are on disk
+  for _, f in ipairs({ "titleist.txt", "lyr.txt", "world_block.txt", "mael.txt" }) do
+    local h = io.open("analysis/" .. f)
+    if h then h:close() ; FILES[#FILES + 1] = f end
+  end
+end
 
 -- ⭐ BASELINE MODE: `BASELINE=1 luajit analysis/test_cd_layout.lua <dump>` does ONE layout in a
 -- FRESH PROCESS and prints `<calls> <coords>`. That is the only trustworthy way to compare across a

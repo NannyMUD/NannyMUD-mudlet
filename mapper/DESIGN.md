@@ -1135,9 +1135,12 @@ halt.
   The gate is a tripwire, not coverage: it catches a `diagSkewCap` or `crossCostTau` change on
   the 8 canary areas but not, say, `repelRadius` or `eqwCascadeDepth`. The 47-dump `COORDS=`
   sweep above (~55s) remains the real identity proof for a structural refactor.
-  Four tests are red on this tree and so are NOT gated — `test_areamin`, `test_audit`
-  (gore_bug demote count 1 vs 0), `test_bgcs`, `test_noyield` (its own dumps error, and the
-  error path then reports the violation). Fixing one means moving it into the gate's list.
+  `test_audit` is red where the private dumps are present (one demote count, 1 vs 0) and so is
+  not gated. Fixing it means moving it into the gate's list.
+- The invented maps in `analysis/maps/` are the corpus a clone gets. `make_maps.lua` writes them
+  from its own fixed random numbers, one per kind of trouble: loops that do not add up, a forced
+  crossing, one-way exits, floors. The gate lays them out in every tree (`map_canary.sh`) against
+  `maps/expected.out`, and the tests that need a map use one when none is named.
 
 ## 11. Publishing
 
@@ -1153,7 +1156,7 @@ The history must stay separate. The dumps and the LPC are in this repo's history
 filtering them out after the fact is easy to get subtly wrong.
 
 Everything that builds its own fixtures still runs in the export — 10 of the 11 gated tests.
-`run-gate.sh` detects the absent corpus and skips the layout canary and `cd_layout` rather
+`run-gate.sh` detects the absent corpus and checks the invented maps only, rather
 than failing, so a clone gets a real suite instead of a red tree.
 
 `tools/build-package.sh` produces the `.mpackage` and never included `analysis/` anyway.

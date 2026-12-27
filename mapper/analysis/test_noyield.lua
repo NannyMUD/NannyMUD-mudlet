@@ -34,10 +34,14 @@
 local dumps = {}
 for i = 1, #arg do dumps[#dumps + 1] = arg[i] end
 if #dumps == 0 then
-  -- one planar area, one with a real 2-core, one with a forced crossing, one curled, one big --
-  -- between them they reach elro.faces / blocks_adj / pick_outer_face and both crossing provers.
-  dumps = { "analysis/lyr.txt", "analysis/rand.txt", "analysis/mael_live.txt",
-            "analysis/soulfly.txt", "analysis/world_block.txt" }
+  -- one that fits the grid, one with a real 2-core, one with a forced crossing, one whose loop does
+  -- not add up: between them they reach the face walk and both crossing provers
+  dumps = { "analysis/maps/village.txt", "analysis/maps/castle.txt", "analysis/maps/bridge.txt", "analysis/maps/hill.txt" }
+  -- the private maps count too, where they are on disk
+  for _, f in ipairs({ "lyr", "rand", "mael_live", "soulfly", "world_block" }) do
+    local h = io.open("analysis/" .. f .. ".txt")
+    if h then h:close() ; dumps[#dumps + 1] = "analysis/" .. f .. ".txt" end
+  end
 end
 
 local realpcall, realdofile = pcall, dofile
@@ -53,7 +57,7 @@ end
 -- the fake Mudlet API and the dump loader live in test_dump_layout.lua; drive that rather than
 -- keeping a second copy of ~60 stubs in sync with it.
 _G.dofile = function(path)
-  realdofile(path)
+  local got = realdofile(path)
   if path:find("core%.lua") and elro and elro.bg_tick then
     elro.bg_inside = function() return true end      -- see the note above
     local real = elro.bg_tick
@@ -62,6 +66,7 @@ _G.dofile = function(path)
       return real(site)
     end
   end
+  return got
 end
 
 local quiet = { write = function() end, close = function() end }

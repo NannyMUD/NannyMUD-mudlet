@@ -30,7 +30,7 @@
 -- (what a live lever would see); `--diag=all` admits every truthful diagonal (the ideal-45 model,
 -- which is what says where the geometry SHOULD be).
 
-local dumpPath = arg[1] or error("usage: test_diageq.lua <dump> [opts]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 
 local OPT = { diag = "all" }
 for i = 2, #arg do

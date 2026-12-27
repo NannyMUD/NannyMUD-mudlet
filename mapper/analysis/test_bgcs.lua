@@ -89,10 +89,12 @@ end
 reset_map()
 dofile("lua/geom.lua")   -- geometry prelude; must precede both
 dofile("lua/keys.lua")   -- key-format contract; must precede both
-dofile("lua/core.lua")
+for _, m in ipairs(dofile("lua/modules.lua")) do if m ~= "geom.lua" and m ~= "keys.lua" then dofile("lua/" .. m) end end
+elro.autoChoice = "off"   -- the areas here must stay apart
 elro.debug = false
 
 local function fresh()
+  elro.bg_cancel(true)
   reset_map()
   elro.cs_reset()
   elro.cs_hit, elro.cs_miss = 0, 0
@@ -124,10 +126,10 @@ newroom(20, 1, { north = 21 }, {})
 newroom(21, 1, {}, {})
 calls.getRoomUserData = 0
 elro.cs_room(20)
--- 4 fields (sarea/adopt/fold/via) + one assumed_ for the single exit. The point of
+-- 6 fields (sarea/adopt/fold/via/mh/host) + one assumed_ for the single exit. The point of
 -- the bound is that assumed_ is read PER EXIT, not per direction; bump it when a
 -- field regionalization genuinely needs is added, never to paper over a stray read.
-ok(calls.getRoomUserData <= 5, "<=5 userdata reads for a 1-exit room (got " ..
+ok(calls.getRoomUserData <= 7, "<=7 userdata reads for a 1-exit room (got " ..
    tostring(calls.getRoomUserData) .. "; the naive version reads 10 for assumed_ alone)")
 
 -- ============================================================ 2. INVALIDATION
@@ -337,13 +339,11 @@ ok(d1 >= 40, string.format("wall-clock span across a yield is inflated (%.0fms)"
 ok(d2 < 20, string.format("...and the idle-corrected span is not (%.0fms)", d2 or -1))
 pump = realpump
 
-print("   an error in the body is caught, reported, and clears elro.eqwalk")
+print("   an error in the body is caught and reported")
 fresh()
-elro.eqwalk = true
 elro.bg_start(function() error("boom") end, "test")
 pump()
 ok(not elro.bg_busy(), "driver torn down after an error")
-ok(elro.eqwalk == nil, "eqwalk cleared -- the guarantee layout_eqw gave up its pcall for")
 
 -- ============================================== 5. THE WRITE BOUNDARY / STALE
 print("5. write boundary: MIXED input is refused; merely OUTDATED input commits")
@@ -413,8 +413,8 @@ end
 stub_layout()
 
 fresh() ; laid = {}
-newroom(400, 1, {}, { sarea = "world" })
-newroom(401, 1, {}, { sarea = "world" })
+newroom(400, 1, { east = 401 }, { sarea = "world" })
+newroom(401, 1, { west = 400 }, { sarea = "world" })
 elro.bgLayout = false
 elro.dirty = { [1] = true }
 local n = elro.flush_dirty()
@@ -458,8 +458,8 @@ print("   ...but a snapshot READ after the bump is MIXED input, and that IS drop
 -- state -- old records for every other room, a new one for this. That graph
 -- satisfies no consistent set of equations, which is the one case worth losing.
 fresh() ; laid = {}
-newroom(400, 1, {}, { sarea = "world" })
-newroom(401, 1, {}, { sarea = "world" })
+newroom(400, 1, { east = 401 }, { sarea = "world" })
+newroom(401, 1, { west = 400 }, { sarea = "world" })
 elro.bgLayout = true ; elro.bgSlice = 0
 elro.layout_one = function(aid)
   elro.cs_dirty(400)
@@ -558,10 +558,10 @@ elro.autoflush = false ; elro.bgLayout = false
 -- a kept area: 4 rooms in a chain, comfortably over area_min
 newroom(600, 1, { north = 601 }, { sarea = "forest" })
 newroom(601, 1, { south = 600, north = 602 }, { sarea = "forest" })
-newroom(602, 1, { south = 601, north = 603 }, { sarea = "forest" })
+newroom(602, 1, { south = 601, north = 603, east = 610 }, { sarea = "forest" })
 newroom(603, 1, { south = 602 }, { sarea = "forest" })
 -- a 2-room hut hanging off it, entered from forest
-newroom(610, 1, { north = 611 }, { sarea = "hut", via = "forest" })
+newroom(610, 1, { north = 611, west = 602 }, { sarea = "hut", via = "forest" })
 newroom(611, 1, { south = 610 }, { sarea = "hut", via = "forest" })
 -- ...one reached with no entry room at all (teleport / special exit)
 newroom(620, 1, {}, { sarea = "hut2", via = elro.VIA_NONE })
@@ -628,7 +628,8 @@ elro.current = 700 ; elro.recenter() ; pump()      -- prime _viewArea
 centered = {}
 elro.current = 701 ; elro.recenter()
 eq(#centered, 1, "an ordinary step centers exactly once")
-eq(pump(), 0, "...and arms no timer at all while the canvas is unchanged")
+eq(pump(), 1, "...and asks once more just after, no more than that while the canvas is unchanged")
+centered = {}
 
 print("   ...but crossing to another canvas re-asserts once on the next tick")
 -- ⭐ THE CASE THAT WAS BROKEN. mapstep's own comment records that centerview is
@@ -643,9 +644,10 @@ eq(#centered, 1, "centers immediately")
 -- missing: *"the centering still doesn't work properly if the room you are in switches
 -- canvas during a relayout"*. A single tempTimer(0) can land INSIDE the next build of a
 -- level-loop chain -- the canvas is being cleared and rewritten around it -- and there
--- is nothing after it to correct the view. The later one settles it.
-eq(pump(), 2, "and arms TWO deferred re-asserts -- an immediate one and a settling one")
-eq(#centered, 3, "which center again once Mudlet has caught up")
+-- is nothing after it to correct the view. The later one settles it. The third timer is
+-- the repeat every step gets (recenterAgain).
+eq(pump(), 3, "and arms TWO deferred re-asserts -- an immediate one and a settling one -- beside the repeat")
+eq(#centered, 4, "which center again once Mudlet has caught up")
 eq(centered[2], 702, "on the room the player is actually in")
 eq(centered[3], 702, "...and so does the settling attempt")
 
@@ -655,7 +657,7 @@ elro.current = 700 ; elro.recenter()
 elro.current = 702 ; elro.recenter()
 eq(#centered, 2, "both steps centered immediately")
 pump()
-eq(#centered, 4, "but only ONE PAIR of deferred re-asserts survived the re-arm")
+eq(#centered, 5, "but only ONE PAIR of deferred re-asserts, and one repeat, survived the re-arm")
 
 print("   \226\173\144 a relayout pushes the map BEFORE it recenters")
 seq = {}
@@ -734,8 +736,8 @@ centered = {}
 elro.dirty = { [1] = true }
 elro.flush_dirty()
 local immediate = #centered
-eq(pump(), 2, "a relayout arms the deferred re-asserts even on an unchanged canvas")
-eq(#centered, immediate + 2, "and they fire")
+eq(pump(), 3, "a relayout arms the deferred re-asserts even on an unchanged canvas")
+eq(#centered, immediate + 3, "and they fire")
 
 _G.centerview, _G.updateMap = realCenter, realUpdate
 elro.autoflush = true

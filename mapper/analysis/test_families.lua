@@ -15,7 +15,7 @@
 --     nib     face 1892-1906-1951... -> 0 same-family pairs, 1 mixed-adjacent (the apex 1951)
 -- If those do not come out, the family model is wrong and the plan stops at stage 0.
 dofile("analysis/engine_load.lua")
-local dumpPath = arg[1] or error("usage: test_families.lua <dump> [--diag-only]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 local diagOnly = false
 for i = 2, #arg do if arg[i] == "--diag-only" then diagOnly = true end end
 

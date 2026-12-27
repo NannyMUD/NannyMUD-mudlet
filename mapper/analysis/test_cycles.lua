@@ -30,7 +30,7 @@
 -- once is not a cheaper subproblem, it IS the layout. The leverage comes from doing it PER SMALL
 -- CORE: trees carry no cycle constraint at all, so every bit of the difficulty lives in the 2-core.
 
-local dumpPath = arg[1] or error("usage: test_cycles.lua <dump> [--top=N] [--all]")
+local dumpPath = arg[1] or "analysis/maps/castle.txt"
 local TOP, ALL = 8, false
 for i = 2, #arg do
   local n = arg[i]:match("^%-%-top=(%d+)$") ; if n then TOP = tonumber(n) end
