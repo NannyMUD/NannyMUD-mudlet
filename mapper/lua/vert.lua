@@ -37,6 +37,34 @@ end
 --   forest    -- joins two components, first to do so. Honourable.
 --   cycle     -- joins two already-linked components. Over-determined, draw-only.
 --   cross     -- far end on another canvas.
+-- a recorded command that only walks: every step a compass direction
+local function level_walk(cmd)
+  if type(cmd) ~= "string" or cmd == "" then return false end
+  for step in (cmd .. elro.SDELIM):gmatch("(.-)" .. elro.SDELIM) do
+    local w = step:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local de = elro.delta[elro.expand[w] or w]
+    if not de or (de[1] == 0 and de[2] == 0) or (de[3] or 0) ~= 0 then return false end
+  end
+  return true
+end
+
+-- the pairs of rooms in scope with such a route recorded both ways: they are on one level
+local function level_routes(inScope)
+  if elro.levelRoutes == false then return {} end
+  if elro.smap == nil then elro.load_smap() end
+  local out = {}
+  for k, cmd in pairs(elro.smap or {}) do
+    local a, b = k:match("^(%d+):(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a and b and a < b and inScope[a] and inScope[b]
+       and level_walk(cmd) and level_walk(elro.smap[b .. ":" .. a]) then
+      out[#out + 1] = { a, b }
+    end
+  end
+  table.sort(out, function(x, y) if x[1] ~= y[1] then return x[1] < y[1] end return x[2] < y[2] end)
+  return out
+end
+
 function elro.vert_classify(rooms, comp, inScope)
   -- every vertical dart leaving a room of this scope (the far end may be outside)
   local darts = {}
@@ -135,7 +163,16 @@ function elro.vert_classify(rooms, comp, inScope)
     return r
   end
   local n = { redundant = 0, forest = 0, cycle = 0, cross = 0 }
+  local walked = false
   for _, p in ipairs(links) do
+    -- after the stairs known both ways: a one-way stair may not take a floor off the level it is walked to
+    if not p.corrob and not walked then
+      walked = true
+      for _, w in ipairs(level_routes(inScope)) do
+        local ra, rb = find(comp[w[1]]), find(comp[w[2]])
+        if ra ~= rb then uf[ra] = rb end
+      end
+    end
     if not (inScope[p.a] and inScope[p.b]) then
       p.cls = "cross"
     else

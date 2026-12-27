@@ -3074,6 +3074,7 @@ elro.KNOBS = {
                        -- edge over a room, and the queued relayout is made urgent if one is
                        -- found. Registered because it has no offline expression -- mapknobs is
                        -- the only way to see it is on. Fold once judged.
+  "levelRoutes",       -- default ON. A compass route recorded both ways beats a one-way stair.
   "cmdDirHint",        -- default ON. A recorded command ending in a direction ("tread n") is a
                        -- compass edge for the LAYOUT where the source's slot is free; no exit
                        -- is written and the stub stays. A/B: `SMAP=` in the dump harness.

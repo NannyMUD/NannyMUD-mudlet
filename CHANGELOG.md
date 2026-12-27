@@ -18,6 +18,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below'. Click the name to look at that level. (`maphelp maplevels`)
 - An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map. (`maphelp mapglyphs`)
 - The dashed lines of two stairs next to each other no longer cross where there is room to avoid it. (`maphelp mapvert`)
+- Two parts of an area joined by a recorded route of plain steps, both ways, are drawn on the same level. A cave with a way up to each could put one of them on the cave's level. (`maphelp maprecordroute`)
 - The stairs up from a floor drawn on a level of its own stay beside it there, and no longer come out in the middle of the map above it. (`maphelp mapvert`)
 - Exploring no longer makes the game hang for a moment: borders, floor patches and boxes are worked out in the background, and only those that changed are drawn again. (`maphelp mapborders`)
 - A part of a merged area that no way joins to the rest keeps its own map when you walk into it. (`maphelp mapmerge`)

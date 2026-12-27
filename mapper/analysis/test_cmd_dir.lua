@@ -73,5 +73,25 @@ local links2 = elro.vert_classify(rs, comp, comp)
 eq(#links2, 1, "a real up exit in the slot: still one link")
 eq(links2[1].typed, false, "...and it is a real one, drawn teal")
 
+-- a cave (30, 31) with a one-way stair up to each of two floors, 20 and 21, that a route joins
+room(20, 40, 40) ; room(21, 50, 40) ; room(30, 45, 45) ; room(31, 46, 45)
+setExit(30, 20, "up") ; setExit(31, 21, "up")
+local three, floor = { 20, 21, 30, 31 }, { [20] = 1, [21] = 2, [30] = 3, [31] = 3 }
+local function honoured(smap)
+  elro.smap = smap
+  elro.smap_index_dirty()
+  elro.cs_reset()
+  local n = 0
+  for _, p in ipairs(elro.vert_classify(three, floor, floor)) do if p.cls == "forest" then n = n + 1 end end
+  return n
+end
+eq(honoured({}), 2, "no route: the cave's stairs place both floors")
+eq(honoured({ ["20:21"] = "e;;n;;e", ["21:20"] = "west;;s;;w" }), 1, "walked both ways: one stair, the floors are on one level")
+eq(honoured({ ["20:21"] = "e;;n;;e" }), 2, "...not when the way back is unknown")
+eq(honoured({ ["20:21"] = "enter gate", ["21:20"] = "out" }), 2, "...nor by a gate, which may lead anywhere")
+eq(honoured({ ["20:21"] = "e;;u;;e", ["21:20"] = "w;;d;;w" }), 2, "...nor with a stair on the way")
+setExit(20, 30, "down") ; setExit(21, 31, "down")
+eq(honoured({ ["20:21"] = "e", ["21:20"] = "w" }), 2, "stairs that go both ways come before a route")
+
 print(string.format("test_cmd_dir: %d check(s), %d failure(s)", checks, fail))
 os.exit(fail == 0 and 0 or 1)

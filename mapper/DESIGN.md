@@ -466,6 +466,13 @@ spanning forest over (components, vertical links): the first link joining two co
 honoured, later ones are drawn only. A bridge piston may stretch one Tarjan bridge after docking
 so a near-miss link draws straight; it is gated on no defect kind getting worse.
 
+**A route walked both ways beats a one-way stair (`level_routes`, knob `levelRoutes`).** A recorded way
+of compass steps only, known in both directions, proves that its two ends are on one level. So once the
+stairs known both ways are placed, floors joined by such a route count as joined: a one-way stair between
+them is drawn and places nothing, and the typed-exit pass docks them side by side. Before, a cave with a
+one-way stair up to each of two floors took one of them down to the cave's own level when the cave had to
+be stacked. Only compass steps count: `enter`, a gate or a mirror says nothing about height.
+
 **Stacked floors (`mapvert stack`, `elro.vertStack`, `vert_stack`).** The flat dock exists
 because Mudlet's 2D map draws no line for up or down, only a marker, and shows one level at a
 time: side by side, every floor stays visible. Mudlet 5.1's 3D map does draw every up/down
