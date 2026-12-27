@@ -9,6 +9,7 @@
 NannyBasics = NannyBasics or {}
 local N = NannyBasics
 N.VERSION = "0.14.0"
+N.gone = nil                                -- set once uninstalled (leave.lua)
 
 -- Development only: a source file on disk wins over the copy built into the package. Off
 -- unless the profile has nanny_src.txt naming it ('nanny src <path>' writes that file).
@@ -173,7 +174,7 @@ end
 -- the cell the pane is in NOW (it may have been dragged to another edge); the coordinator stacks
 -- each cell and calls the cb back with a rect.
 function N.relayout()
-  if type(MudletBorders) ~= "table" then return end
+  if type(MudletBorders) ~= "table" or N.gone then return end
   for i, nm in ipairs(N.order) do
     local c = N.comps[nm]
     if c then
@@ -1955,7 +1956,7 @@ N.PANE_ART = {}
 -- in the files' names: Qt keeps a loaded picture by its path (see make_panes.py)
 N.PANE_REV = 7
 function N.pane_art(name)
-  if not N.backdropsOn then return nil end
+  if not N.backdropsOn or N.gone then return nil end
   return N.art_path(name)
 end
 
@@ -3931,6 +3932,14 @@ function N.rot_foe(v)
   N.rot_draw()
 end
 
+-- the connection dropped: no foe, nothing waiting for an answer, no chant left to try
+function N.rot_lost()
+  R.foe, R.pending, R.fight, R.openAt, R.lastSp = nil, nil, nil, nil, nil
+  rot_clear()
+  for w in pairs(TM.probe) do probe_stop(w) end
+  N.rot_draw()
+end
+
 function N.rot_tick()
   local now = getEpoch()
   if R.pending and now - R.pending.t > ROT_STALE then rot_no_reply() ; N.rot_draw() end
@@ -4106,6 +4115,8 @@ function N.register()
   end)
   N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysProtocolEnabled",
     function(_, proto) if proto == "GMCP" then N.hello() end end)
+  N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysDisconnectionEvent",
+    function() N.rot_lost() end)
   -- a new login carries no vials of panaceum
   N.handlers[#N.handlers + 1] = registerAnonymousEventHandler("sysConnectionEvent",
     function() N.pana_login() end)
@@ -4134,9 +4145,22 @@ function N.package_of(path)
   return (path or ""):match("([^/\\]+)%.mpackage$") or "NannyBasics"
 end
 
+-- Whether the file is a whole package: a zip, down to the record that ends one.
+function N.package_whole(path)
+  local fh = io.open(path, "rb")
+  local s = fh and fh:read("*a") or ""
+  if fh then fh:close() end
+  return s:sub(1, 4) == "PK\3\4" and s:sub(-1024):find("PK\5\6", 1, true) ~= nil
+end
+
 -- `after`, when given, runs once the install is done or has failed
 function N.update_swap(path, after)
   if N._updBusy then say("an install is already running; wait a few seconds.") return end
+  if not N.package_whole(path) then
+    cecho("\n<red>[nanny]: " .. path .. " is not a whole package. Nothing was changed.\n<reset>")
+    if after then after() end
+    return
+  end
   N._updBusy = true
   local name = N.package_of(path)
   say("installing " .. path .. "...")
@@ -4152,6 +4176,9 @@ function N.update_swap(path, after)
       N._updBusy = nil
       cecho("\n<red>[nanny]: the install failed" .. (ok and "" or ": " .. tostring(err)) ..
             ".\n  Drag " .. path .. " onto Mudlet to finish by hand.\n<reset>")
+      -- the old one is out and the new one is not in
+      local gone = name == "NannyBasics" and N or name == "ElrohirMapper" and elro
+      if type(gone) == "table" and gone.leave then gone.leave() end
       if after then after() end
     end
   end
@@ -4920,7 +4947,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua", "leave.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end

@@ -5,6 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
+    { "Removing the mapper in Mudlet's Package Manager removes its window and gives the space back at once; it used to stay until a restart, and could leave an empty strip after it. Your map is kept. 'mapupdate' also checks that a download is whole before it takes the old version out.", nil },
     { "A new player is offered a tutorial in the church: the map draws the way to a newbie area one room at a time, and a card says what to type in each room. Later cards show looting, healing, selling and advancing when each is needed. 'maptutorial' starts it by hand.", "maphelp maptutorial" },
     { "The list of colours beside the map is no longer empty until a restart when NannyBasics is installed after the mapper.", "maphelp maplegend" },
     { "Area borders, floor patches and the levels above and below are on from the start, the levels faint and only in a Mudlet that can make them so. What you turned off yourself stays off, and the Options tab beside the map has a box for each.", "maphelp mapborders" },

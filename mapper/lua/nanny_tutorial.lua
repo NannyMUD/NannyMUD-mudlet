@@ -1271,6 +1271,14 @@ local function unwire()
   T.handlers, T.lineT = nil, nil
 end
 
+-- the mapper was uninstalled: at once, whatever the tour was doing; its state stays with the map
+function T.leave()
+  T.close()
+  for _, k in ipairs({ "pulseT", "drawT", "advT", "corpseT", "putT", "teachT", "lootT", "moveT", "offT" }) do kill(k) end
+  elro.guide = nil
+  unwire()
+end
+
 function wire(on)
   -- a moment later: rooms are still being painted plain again, and this may be one of the handlers
   if not on then

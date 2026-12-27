@@ -9,10 +9,10 @@
 --
 -- Singleton in a neutral global: every package carries a copy and the NEWEST revision wins,
 -- whatever the load order. So the shared API may only grow: plan, listen, on_line, strip,
--- known, stack, cost, state, want, on_state, answer, untag, prompt, col. Raise REV with every change;
+-- known, stack, cost, state, want, on_state, answer, untag, prompt, col, leave. Raise REV with every change;
 -- a break needs a new global name.
 
-local REV = 9
+local REV = 10
 NannyXml = NannyXml or {}
 local X = NannyXml
 if (X.REV or 0) > REV then return X end
@@ -244,6 +244,17 @@ end
 -- The game closes its classes before a prompt, so one still open there was game text that
 -- looked like a tag ("shield <player>: ...") and must not colour what follows.
 function X.prompt() X.stack = {} end
+
+-- a package that was uninstalled has taken its listeners back: once none is left, stop reading the
+-- lines. True when stopped; the next load starts it again.
+function X.leave()
+  if next(X.listeners) or next(X.lines) then return false end
+  for _, k in ipairs({ "promptT", "tagT", "answerT" }) do
+    if X[k] then pcall(killTrigger, X[k]) ; X[k] = nil end
+  end
+  X.state, X.stack, X.open = nil, {}, {}
+  return true
+end
 
 if type(tempPromptTrigger) == "function" then
   if X.promptT then pcall(killTrigger, X.promptT) end

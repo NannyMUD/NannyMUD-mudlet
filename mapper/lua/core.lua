@@ -4988,6 +4988,7 @@ if type(registerAnonymousEventHandler) == "function" then
     end
     elro[key] = registerAnonymousEventHandler(ev, function()
       elro.sentQ = {} ; elro.hidSent = {} ; elro.hidLive = false ; elro.hidOff = 0
+      if elro.coins then elro.coins.walk = nil end
     end)
   end
 end
@@ -5148,11 +5149,23 @@ end
 -- With a local file as argument the download is skipped (testing a build).
 elro.UPDATE_URL = "https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest/download/ElrohirMapper.mpackage"
 
+-- Whether the file is a whole package: a zip, down to the record that ends one.
+function elro.package_whole(path)
+  local f = io.open(path, "rb")
+  local s = f and f:read("*a") or ""
+  if f then f:close() end
+  return s:sub(1, 4) == "PK\3\4" and s:sub(-1024):find("PK\5\6", 1, true) ~= nil
+end
+
 function elro.update_swap(path)
   -- ONE swap at a time. Seen live: the swap ran twice (a second download event,
   -- or the alias present twice), and a second uninstall racing the first
   -- install is how a player ends up with no package.
   if elro._updBusy then return end
+  if not elro.package_whole(path) then
+    cecho("\n<red>[elro]: " .. path .. " is not a whole package. Nothing was changed.\n<reset>")
+    return
+  end
   elro._updBusy = true
   -- installPackage can fail without throwing, so the package list is the verdict.
   local function installed()
@@ -5172,6 +5185,8 @@ function elro.update_swap(path)
       elro._updBusy = nil
       cecho("\n<red>[elro]: the install failed" .. (ok and "" or ": " .. tostring(err)) ..
             ".\n  Drag " .. path .. " onto Mudlet to finish by hand. Your map is untouched.\n<reset>")
+      -- the old one is out and the new one is not in
+      if elro.leave then elro.leave() end
     end
   end
   tempTimer(0.1, function()

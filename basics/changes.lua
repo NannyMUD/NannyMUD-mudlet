@@ -5,6 +5,8 @@
 NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
+    { "Removing NannyBasics in Mudlet's Package Manager removes its panes and gives their space back at once; they used to stay until a restart, and could leave an empty strip after it. Your settings are kept. 'nanny update' also checks that a download is whole before it takes the old version out.", nil },
+    { "'nanny rot auto' and 'nanny tome probe' stop when the connection drops. They could go on at the login prompt.", nil },
     { "'nanny gmcp' and the help page about the game's toggles are gone: the game now sends its data to every client that asks, and this package does.", nil },
     { "The game's text comes in colours from the start for a new player: monsters, exits, what lies in a room and how hard each hit is. Played before without colours? 'nanny xml on' gives you them; if you have your own in the game, those stay. 'nanny xml defaults off' leaves the text plain.", "nanny help xml" },
     { "'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there.", "nanny help import" },

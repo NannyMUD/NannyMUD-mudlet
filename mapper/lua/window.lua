@@ -378,6 +378,26 @@ function elro.mapwin_dock(arg, boot)
     .. "'mapwin dock <width>' resizes it, 'mapwin dock' again closes it.")
 end
 
+-- the mapper was uninstalled: its map window goes, and is remembered for a later install
+function elro.mapwin_leave()
+  if elro.viewBox then pcall(function() elro.viewBox:hide() end) end
+  local box = elro.miniBox
+  if not box then return end
+  elro._embedBack = not elro._mapDock and not (box.hidden or box.auto_hidden)
+  pcall(function() box:hide() end)
+  -- a map left see-through would have nothing behind it
+  if type(getMapBackgroundColor) == "function" then
+    local ok, r, g, b, a = pcall(getMapBackgroundColor)
+    if ok and a == 0 then pcall(setMapBackgroundColor, r, g, b, 255) end
+  end
+  compact_banner()
+  if type(killMapInfo) == "function" then
+    pcall(killMapInfo, INFO)
+    pcall(killMapInfo, "Monsters seen")
+    pcall(enableMapInfo, "Short")
+  end
+end
+
 function elro.mapwin(arg)
   if type(openMapWidget) ~= "function" or type(closeMapWidget) ~= "function" then
     cecho("\n<red>[elro]: this Mudlet is too old for mapwin (needs 4.8).\n<reset>") return
@@ -469,6 +489,7 @@ end
 -- Open on a first install, afterwards only what the player left open. Type-guarded for the
 -- offline harness.
 function elro.mapwin_boot()
+  if elro.gone then return end
   -- Mudlet's starter interface embeds the profile's one map in a panel of its own
   if not elro._claimed and type(tempTimer) == "function" then
     elro._claimed = true
@@ -533,9 +554,11 @@ if elro._mapDock and type(MudletBorders) == "table" then
     elro.dock_title()
   end
 elseif elro.miniBox and type(createMapper) == "function" then
+  if elro._embedBack then elro.miniBox:show() end
   if not can_embed() then elro.miniBox:hide()
   elseif not (elro.miniBox.hidden or elro.miniBox.auto_hidden) then show() end
 end
+elro._embedBack = nil
 -- An install in mid-session gets no sysLoadEvent; boot does nothing the second time.
 if type(tempTimer) == "function" then tempTimer(1, function() elro.mapwin_boot() end) end
 

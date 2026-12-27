@@ -8,6 +8,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- Removing the mapper in Mudlet's Package Manager removes its window and gives the space back at once; it used to stay until a restart, and could leave an empty strip after it. Your map is kept. 'mapupdate' also checks that a download is whole before it takes the old version out.
 - A new player is offered a tutorial in the church: the map draws the way to a newbie area one room at a time, and a card says what to type in each room. Later cards show looting, healing, selling and advancing when each is needed. 'maptutorial' starts it by hand. (`maphelp maptutorial`)
 - The list of colours beside the map is no longer empty until a restart when NannyBasics is installed after the mapper. (`maphelp maplegend`)
 - Area borders, floor patches and the levels above and below are on from the start, the levels faint and only in a Mudlet that can make them so. What you turned off yourself stays off, and the Options tab beside the map has a box for each. (`maphelp mapborders`)
@@ -50,6 +51,8 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### NannyBasics
 
+- Removing NannyBasics in Mudlet's Package Manager removes its panes and gives their space back at once; they used to stay until a restart, and could leave an empty strip after it. Your settings are kept. 'nanny update' also checks that a download is whole before it takes the old version out.
+- 'nanny rot auto' and 'nanny tome probe' stop when the connection drops. They could go on at the login prompt.
 - 'nanny gmcp' and the help page about the game's toggles are gone: the game now sends its data to every client that asks, and this package does.
 - The game's text comes in colours from the start for a new player: monsters, exits, what lies in a room and how hard each hit is. Played before without colours? 'nanny xml on' gives you them; if you have your own in the game, those stay. 'nanny xml defaults off' leaves the text plain. (`nanny help xml`)
 - 'nanny import <profile>' takes another profile's NannyBasics choices: your own colours, the chat tabs and filters, the banner, the strip, the panes and the sounds. It first shows what it would take; 'confirm' takes it and the profile reloads, 'all' also takes one character's state, and 'nanny import undo' puts back what was there. (`nanny help import`)

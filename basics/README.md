@@ -49,8 +49,8 @@ Download `NannyBasics.mpackage` from the newest
 Mudlet window. The same release has the map, `ElrohirMapper.mpackage`; drag both in together if
 you want both.
 
-**Updating.** When a newer release is out, you are told so shortly after Mudlet starts. Type
-`nanny update`: it downloads the new package and swaps it in, and the map too if you have it.
+**Updating.** Shortly after Mudlet starts, NannyBasics asks GitHub once for the newest release and
+tells you when yours is older. Type `nanny update`: it downloads the new package and swaps it in, and the map too if you have it.
 If the download fails nothing is changed. Your layout is kept.
 
 Then, in the game, switch on what you want: [In the game](#in-the-game) lists the toggles, and

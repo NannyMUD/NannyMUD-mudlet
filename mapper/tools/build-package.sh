@@ -20,7 +20,7 @@ if ! sh tools/run-gate.sh full; then
 fi
 
 python - "$OUT" <<'PYEOF'
-import os, re, sys, zipfile
+import datetime, os, re, sys, zipfile
 
 out = sys.argv[1]
 root = os.getcwd()
@@ -61,7 +61,13 @@ if missing:
 if os.path.exists(out):
     os.remove(out)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    # Mudlet's package repository wants the time it was made
+    made = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    z.writestr('config.lua', open(os.path.join(root, 'config.lua'), encoding='utf-8').read().rstrip('\n')
+               + '\ncreated = "%s"\n' % made)
     for f in files:
+        if f == 'config.lua':
+            continue
         z.write(os.path.join(root, f), f.replace(os.sep, '/'))
 
 # Read the archive back and prove every listed module is in it. The line-wise parse

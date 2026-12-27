@@ -17,11 +17,11 @@
 -- whatever the load order; an older copy loading later changes nothing. So the shared API may
 -- only grow: B.slot, park, move, remove, where, parked_cell, total, edge_of, cells, set_title,
 -- set_hint, clear_width, is_dragging, reset, suspend, resume, is_suspended, save_state, close,
--- open, is_closed, claim_screen, drag_pane, drag_end, popup, and the MudletBordersChanged event.
+-- open, is_closed, claim_screen, drag_pane, drag_end, popup, vacate, and the MudletBordersChanged event.
 -- A slot's spec may also carry menu (extra right-click items) and on_drop. Raise REV with every
 -- change; a break needs a new global name.
 
-local REV = 9
+local REV = 10
 MudletBorders = MudletBorders or {}
 local B = MudletBorders
 if (B.REV or 0) > REV then return B end
@@ -963,6 +963,24 @@ function B.clear_width(edge) B.ovrW[edge] = nil end
 function B.is_dragging() return B._dragging and true or false end
 function B.remove(id)
   if B.slots[id] then B.slots[id] = nil ; B.cellOf[id] = nil ; B.apply() end
+end
+
+-- a package that was uninstalled: every pane whose id starts with `prefix` goes off the screen and
+-- gives its space back. Each keeps its place for a later install. After the last one nothing runs here.
+function B.vacate(prefix)
+  for id, s in pairs(B.slots) do
+    if id:sub(1, #prefix) == prefix then
+      if B.cellOf[id] then B.parkedAt[id] = B.cellOf[id] end
+      B.cellOf[id] = nil
+      if s.on_hide then pcall(s.on_hide) elseif s.cb then pcall(s.cb, -10000, -10000, 1, 1) end
+      B.slots[id] = nil
+    end
+  end
+  B.apply() ; save_state()
+  if next(B.slots) == nil and B._resizeH then
+    pcall(killAnonymousEventHandler, B._resizeH)
+    B._resizeH = nil
+  end
 end
 
 -- change a pane's strip text (e.g. the map naming the current room); only adding or removing a

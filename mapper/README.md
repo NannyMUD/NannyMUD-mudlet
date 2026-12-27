@@ -24,7 +24,8 @@ before pasting:
 lua installPackage("https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest/download/ElrohirMapper.mpackage")
 ```
 
-**Updating.** When a newer release is out, you are told so shortly after Mudlet starts.
+**Updating.** Shortly after Mudlet starts, the mapper asks GitHub once for the newest release and
+tells you when yours is older.
 Type `mapupdate`. It downloads the newest release and swaps it in, NannyBasics too if you have
 it; if the download fails nothing is changed. Your map lives in the profile, not in the package, and is kept. By
 hand: Mudlet refuses to install over a package

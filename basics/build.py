@@ -9,6 +9,7 @@ xmlcolours.lua, NannyBasics' own, goes after the body.
 
 Run from anywhere:  python basics/build.py
 """
+import datetime
 import os
 import sys
 import re
@@ -67,7 +68,7 @@ lua = '-- vendored border coordinator (see border.lua); shared byte-for-byte wit
       '-- the command each line talks with (see chatcmds.lua)\n' \
       '_ = (function()\n' + chatcmds + '\nend)()\n\n' + body
 # modules that use the body's NannyBasics, after it; in development the body reads them itself
-for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua', 'profile.lua', 'vikings.lua', 'khorne.lua', 'dark.lua', 'rows.lua', 'timers.lua', 'ones.lua', 'killfx.lua', 'foehp.lua', 'foresee.lua', 'alerts.lua', 'settings.lua', 'glow.lua', 'import.lua'):
+for name in ('banner.lua', 'clicks.lua', 'strip.lua', 'complete.lua', 'chatweb.lua', 'chatfilter.lua', 'profile.lua', 'vikings.lua', 'khorne.lua', 'dark.lua', 'rows.lua', 'timers.lua', 'ones.lua', 'killfx.lua', 'foehp.lua', 'foresee.lua', 'alerts.lua', 'settings.lua', 'glow.lua', 'import.lua', 'leave.lua'):
     mod = open(os.path.join(here, name), encoding='utf-8').read()
     lua += '\n\n-- see %s\n_ = (function()\n%s\nend)()\n' % (name, mod)
 
@@ -115,7 +116,8 @@ guild, and a tabbed chat window. Shares one layout with the ElrohirMapper map. T
 installed, and `nanny update` to get a newer version.]]
 version = "%s"
 author = "Elrohir"
-''' % m.group(1)
+created = "%s"
+''' % (m.group(1), datetime.datetime.now().astimezone().isoformat(timespec='seconds'))
 pkg = os.path.join(here, 'NannyBasics.mpackage')
 with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)

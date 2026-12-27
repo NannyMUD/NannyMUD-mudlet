@@ -17,7 +17,8 @@ Download the packages from the newest
 [release](https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest) and drag them onto the
 Mudlet window together. Each folder's README says what to switch on in the game.
 
-Shortly after Mudlet starts, you are told when a newer release is out. `mapupdate` or
+Shortly after Mudlet starts, the packages ask GitHub once for the newest release and tell you
+when yours is older. `mapupdate` or
 `nanny update` then installs it: either one updates every package you have.
 
 ## Releases
