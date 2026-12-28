@@ -7,6 +7,7 @@ local ON, KNOWN = "elro.doors", "elro.doorsKnown"
 D.ONCE = 20000    -- ms in which a door is asked to open only once
 D.QUIET = 5       -- seconds a stopped walk's other commands have to be answered
 D.LOST = 2000     -- ms after which a command with others behind it is taken to have lost its prompt
+D.past = D.past or {}
 D.asked = D.asked or {}   -- ["room:dir"] = when it was last asked to open
 
 local function say(s) cecho("\n<green>[elro]: " .. s .. "\n<reset>") end
@@ -61,13 +62,19 @@ local function walk_on(target, sent, tries)
   end
 end
 
--- the step by hand that is waiting for its answer: nothing else may be, but commands whose prompt was lost
-local function by_hand()
+local STOPS = { door = true, doors = true, gate = true, gates = true, trapdoor = true, portcullis = true, hatch = true }
+
+-- the step by hand that is waiting for its answer: nothing else may be, but commands whose prompt was
+-- lost. What a door says is no answer to a command before the step that does not name the door.
+local function by_hand(name)
   local q, now, first = elro.sentQ, elro.now_ms(), nil
   if #q == 1 then return q[1] end
+  local noun = name:lower():match("(%a+)$") or ""
   for i, e in ipairs(q) do
     -- .info: its room has come
-    if not e.info and now - e.at <= D.LOST then
+    local other = not first and STOPS[noun] and not elro.dirNum[elro.as_dir(e.cmd)]
+      and not e.cmd:lower():find(noun, 1, true)
+    if not e.info and not other and now - e.at <= D.LOST then
       if first and elro.as_dir(e.cmd) ~= elro.as_dir(q[first].cmd) then return end
       first = first or i
     end
@@ -76,14 +83,22 @@ local function by_hand()
   return first and q[1]
 end
 
--- "The east door is closed.", in answer to a step. D.last says what was made of it.
+-- "The east door is closed." or "You are stopped short by the closed gate.", in answer to a step. D.last says what was
+-- made of it, D.past of the ones before.
 function D.closed(name)
-  local h, waiting = elro.sentQ[1], #elro.sentQ
-  D.last = name .. ": left alone, " .. waiting .. " command(s) waiting, the first " .. (h and h.cmd or "none")
+  local h, waiting = elro.sentQ[1], {}
+  -- the steps by name, anything else only as "other": it could be private
+  for i, e in ipairs(elro.sentQ) do
+    local d = elro.as_dir(e.cmd)
+    waiting[i] = string.format("%s %.1f s%s", elro.dirNum[d] and d or "other", (elro.now_ms() - e.at) / 1000, e.info and " done" or "")
+  end
+  table.insert(D.past, 1, D.last)
+  D.past[9] = nil
+  D.last = name .. ": left alone, waiting: " .. (#waiting > 0 and table.concat(waiting, ", ") or "none")
     .. (elro.offmap and ", off the map" or "") .. (elro.rec and ", recording" or "")
   -- the steps of a walk about to go on may meet the same door
   if D.going and D.going == elro.sentN then return end
-  if not (elro.walkQueue or walk_at(h and elro.as_dir(h.cmd))) then h = by_hand() end
+  if not (elro.walkQueue or walk_at(h and elro.as_dir(h.cmd))) then h = by_hand(name) end
   if not D.on() or elro.rec or not h or elro.now_ms() - h.at > elro.sentAgeMs then return end
   local dir = elro.as_dir(h.cmd)
   -- it is sent back to the game, so nothing but a name

@@ -1248,7 +1248,7 @@ leader.
 
 ### Closed doors (doors.lua)
 
-"The ... is closed." is also said of shops and bags. It counts as a door only when it answers a compass step
+The trigger knows two wordings, a door's and a gate's. "The ... is closed." is also said of shops and bags. It counts as a door only when it answers a compass step
 of ours (the command in flight), and the name goes back to the game only when it is letters.
 
 * **By hand** the door is opened and the step sent again at once. Not when more commands are waiting behind

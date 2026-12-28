@@ -30,7 +30,7 @@ elro.smap, elro.hidLive = {}, true
 
 send = function(c) inbox[#inbox + 1] = c elro.sent_push(c) end
 local function text(s)
-  local name = s:match("^The ([^<>]+) is closed%.$")
+  local name = s:match("^The ([^<>]+) is closed%.$") or s:match("^You are stopped short by the closed ([^<>]+)%.$")
   if name then D.closed(name) end
 end
 -- the game answers all it has; `early`: the rooms of a burst come before its text
@@ -45,6 +45,7 @@ local function answer()
     if what then
       if not locked then open = true end
       out[#out + 1] = { t = locked and "You can't open it. The " .. what .. " is locked." or "You open the " .. what .. "." }
+    elseif to and name == "gate" and not open then out[#out + 1] = { t = "You are stopped short by the closed gate." }
     elseif to and name and not open then out[#out + 1] = { t = "The " .. name .. " is closed." }
     elseif to then
       out[#out + 1] = { r = { id = to, from = at, dir = dir, name = "r" .. to } }
@@ -98,6 +99,15 @@ open, log = false, {}
 send("east") wait(1)
 ok(at == 3 and #log == 3, "closed again: opened again")
 
+door["2:east"] = "gate"
+start(2)
+send("east") wait(2)
+ok(at == 3 and sent() == "east, open gate, east", "a gate, which says it in other words: " .. sent())
+start(5)
+elro.gotoRoom(4) wait(4)
+ok(at == 4, "and on a walk: " .. sent())
+door["2:east"] = "oak door"
+
 start(2, { locked = true })
 send("east") wait(5)
 ok(at == 2 and sent() == "east, open oak door, east", "locked: tried once: " .. sent())
@@ -132,6 +142,18 @@ for _, e in ipairs({ false, true }) do
   end
   ok(at == 2 and #log == 18, "door after door, each losing a prompt" .. (e and " (rooms ahead)" or "") .. ": " .. sent())
 end
+start(2)
+send("score") inbox = {} clock = clock + 0.5
+send("east") wait(2)
+ok(at == 3 and sent() == "east, open oak door, east", "a command just before the step that lost its prompt: " .. sent())
+start(2)
+send("exa oak door") inbox = {} clock = clock + 0.5
+send("north") D.closed("oak door") wait(2)
+ok(at == 5 and sent() == "north", "...unless it was about the door: " .. sent())
+start(2)
+send("buy sword") inbox = {} clock = clock + 0.5
+send("north") D.closed("shop") wait(2)
+ok(at == 5 and sent() == "north", "...or what is closed is no door: " .. sent())
 start(2)
 send("look") inbox = {} clock = clock + 4
 send("east") wait(2)
