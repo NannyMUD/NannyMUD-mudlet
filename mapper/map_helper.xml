@@ -227,6 +227,13 @@ elro.relayout_this()</script>
 				<regex>^mapstrict(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
+				<name>mapfollow</name>
+				<script>elro.with_rest(matches[2], elro.cmd_follow)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapfollow(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
 				<name>mapprompts</name>
 				<script>elro.with_rest(matches[2], elro.cmd_prompts)</script>
 				<command></command>

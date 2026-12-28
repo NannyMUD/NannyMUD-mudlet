@@ -1745,10 +1745,12 @@ local function build_party(box)
 end
 
 function N.party(v)
-  if type(v) ~= "table" or not N.partyBox then return end
+  if type(v) ~= "table" then return end
   local ms = type(v.members) == "table" and v.members or {}
   -- out of a party the game sends an empty map, which Mudlet merges over the last members
   v.members, v.name = nil, nil
+  N.partyNow = ms   -- for the mapper's mapfollow
+  if not N.partyBox then return end
   local nameH, gH, satH, prow = party_dims()
   for i, m in ipairs(ms) do
     local r = party_row(i)

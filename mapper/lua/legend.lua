@@ -170,7 +170,7 @@ L.RUN = {
   mapterrain = "cmd_terrain", mapglyphs = "cmd_glyphs", mapstubs = "cmd_stubs", maplandmarks = "cmd_landmarks",
   mapflags = "cmd_flags", mapborders = "cmd_borders", mapfloors = "cmd_floors", maplevels = "cmd_levels",
   mapvert = "vert_report", mapmobs = "cmd_mobs", mapdesc = "cmd_descs", mapprompts = "cmd_prompts",
-  mapecho = "cmd_mapecho", mapstitch = "cmd_stitch", mapautomerge = "cmd_automerge",
+  mapecho = "cmd_mapecho", mapstitch = "cmd_stitch", mapautomerge = "cmd_automerge", mapfollow = "cmd_follow",
 }
 L.OPTIONS = {
   { "ON THE MAP",
@@ -195,7 +195,8 @@ L.OPTIONS = {
     { "Description", "mapdesc", function() return elro.descs.on() end, nanny = true } },
   { "IN THE GAME WINDOW",
     { "Only last prompt", "mapprompts", function() return elro.prompts_on() end },
-    { "Report map redraws", "mapecho", function() return elro.mapEcho == true end } },
+    { "Report map redraws", "mapecho", function() return elro.mapEcho == true end },
+    { "Keep up with leader", "mapfollow", function() return elro.follow.on() end, nanny = true } },
 }
 
 -- runs what a row stands for; a choice already made does nothing

@@ -27,7 +27,7 @@ function tempTimer(_, f) timers[#timers + 1] = f end
 local native, conf, ran = false, { showUpperLowerLevels = false, mapStitchAreas = false }, nil
 local nanny = true
 function getConfig(k) return conf[k] end
-local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true, auto = true }
+local st = { starter = true, flags = true, regions = true, floors = true, mobs = true, descs = true, auto = true, follow = true }
 elro = {
   miniBox = widget(), terrainOn = true, glyphs = true, prompts = true,
   legend_groups = function() return {} end,
@@ -37,7 +37,7 @@ elro = {
   nanny = function() return nanny end,
   auto_on = function() return st.auto end,
 }
-for _, k in ipairs({ "flags", "regions", "floors", "mobs", "descs" }) do elro[k] = { on = function() return st[k] end } end
+for _, k in ipairs({ "flags", "regions", "floors", "mobs", "descs", "follow" }) do elro[k] = { on = function() return st[k] end } end
 elro.legendPane = { _closed = false }
 elro.miniBox.hidden = false
 dofile("lua/legend.lua")
@@ -46,7 +46,7 @@ local function set(t, k) return function(a) ran = a t[k] = a == "on" end end
 local fns = {
   cmd_terrain = set(elro, "terrainOn"), cmd_glyphs = set(elro, "glyphs"), cmd_landmarks = set(st, "starter"),
   cmd_flags = set(st, "flags"), cmd_borders = set(st, "regions"), cmd_floors = set(st, "floors"),
-  cmd_automerge = set(st, "auto"),
+  cmd_automerge = set(st, "auto"), cmd_follow = set(st, "follow"),
   cmd_mobs = set(st, "mobs"), cmd_descs = set(st, "descs"), cmd_prompts = set(elro, "prompts"),
   cmd_mapecho = set(elro, "mapEcho"), cmd_levels = set(conf, "showUpperLowerLevels"), cmd_stitch = set(conf, "mapStitchAreas"),
   cmd_stubs = function(a) ran = a if a == "edges" or a == "classic" then elro.stubMode = a else elro.stubsShown = a == "on" end end,
@@ -98,7 +98,7 @@ end
 check("a choice is marked, and clicking it again runs nothing", #bad == 0, table.concat(bad, ","))
 nanny = false
 L.show_tab("options")
-check("another game has no rows for what only NannyMUD has", #links == #rows - 3 and not text:find("Monsters", 1, true) and not text:find("KEPT", 1, true))
+check("another game has no rows for what only NannyMUD has", #links == #rows - 4 and not text:find("Monsters", 1, true) and not text:find("KEPT", 1, true))
 nanny = true
 L.show_tab("options")
 elro.vertPack = false

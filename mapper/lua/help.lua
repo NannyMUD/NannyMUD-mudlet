@@ -22,6 +22,8 @@ H.sections = {
   { title = "Getting about", rows = {
     { "mapgoto <id|area>", "walk to a room id, or the nearest room of an area",
       "Speedwalk to a room id, or to the nearest room of a named area (part of the name is enough). Double-clicking a room on the map walks there too, as does 'Walk here' in its right-click menu. Recorded exits ('crawl hole') are walked with their own command." },
+    { "mapfollow [on|off|list|forget <n|all>]", "keep a second character with its leader",
+      "For playing two characters in one Mudlet, the second following the first in a party. At some exits you type, such as 'enter door', the game leaves followers behind. With this on in the character that follows, it sends the leader's command itself when it is still there after a second, and catches up. The exit is then marked in both maps, by itself: from then on the follower goes at once, and a walk of the leader's waits past it until the follower is there, two seconds at most. Both need the mapper. A hidden way or a teleport is followed once the leader has it as an exit ('maphidden keep', 'maprecordmove'). 'list' numbers the marked exits, 'forget' takes one away. Off by default. If you type several commands at once yourself, nothing waits for the follower." },
     { "mapshow <id>", "show a room on the map",
       "Centre the map on a room id and ring it, without walking: to see where a room you cannot reach lies. The map shows you there until your next move, which puts the view back. It says how many steps away the room is, or that no known path leads there. 'mapsearch <text>' finds ids." },
     { "mapnear [terrain]", "walk to the nearest room of a terrain",

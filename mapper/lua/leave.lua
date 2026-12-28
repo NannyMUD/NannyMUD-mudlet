@@ -27,6 +27,7 @@ local function owned()
   add("killAnonymousEventHandler", elro.legendPane, "_menuHandler")
   add("killAnonymousEventHandler", elro.transitions, "handlers")
   add("killAnonymousEventHandler", elro.floors, "handler")
+  add("killAnonymousEventHandler", elro.follow, "handlers")
   add("killAnonymousEventHandler", elro.regions, "handler")
   return t
 end

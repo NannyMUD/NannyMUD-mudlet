@@ -1203,6 +1203,26 @@ from any floor reached so far: stairs that go up and down again, then one-way on
 and left by `out`), then any other typed way, which may well be a teleport. What must disagree then does so
 at the way that says least about height, and a staircase counts one floor a step.
 
+### Following a party's leader (follow.lua)
+
+The game's follow works from a hook in the room, and exits written without it leave followers behind. The
+two profiles speak through Mudlet's global events. Who leads and who follows is the game's own word
+(`Party.Info`), so there is no role to set, and a third character in the same Mudlet is not mistaken for the
+leader.
+
+* **A mark, not a trail.** Repeating every step of the leader's would double each move the game's follow
+  already makes. Only an exit where it was seen to fail is repeated, and only typed ones are learned: at a
+  compass exit a lag looks the same as a failure.
+* **What counts as learned.** `cmd` in `Room.Info` is the player's own command only when that made the move,
+  so a follower knows whether it walked or was taken. Taken past a marked exit, the mark goes again.
+* **Jumps** come with `from` 0: teleports, but also many typed exits, the very ones where follow fails. One
+  the player recorded is followed like any exit; one that is not on the map is not. A follower landing by
+  a jump where it was sent went there itself, and its map takes the leader's way, so nobody accepts it twice.
+* **A walk goes out in one burst**, which would leave the follower rooms behind at a marked exit. Only there
+  does it stop, and only with a follower beside the leader; a follower that does not come costs one wait.
+* **Catching up** uses the leader's later steps, compass ones too, since the game cannot have taken along
+  someone who was not in the room yet.
+
 ### An area keeps its colour (regions.lua `pick_colors`)
 
 A colour picked by the area's place in the alphabet changed for every later name when one was added. The
