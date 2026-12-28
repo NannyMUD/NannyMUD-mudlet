@@ -12,6 +12,7 @@ elro = {
   mapdraw = { native = function() return true end, sweep = function() end,
     remove = function(_, id) drawn[id] = nil end, add = function(_, id, d) drawn[id] = d end },
 }
+elro.kv_load, elro.kv_save = function() return {} end, function() end
 dofile("lua/regions.lua")
 dofile("lua/floors.lua")
 local F = elro.floors

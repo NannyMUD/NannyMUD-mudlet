@@ -154,6 +154,7 @@ function getMapUserData() return "on" end
 elro.real_area = function(id) return "area" .. id end
 elro.is_hub = function() return false end
 dofile("lua/transitions.lua")
+elro.kv_load, elro.kv_save = function() return {} end, function() end
 dofile("lua/regions.lua")
 local T, R = elro.transitions, elro.regions
 T.layout = function(area)

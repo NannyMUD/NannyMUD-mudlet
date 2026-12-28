@@ -412,8 +412,22 @@ local function drop(aid)
   R.auto[aid], R.laid[aid], R.colors[aid], R.floors[aid] = nil, nil, nil, nil
 end
 
--- a colour per area, the largest area first: its own by name, or the next one no touching area has
-local function pick_colors(names, groups, cells)
+-- [area] = its place in the palette, kept in the map, so that a new area leaves the others' colours alone
+local KEPT = "elro.areaColors"
+local function kept_colors()
+  if R.kept == nil then
+    R.kept = {}
+    for a, i in pairs(elro.kv_load(KEPT)) do
+      i = tonumber(i)
+      if i and R.PALETTE[i] then R.kept[a] = i end
+    end
+  end
+  return R.kept
+end
+
+-- a colour per area, no two that touch alike: first those that have one, the largest first, then the
+-- new ones, from a place by name
+function R.pick_colors(names, groups, cells)
   local owner, touch = {}, {}
   for _, a in ipairs(names) do
     touch[a] = {}
@@ -436,19 +450,25 @@ local function pick_colors(names, groups, cells)
   end
   local order, index, chosen = {}, {}, {}
   for i, a in ipairs(names) do order[i], index[a] = a, i end
+  local kept, changed = kept_colors(), false
   table.sort(order, function(a, b)
+    if (kept[a] ~= nil) ~= (kept[b] ~= nil) then return kept[a] ~= nil end
     if #groups[a] ~= #groups[b] then return #groups[a] > #groups[b] end
     return a < b
   end)
   for _, a in ipairs(order) do
-    local used = {}
+    local used, first = {}, kept[a] or (index[a] - 1) % #R.PALETTE + 1
     for b in pairs(touch[a]) do if chosen[b] then used[chosen[b]] = true end end
     for step = 0, #R.PALETTE - 1 do
-      local i = (index[a] - 1 + step) % #R.PALETTE + 1
+      local i = (first - 1 + step) % #R.PALETTE + 1
       if not used[i] then chosen[a] = i break end
     end
-    chosen[a] = chosen[a] or (index[a] - 1) % #R.PALETTE + 1
+    chosen[a] = chosen[a] or first
   end
+  for a, i in pairs(chosen) do
+    if kept[a] ~= i then kept[a], changed = i, true end
+  end
+  if changed then elro.kv_save(KEPT, kept) end
   local out = {}
   for a, i in pairs(chosen) do out[a] = R.PALETTE[i] end
   return out
@@ -663,7 +683,7 @@ function outline(aid, rooms)
   R.line_cells(ids, mark_busy)
   -- the names after every outline: a label lies over those made before it
   local later = {}
-  R.colors[aid] = pick_colors(names, groups, cells)
+  R.colors[aid] = R.pick_colors(names, groups, cells)
   -- the other levels' outlines first, under everything
   local gname, faint, tags = "auto:" .. aid .. ":levels", {}, {}
   if R.levels_on() then faint, tags = ghosts(names, cells, floors) end
@@ -726,7 +746,7 @@ end
 -- another map is loaded, which has its own setting
 function R.forget()
   R.names, R.specs, R.drawn, R.laid, R.auto, R.floors, R.colors = {}, {}, {}, {}, {}, {}, {}
-  R.state = nil
+  R.state, R.kept = nil, nil
 end
 
 function R.clear_all()

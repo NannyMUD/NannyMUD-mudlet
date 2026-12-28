@@ -1203,6 +1203,12 @@ from any floor reached so far: stairs that go up and down again, then one-way on
 and left by `out`), then any other typed way, which may well be a teleport. What must disagree then does so
 at the way that says least about height, and a staircase counts one floor a step.
 
+### An area keeps its colour (regions.lua `pick_colors`)
+
+A colour picked by the area's place in the alphabet changed for every later name when one was added. The
+pick is kept in the map per area, not per canvas, so an area looks the same wherever it is drawn. Colours
+change only where two alike come to touch, and then the smaller one's, since the larger is the one known by it.
+
 ### Outlines of the levels above and below (regions.lua `ghosts`)
 
 Mudlet's rings for other levels do not say whose they are. With `maplevels` on every level gets the

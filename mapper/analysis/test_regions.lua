@@ -61,6 +61,39 @@ local function area(p)
 end
 check("L: area 6, counterclockwise", math.abs(area(L[1]) - 6) < 1e-9, tostring(area(L[1])))
 
+-- colours: strips of cells side by side, each area { name, column, rooms }
+local saved = {}
+function elro.kv_load(k) local t = {} for a, i in pairs(saved[k] or {}) do t[a] = tostring(i) end return t end
+function elro.kv_save(k, t) saved[k] = {} for a, i in pairs(t) do saved[k][a] = i end end
+local function colours(areas)
+  local names, groups, cells = {}, {}, {}
+  for _, s in ipairs(areas) do
+    names[#names + 1], groups[s[1]], cells[s[1]] = s[1], {}, { [0] = {} }
+    for i = 1, s[3] do groups[s[1]][i] = i end
+    cells[s[1]][0][s[2] .. "," .. 0] = { s[2], 0 }
+  end
+  table.sort(names)
+  local out = {}
+  for a, c in pairs(R.pick_colors(names, groups, cells)) do
+    for i, p in ipairs(R.PALETTE) do if p == c then out[a] = i end end
+  end
+  return out
+end
+local c1 = colours({ { "dale", 0, 9 }, { "elm", 1, 5 }, { "fen", 5, 3 } })
+check("touching areas differ in colour", c1.dale ~= c1.elm)
+local c2 = colours({ { "ash", 2, 4 }, { "birch", 9, 4 }, { "dale", 0, 9 }, { "elm", 1, 5 }, { "fen", 5, 3 } })
+check("new areas leave the others' colours alone", c2.dale == c1.dale and c2.elm == c1.elm and c2.fen == c1.fen)
+check("a new area differs from the one it touches", c2.ash ~= c2.elm)
+R.forget()
+local c3 = colours({ { "dale", 0, 9 }, { "elm", 1, 5 }, { "fen", 5, 3 } })
+check("...also after a restart, and with an area gone", c3.dale == c1.dale and c3.elm == c1.elm and c3.fen == c1.fen)
+saved["elro.areaColors"] = { dale = 2, elm = 2 }
+R.forget()
+local c4 = colours({ { "dale", 0, 5 }, { "elm", 1, 9 } })
+check("two alike that come to touch: the smaller changes", c4.elm == 2 and c4.dale ~= 2)
+local c5 = colours({ { "dale", 0, 5 }, { "elm", 4, 9 } })
+check("...and keeps its new colour", c5.elm == 2 and c5.dale == c4.dale)
+
 -- labels: in the empty middle of a ring of rooms, else below a region with no room for one
 local function spot(list, text)
   rooms, exits = {}, {}
