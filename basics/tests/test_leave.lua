@@ -15,6 +15,7 @@ function calcFontSize() return 8, 15 end
 function getMousePosition() return nil end
 function getEpoch() return os.time() end
 function cecho() end
+function getLastLineNumber() return -1 end
 yajl = { to_string = function() return "{...}" end }
 mudlet = { key = { Return = 1, F5 = 2 }, keymodifier = { Alt = 1 } }
 
@@ -79,6 +80,8 @@ local function spread()
   NannyBasics.pana_flash("up")
   NannyBasics.complete.start("look", "rat")
   NannyBasics.foresee.sent("foresee")
+  NannyBasics.cmd("peek")
+  NannyBasics.peek.wanted("", true)
 end
 
 load_all()

@@ -4459,6 +4459,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
+    { "nanny peek [off|<profile>|any|less|all|size <n>]", "a small pane with your other profile's text",
+      "For playing two characters: a small pane with the latest lines of another profile open in the same Mudlet, in their colours, with its health and spell points on top. What you type in the line below them is done in that profile, its aliases included. What your own window shows too, or nearly the same, is left out, but not how that character's own commands went; 'nanny peek all' shows everything, 'nanny peek less' goes back. It needs NannyBasics in both. With several open, part of a profile's name picks one ('nanny peek helper') and 'any' takes the first that answers. It has the main window's font; 'nanny peek size 11' sets how large. The pane moves and closes like the others; 'nanny peek' also hides it and brings it back." },
     { "nanny rows [on|off]", "the game's pager fills the window",
       "The game shows long texts a page at a time, as many rows as its 'stty rows' says. This sets that from the height of the main window, at login and when the height changes, while an ordinary prompt waits. On from the start; 'nanny rows off' leaves the rows as they are, for you to set with 'stty rows <number>'. The columns are never touched. Bare, the rows now. The settings window has the same choice." },
     { "nanny backdrops [on|off]", "pictures behind the chat and the party",
@@ -4949,7 +4951,7 @@ end
 -- development: the modules the build puts after this body, read from beside the source file
 if N.fromFile then
   local dir = N.SRC:match("^(.*)[/\\][^/\\]+$")
-  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "rows.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua", "leave.lua" }) do
+  for _, f in ipairs({ "chatcmds.lua", "banner.lua", "clicks.lua", "strip.lua", "complete.lua", "chatweb.lua", "chatfilter.lua", "profile.lua", "vikings.lua", "khorne.lua", "dark.lua", "rows.lua", "peek.lua", "timers.lua", "ones.lua", "killfx.lua", "foehp.lua", "foresee.lua", "alerts.lua", "settings.lua", "glow.lua", "import.lua", "leave.lua" }) do
     local ok, err = pcall(dofile, (dir or ".") .. "/" .. f)
     if not ok then cecho("\n<red>[nanny]: " .. f .. ": " .. tostring(err) .. "\n<reset>") end
   end
