@@ -190,6 +190,16 @@ ok(tonumber(E.follow.marks()["2:3"]) > 1, "an exit is timed by the walks through
 both(1) land(B, 5, "none", 0) wait(6) walk()
 ok(took(A) == "east|enter door|east|east", "with the follower elsewhere it does not wait")
 E.walk_end()
+both(1) land(B, 5, "none", 0) wait(6)
+E.smap["2:3"] = "say help"
+walk()
+ok(took(A) == "east|say help", "a walk stops past a spoken step")
+land(A, 2, "east", 1) wait(1)
+ok(took(A) == "" and E.walk_busy(), "and waits while nothing happens")
+land(A, 3, "none", 0)
+ok(took(A) == "east|east", "and goes on when the room has come")
+E.smap["2:3"] = "enter door"
+E.walk_end()
 both(1) walk() took(A)
 E.walk_steps({ "west" }, { "4" }, 5)
 ok(took(A) == "", "a walk added to a waiting one waits behind it")
@@ -201,6 +211,26 @@ both(1) walk()
 ok(took(A) == "east|enter door|east|east", "with mapfollow off there it does not wait")
 E.walk_end()
 
+print("sent off by someone spoken to")
+B.env.elro.cmd_follow("on")
+B.env.elro.cmd_follow("forget all")
+both(1)
+E.smap["2:3"] = "say help"
+land(A, 2, "east", 1) land(B, 2, "none", 1) wait(1) took(A) took(B)
+A.env.elro.sentQ = {}
+land(A, 3, "none", 2) wait(1.5)
+ok(took(B) == "say help", "the follower says it too, though the game names no command")
+ok(not B.env.elro.follow.taken(2, 3), "being sent off is not being taken along")
+land(B, 3, "none", 2)
+ok(marked(B) == 1 and B.env.elro.follow.marks()["2:3"] ~= nil, "and the exit is marked")
+both(2) land(A, 3, "none", 2) wait(0.1)
+ok(took(B) == "say help", "at once the second time")
+land(B, 3, "none", 2)
+ok(marked(B) == 1, "and the mark stays")
+land(A, 4, "east", 3)
+ok(B.env.elro.follow.taken(3, 4), "a leader's step is")
+E.smap["2:3"] = "enter door"
+B.env.elro.cmd_follow("off")
 print("jumps the player recorded")
 B.env.elro.cmd_follow("on")
 E.smap["5:1"] = "ask home"

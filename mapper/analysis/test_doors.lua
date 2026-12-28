@@ -15,6 +15,9 @@ tempTimer = function(t, f) timers[#timers + 1] = { at = clock + t, f = f } retur
 getMapUserData = function(k) return kept[k] or "" end
 setMapUserData = function(k, v) kept[k] = v return true end
 local said = ""
+local marks = {}
+setDoor = function(id, d, to) marks[id] = marks[id] or {} marks[id][d] = to ~= 0 and to or nil return true end
+getDoors = function(id) return marks[id] or {} end
 cecho = function(s) said = said .. s end
 
 -- 1 - 2 =door= 3 - 4 east; 5 north of 2; 6 south of 1 behind a door whose name has a direction of its own
@@ -31,6 +34,7 @@ elro.smap, elro.hidLive = {}, true
 send = function(c) inbox[#inbox + 1] = c elro.sent_push(c) end
 local function text(s)
   local name = s:match("^The ([^<>]+) is closed%.$") or s:match("^You are stopped short by the closed ([^<>]+)%.$")
+    or s:match("^You walk into a closed ([^<>]+)%.$")
   if name then D.closed(name) end
 end
 -- the game answers all it has; `early`: the rooms of a burst come before its text
@@ -45,6 +49,7 @@ local function answer()
     if what then
       if not locked then open = true end
       out[#out + 1] = { t = locked and "You can't open it. The " .. what .. " is locked." or "You open the " .. what .. "." }
+    elseif to and name == "door" and not open then out[#out + 1] = { t = "You walk into a closed door." }
     elseif to and name == "gate" and not open then out[#out + 1] = { t = "You are stopped short by the closed gate." }
     elseif to and name and not open then out[#out + 1] = { t = "The " .. name .. " is closed." }
     elseif to then
@@ -83,7 +88,7 @@ local function start(room, opt)
   at, open, locked, early, lossy = room, false, opt.locked, opt.early, opt.lossy
   inbox, log, timers, said = {}, {}, {}, ""
   clock = clock + 100
-  if not opt.keep then kept = {} D.forget() end
+  if not opt.keep then kept, marks = {}, {} D.forget() end
   elro.current, elro.offmap, elro.rec, elro.sentQ = room, nil, nil, {}
   elro.walk_end(false)
 end
@@ -106,22 +111,64 @@ ok(at == 3 and sent() == "east, open gate, east", "a gate, which says it in othe
 start(5)
 elro.gotoRoom(4) wait(4)
 ok(at == 4, "and on a walk: " .. sent())
+WAYS[2].down, WAYS[8], door["2:down"] = 8, { up = 2 }, "door"
+addRoom(8) setExit(2, 8, "down") setExit(8, 2, "up")
+start(2)
+send("down") wait(2)
+ok(at == 8 and sent() == "down, open door, down", "a door below, without a name of its own: " .. sent())
+WAYS[2].down, door["2:down"] = nil, nil
 door["2:east"] = "oak door"
 
 start(2, { locked = true })
 send("east") wait(5)
 ok(at == 2 and sent() == "east, open oak door, east", "locked: tried once: " .. sent())
 send("east") wait(5)
-ok(#log == 4, "and not at the next try either")
-ok(not D.list()["2:east"], "a door that never let us through is not kept")
+ok(sent() == "east, open oak door, east, east, open oak door, east", "a later step by hand: one more try: " .. sent())
+ok(D.list()["2:east"] == "oak door" and marks[2].e == 3 and not (marks[3] or {}).w, "a locked door is kept, and marked so, once")
 clock = clock + 60
 locked, log = false, {}
 send("east") wait(2)
 ok(at == 3, "later it is tried again")
+ok(marks[2].e == 2 and not (marks[3] or {}).w, "through it: marked as a closed door again")
+elro.cmd_doors("forget all")
+ok(not marks[2].e, "forgotten: the mark goes too")
+marks[2].e = 1
+D.mark("2:east", 2)
+ok(marks[2].e == 1, "a mark of the player's own stays")
+marks = { [2] = { e = 2 }, [3] = { w = 2 } }
+D.mark("3:west", 2)
+ok(marks[2].e == 2 and not marks[3].w, "met from the other side, or marked twice before: still one mark")
+local lines = getCustomLines
+getCustomLines = function(id)
+  local x, y = getRoomCoordinates(id)
+  return id == 2 and { e = { points = { { x = x, y = y }, { x = x, y = y } } } } or {}
+end
+D.mark("2:east", 2)
+ok(not marks[2].e and marks[3].w == 2, "on the room that draws the line")
+getCustomLines = lines
+marks = {}
+
+for _, l in ipairs({ false, true }) do
+  start(2, { locked = true, lossy = l })
+  send("east") wait(12)
+  ok(#log == 3, "our own second try never leads to a third" .. (l and " (prompts lost)" or "") .. ": " .. sent())
+  send("east") wait(12)
+  ok(#log == 6, "...and each step typed gets its one try" .. (l and " (prompts lost)" or "") .. ": " .. sent())
+  send("east") wait(0.3)
+  locked = false
+  send("east") wait(1)
+  ok(at == 3, "...so it is through right after unlocking" .. (l and " (prompts lost)" or "") .. ": " .. sent())
+end
+start(1, { locked = true })
+elro.gotoRoom(4) wait(3)
+locked = false
+send("east") wait(1)
+ok(at == 3, "a walk stopped at a locked door, then unlocked: the next step opens it: " .. sent())
 
 start(1)
 send("north") wait(2)
 ok(sent() == "north, open shop, north", "a shop that says so to a step: asked once, never again: " .. sent())
+ok(next(D.list()) == nil and next(marks) == nil, "...and it is no door on the map")
 start(2)
 send("put coin in bag") D.closed("bag") wait(1)
 ok(sent() == "put coin in bag", "a closed bag is not a door")
@@ -194,6 +241,21 @@ for _, e in ipairs({ false, true }) do
   elro.gotoRoom(4) send("say hello") wait(3)
   ok(at == 2 and not sent():find("open"), "after a command of the player's the walk is theirs" .. how .. ": " .. sent())
 end
+
+for _, e in ipairs({ false, true }) do
+  start(1, { early = e, lossy = true })
+  elro.gotoRoom(4) wait(4)
+  ok(at == 4, "a walk goes on although the door's prompt was lost" .. (e and " (rooms ahead)" or "") .. ": " .. sent())
+end
+
+start(2)
+D.seen("oak door", "east")
+elro.gotoRoom(4) wait(2)
+ok(at == 4 and sent() == "open oak door, east, east", "a closed door in the room's text: the first walk opens it: " .. sent())
+start(2)
+D.seen("oak door", "southwest")
+send("east") send("north") D.seen("oak door", "east")
+ok(next(D.list()) == nil, "not where there is no exit, nor in the middle of a burst")
 
 -- a step behind the door leads elsewhere: 2 east(closed), north to 5
 WAYS[3].north, PATH[1][7], PATH[5][7], WAYS[7] = 7, { "east", "east", "north" }, { "south", "east", "north" }, { south = 3 }

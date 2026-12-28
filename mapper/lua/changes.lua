@@ -6,7 +6,7 @@ elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
     { "Playing two characters in one Mudlet, one following the other in a party: 'mapfollow on' in the one that follows takes it through typed exits where the game leaves followers behind. Each such exit is learned the first time, and a walk of the leader's waits there for the follower.", "maphelp mapfollow" },
-    { "A closed door in your way is opened and your step sent again, also on a walk, which then goes on. Doors that let you through are remembered and opened as a walk comes to them. 'mapdoors off' leaves them to you, as does the box in the Options tab.", "maphelp mapdoors" },
+    { "A closed door in your way is opened and your step sent again, also on a walk, which then goes on. Doors that let you through are remembered and opened as a walk comes to them. They are marked on the map, red when locked. 'mapdoors off' leaves them to you, as does the box in the Options tab.", "maphelp mapdoors" },
     { "Removing the mapper in Mudlet's Package Manager removes its window and gives the space back at once; it used to stay until a restart, and could leave an empty strip after it. Your map is kept. 'mapupdate' also checks that a download is whole before it takes the old version out.", nil },
     { "A new player is offered a tutorial in the church: the map draws the way to a newbie area one room at a time, and a card says what to type in each room. Later cards show looting, healing, selling and advancing when each is needed. 'maptutorial' starts it by hand.", "maphelp maptutorial" },
     { "The list of colours beside the map is no longer empty until a restart when NannyBasics is installed after the mapper.", "maphelp maplegend" },
@@ -52,6 +52,7 @@ elro.CHANGES = {
   } },
   { version = "0.14.0", date = "2026-12-12", items = {
     { "maphidden lists the hidden ways you walked this session (a climb or a lever the game reports with no room to come from), each with the commands you sent, all the way through rooms the map does not show (a hall of portals); keep one as a one-way exit or forget it. Nothing is drawn until you keep it. With NannyBasics they show on the banner in the room they start from, dashed: right-click to keep or forget.", "maphelp maphidden" },
+    { "Someone who sends you away when you talk to them ('say help') is noted as a hidden way too, and a walk through it waits until you have arrived.", "maphelp maphidden" },
     { "A hidden way is noted with only the commands that moved you: one whose prompt came back with no room shown (a spell in a fight, a look) is left out.", "maphelp maphidden" },
     { "'maphidden block' forgets a hidden way and never notes or draws those commands from that room again, wherever they lead, for a bridge that moves. The blocks are kept with the map; 'maphidden blocked' lists them.", "maphelp maphidden" },
     { "maprecordroute records to the room its last step lands in. Before, a hidden step partway along ended the route in the room after it.", "maphelp maprecordroute" },

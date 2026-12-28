@@ -182,7 +182,10 @@ local function landed(id, dir, jumped, was)
     cmd = table.concat(s.cmds, ", ")
     -- of several commands, the one that moved us need not be the last
     F.own = jumped
-    for _, c in ipairs(s.cmds) do F.own = F.own or elro.as_dir(c) == elro.as_dir(dir or "") end
+    -- one spoken to moves us later, and the game then names no command
+    for _, c in ipairs(s.cmds) do
+      F.own = F.own or elro.as_dir(c) == elro.as_dir(dir or "") or (dir or "none") == "none" and elro.is_said(c)
+    end
   end
   F.at = elro.now_ms()
   if s and s.to == id then
@@ -240,7 +243,25 @@ function F.dark()
   return here() == elro.current and (s ~= nil or not F.darkAt)
 end
 
+-- was this follower brought from `from` to `to` by its leader? Nobody can say when the leader is not played here
+function F.taken(from, to)
+  if not F.leader() then return false end
+  local l = F.led
+  return not l or not same(l.leader, F.leader()) or l.compass and l.from == from and l.to == to
+end
+
 function F.heard(leader, from, to, cmds, compass)
+  if same(F.leader(), leader) then
+    F.led = { leader = leader, from = from, to = to, compass = compass }
+    -- brought here before we heard of it, just after talk
+    for i = #(elro.hidden or {}), 1, -1 do
+      local e = elro.hidden[i]
+      if compass and e.from == from and e.to == to and #e.cmds == 1 and elro.is_said(e.cmds[1]) then
+        table.remove(elro.hidden, i)
+        elro.hid_changed(from, to)
+      end
+    end
+  end
   if not F.on() or not same(F.leader(), leader) then return end
   -- brought here before we heard that the leader went
   if to == here() and from == F.was and not F.own then lag(0) end
@@ -271,7 +292,9 @@ function F.moved(id, from, dir, was, sent)
   else
     if was and was ~= from then told(was, from, false) end
     local compass = elro.dirNum[elro.as_dir(dir or "")] ~= nil
-    if (dir or "none") ~= "none" and (sent or not compass) then told(from, id, compass, dir) end
+    if (dir or "none") ~= "none" then
+      if sent or not compass then told(from, id, compass, dir) end
+    elseif not F.leader() and elro.is_said(elro.last_cmd(from, id)) then told(from, id, false) end
   end
   if F.on() then landed(id, dir, jumped, was) end
 end
@@ -306,7 +329,7 @@ local function timed(key, ms)
   elro.kv_save(MARKS, F.marks())
 end
 
--- a walk stands past a marked exit: on when all are there, or after a while without them
+-- a walk stands past a marked or spoken exit: on when all are there, or after a while without them
 function F.check()
   local h = elro.walkHeld
   if not h then return end
@@ -422,6 +445,7 @@ if type(registerAnonymousEventHandler) == "function" then
     end),
     registerAnonymousEventHandler("sysDisconnectionEvent", function()
       F.members, F.trail, F.sent, F.with, F.asked, F.unseen, elro.walkHeld = {}, {}, nil, {}, nil, nil, nil
+      F.led = nil
       local me = F.me()
       if me then tell("elroFollowAt", me, "", 0) end
     end),

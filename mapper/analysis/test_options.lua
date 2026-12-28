@@ -112,5 +112,30 @@ local had = text
 L.options_changed()
 check("other tabs are left alone", text == had)
 
+-- the text's size: 40 lines, a default font with high lines and the player's with lower ones
+local rows40, size, drawn = {}, nil, 0
+for i = 1, 35 do rows40[i] = { name = "r" .. i, col = { 0, 0, 0 }, fg = "255,255,255" } end
+elro.legend_groups = function() return { { { title = "LAND", rows = rows40 } } } end
+function getFontSize() return 14 end
+function getFont() return "Low" end
+function calcFontSize(a, font)
+  if type(a) == "string" then return size, size + 3 + drawn end      -- as the pane draws it
+  return a, font == "Low" and a + 3 or a + 6
+end
+L.console.setFontSize = function(_, s) size = s end
+local height = 500
+L._font, L._fitH = nil, nil
+elro.miniBox.get_height = function() return height end
+L.refresh()
+check("the size is measured in the pane's own font", size == 8 and L._font == 8, tostring(size))
+height = 700 L.refresh()
+check("a higher pane: bigger text", size == 12, tostring(size))
+height = 500 L.refresh()
+check("...and back", size == 8, tostring(size))
+height = 700 L.refresh()
+drawn, height = 1, 500
+L.refresh()
+check("lines drawn higher than measured: one size down", size == 7 and L._font == 7, tostring(size))
+
 print(fails == 0 and "all passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

@@ -215,6 +215,16 @@ exits line, with no Room.Info, moves the player (`silent_answered`). In a burst
 the Room.Info of a later command can come before that text, so `sent_match` marks
 the commands it overtakes, and they no longer move anyone.
 
+**Spoken ways (2026-12-28).** Talk is left out of a hidden way, or every chat would end up in one. But
+someone spoken to can send the player off (`say help`), and does it seconds after the prompt, when the
+command would be dropped as one that did not move anybody. So the last thing said is kept apart, and used
+only for a jump out of the same room, within 15 seconds and with no other command to explain it. The game
+may name the room left with no command (one that moves the player at once is named, and drawn by itself);
+that counts as a jump too, but not when a leader's step brought a follower along, which looks the same. The
+leader's mapper tells of its steps; a leader played elsewhere cannot, so such a follower gets no note. The
+same jump of the leader's is passed on once its way is kept, so the follower says it too. A walk
+stops after a spoken step until the room has come: its later steps would be walked in the old room.
+
 **Compact prompts (2026-10-02).** Since the driver sends GA, Mudlet ends the line
 at every prompt, so a speedwalk or a multi-command alias prints one prompt line per
 command where the prompts used to run into the next output. The client already
@@ -1248,7 +1258,7 @@ leader.
 
 ### Closed doors (doors.lua)
 
-The trigger knows two wordings, a door's and a gate's. "The ... is closed." is also said of shops and bags. It counts as a door only when it answers a compass step
+The trigger knows several wordings; add one there when a door has its own. "The ... is closed." is also said of shops and bags. It counts as a door only when it answers a compass step
 of ours (the command in flight), and the name goes back to the game only when it is letters.
 
 * **By hand** the door is opened and the step sent again at once. Not when more commands are waiting behind
@@ -1258,8 +1268,13 @@ of ours (the command in flight), and the name goes back to the game only when it
   sent since makes it theirs again, and the walk is left stopped.
 * **Remembered doors** are opened just before the step, in the same burst, so a walk waits for nothing. An
   open door only answers that it is open. A door is kept when it let us through, never at the message alone.
-* **Once**: a door asked to open and still closed is locked, and is not asked again until we have been
-  through it or some time has passed.
+* **Seen doors**: a closed door in the text of the room we stand in is remembered too, so the first walk
+  through it already opens it. Not in the middle of a burst, where the text may be of another room.
+* **On the map** a known door is Mudlet's own door mark (`setDoor`), drawn as a bar where Mudlet has that look (set once for a map), on one of its two rooms, since each room draws its own strokes and two pairs cross: closed, or locked when it
+  did not open for us. Whether it is open right now is not shown, since nothing tells us from a distance.
+* **Once**: a door asked to open and still closed is locked. A walk does not ask it again until we have
+  been through it or some time has passed; each step by hand asks once,
+  and the answer to our own second try is told apart by the queue of sent commands, not by time.
 
 ### An area keeps its colour (regions.lua `pick_colors`)
 

@@ -21,8 +21,12 @@ L.SHORT = {
 }
 L.SKIP = { MAZES = true }                    -- groups left out of the pane to save room
 
+-- a letter's size in the pane's own font: a size alone is measured in Mudlet's default one
 local function cell(fs)
-  local ok, cw, ch = pcall(calcFontSize, fs)
+  local ok, cw, ch
+  local okF, font = pcall(getFont, L.console and "elroLegendConsole" or "main")
+  if okF and type(font) == "string" and font ~= "" then ok, cw, ch = pcall(calcFontSize, fs, font) end
+  if not ok or type(cw) ~= "number" or cw <= 0 then ok, cw, ch = pcall(calcFontSize, fs) end
   if not ok or type(cw) ~= "number" or cw <= 0 then return 7, 14 end
   return cw, ch
 end
@@ -309,10 +313,18 @@ local function fit()
   local form, fs = fit_form(h - L.TAB_H)
   if fs == L._font and form == L._form then return end
   local refill = form ~= L._form
+  pcall(function() L.console:setFontSize(fs) end)
+  -- the pane may draw its lines a little higher than measured
+  local n = #lines(form)
+  while fs > L.FONT_MIN do
+    local ok, _, ch = pcall(calcFontSize, "elroLegendConsole")
+    if not ok or type(ch) ~= "number" or n * ch + 8 <= h - L.TAB_H then break end
+    fs = fs - 1
+    pcall(function() L.console:setFontSize(fs) end)
+  end
   L._font, L._form = fs, form
   local w = width(fs, form)
   pcall(function()
-    L.console:setFontSize(fs)
     L.box:move(-w, 0) ; L.box:resize(w, "100%")
   end)
   if refill then fill() end

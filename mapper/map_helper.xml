@@ -74,9 +74,31 @@ elro.nmp_line(matches[2])</script>
 				<regexCodeList>
 					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*The ([^&lt;&gt;]+) is closed\.(?:&lt;/\w+&gt;)*$</string>
 					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*You are stopped short by the closed ([^&lt;&gt;]+)\.(?:&lt;/\w+&gt;)*$</string>
+					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*You walk into (?:a|an|the) closed ([^&lt;&gt;]+)\.(?:&lt;/\w+&gt;)*$</string>
 				</regexCodeList>
 				<regexCodePropertyList>
 					<integer>1</integer>
+					<integer>1</integer>
+					<integer>1</integer>
+				</regexCodePropertyList>
+			</Trigger>
+			<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+				<name>NannyMUD door in sight</name>
+				<script>if elro.nanny() then elro.doors.seen(matches[2], matches[3]) end</script>
+				<triggerType>0</triggerType>
+				<conditonLineDelta>0</conditonLineDelta>
+				<mStayOpen>0</mStayOpen>
+				<mCommand></mCommand>
+				<packageName></packageName>
+				<mFgColor>#ff0000</mFgColor>
+				<mBgColor>#ffff00</mBgColor>
+				<mSoundFile></mSoundFile>
+				<colorTriggerFgColor>#000000</colorTriggerFgColor>
+				<colorTriggerBgColor>#000000</colorTriggerBgColor>
+				<regexCodeList>
+					<string>^\s*(?:&lt;\w+&gt;)*There is a closed ([^&lt;&gt;]+?) to the (north|northeast|east|southeast|south|southwest|west|northwest)\.(?:&lt;/\w+&gt;)*$</string>
+				</regexCodeList>
+				<regexCodePropertyList>
 					<integer>1</integer>
 				</regexCodePropertyList>
 			</Trigger>

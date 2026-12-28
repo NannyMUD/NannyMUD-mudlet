@@ -157,6 +157,85 @@ elro.sent_push("s")
 out(4959, "s")
 eq(elro.hidden[1] and table.concat(elro.hidden[1].cmds, ","), "climb down,s", "a step that showed a room is kept")
 
+-- 7c2. someone spoken to sends you off after the prompt
+elro.hidden = {} ; elro.hidSent = {} ; elro.sentQ = {}
+elro.current = 1
+elro.sent_push("say help") ; elro.on_prompt()
+out(4961, "X")
+eq(elro.hidden[1] and table.concat(elro.hidden[1].cmds, ","), "say help", "what was said is the way")
+eq(elro.hidden[1] and elro.hidden[1].from, 1, "...from the room it was said in")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("say hello") ; elro.on_prompt()
+elro.sent_push("climb up")
+out(4962, "X")
+eq(elro.hidden[1] and table.concat(elro.hidden[1].cmds, ","), "climb up", "talk is left out when a command explains the move")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("'hello") ; elro.on_prompt()
+elro.sent_push("north")
+elro.nmp_room({ id = 4963, from = 1, dir = "north", name = "Hall", area = "maze", exits = "south" })
+elro.sentQ = {} ; elro.hidSent = {}
+out(4964, "X")
+eq(#elro.hidden, 0, "what was said in another room is no way")
+elro.current = 1
+elro.sent_push("say hello") ; elro.on_prompt()
+elro.hidSaid.at = elro.hidSaid.at - elro.hidSaidMs - 1
+out(4965, "X")
+eq(#elro.hidden, 0, "nor is what was said long ago")
+elro.current = 1
+elro.sent_push("say help") ; elro.on_prompt()
+elro.nmp_room({ id = -1, from = -1, dir = "X", name = "Cave", area = "", exits = "north" })
+elro.sent_push("north")
+out(4966, "north")
+eq(elro.hidden[1] and table.concat(elro.hidden[1].cmds, ","), "say help,north", "also when it leads off the map first")
+
+elro.hidden = {} ; elro.hidSent = {} ; elro.sentQ = {}
+elro.current = 1 ; elro.hidLive = false
+elro.sent_push("say help") ; elro.on_prompt()
+out(4967, "X")
+eq(#elro.hidden, 1, "also as the first room after a connection")
+elro.current = 1 ; elro.hidLive = false
+elro.sent_push("password") ; out(4968, "X")
+eq(#elro.hidden, 1, "a login is still no way")
+eq(elro.hidWhy[1]:find("first room", 1, true) ~= nil, true, "and it says why")
+eq(elro.hidWhy[1]:find("password", 1, true), nil, "without the command")
+
+-- the game names the room left, but no command
+local function late(id, dir) elro.nmp_room({ id = id, from = 1, dir = dir, name = "Late " .. id, area = "maze", exits = "north" }) end
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("say help") ; elro.on_prompt()
+late(4969, "none")
+eq(#elro.hidden, 1, "sent off late, with the room left named")
+eq(elro.hidden[1] and elro.hidden[1].cmds[1], "say help", "...by what was said")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("say hello") ; elro.on_prompt()
+elro.sent_push("north") ; late(4970, "north") ; elro.sentQ = {}
+eq(#elro.hidden, 0, "a step after talk is a step")
+elro.current = 1
+late(4971, "none")
+eq(#elro.hidden, 0, "with nothing said nothing is noted")
+eq(elro.hidWhy[1]:find("names the room left", 1, true) ~= nil, true, "...and it says why")
+local lead = elro.follow
+elro.follow = setmetatable({ taken = function() return true end }, { __index = lead })
+elro.current = 1
+elro.sent_push("say come") ; elro.on_prompt()
+late(4972, "none")
+eq(#elro.hidden, 0, "a follower taken along after talk is no way")
+elro.follow = lead
+
+-- sent into the dark, which the game does not report: the next step names the room
+local function dark(second)
+  elro.hidden = {} ; elro.hidSent = {} ; elro.sentQ = {} ; elro.current = 1
+  elro.sent_push("say help") ; elro.on_prompt()
+  elro.sent_push("out")
+  if second then elro.hidSent = {} end
+  elro.nmp_room({ id = 4970, from = 4969, dir = "out", name = "Yard", area = "maze", exits = "north" })
+  elro.sentQ = {}
+  local h = elro.hidden[1]
+  return h and h.from .. ">" .. h.to .. ":" .. table.concat(h.cmds, ",")
+end
+eq(dark(), "1>4969:say help", "a dark room is where the talk led")
+eq(dark(true), "1>4969:say help", "...also when the step after it was answered")
+
 -- 7d. a noted way the map links later (recorded another way) is no longer offered
 elro.hidden = {} ; elro.sentQ = {}
 elro.current = 1

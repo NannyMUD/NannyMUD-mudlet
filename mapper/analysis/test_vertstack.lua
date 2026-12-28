@@ -311,6 +311,17 @@ do
   elro.cmd_levels("off")
   elro.mudlet_prefs_boot()
   eq(cfg.showUpperLowerLevels, false, "a chosen 'off' survives the next start")
+  -- doors as bars, where Mudlet has a choice
+  eq(cfg.mapDoorStyle, nil, "nothing set in a Mudlet without door styles")
+  cfg.mapDoorStyle = "strokes"
+  elro.mudlet_prefs_boot()
+  eq(cfg.mapDoorStyle, "bar", "doors are bars")
+  cfg.mapDoorStyle = "strokes"
+  elro.mudlet_prefs_boot()
+  eq(cfg.mapDoorStyle, "strokes", "...only once")
+  cfg, ud = { mapDoorStyle = "panel" }, {}
+  elro.mudlet_prefs_boot()
+  eq(cfg.mapDoorStyle, "panel", "a look the player chose is kept")
   cecho = real_cecho
 end
 
