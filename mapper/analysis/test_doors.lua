@@ -21,7 +21,7 @@ cecho = function(s) said = said .. s end
 local WAYS = { [1] = { east = 2, south = 6 }, [2] = { west = 1, east = 3, north = 5 }, [3] = { west = 2, east = 4 },
   [4] = { west = 3 }, [5] = { south = 2 }, [6] = { north = 1 } }
 local door = { ["2:east"] = "oak door", ["3:west"] = "oak door", ["1:south"] = "south door", ["6:north"] = "north door" }
-local at, open, locked, inbox, log, early
+local at, open, locked, inbox, log, early, lossy
 for id in pairs(WAYS) do addRoom(id) end
 for a, ways in pairs(WAYS) do for d, b in pairs(ways) do setExit(a, b, d) end end
 elro.onRoom = function(id) elro.current = id elro.walk_seen(id) end
@@ -50,7 +50,8 @@ local function answer()
       out[#out + 1] = { r = { id = to, from = at, dir = dir, name = "r" .. to } }
       at = to
     else out[#out + 1] = { t = c == "north" and "The shop is closed." or "What?" } end
-    out[#out + 1] = { p = true }
+    -- `lossy`: the prompt after a closed door is lost, as seen live
+    if not (lossy and out[#out].t and out[#out].t:find("closed")) then out[#out + 1] = { p = true } end
   end
   if early then for _, o in ipairs(out) do if o.r then elro.nmp_room(o.r) end end end
   for _, o in ipairs(out) do
@@ -78,7 +79,7 @@ getPath = function(a, b)
 end
 local function start(room, opt)
   opt = opt or {}
-  at, open, locked, early = room, false, opt.locked, opt.early
+  at, open, locked, early, lossy = room, false, opt.locked, opt.early, opt.lossy
   inbox, log, timers, said = {}, {}, {}, ""
   clock = clock + 100
   if not opt.keep then kept = {} D.forget() end
@@ -123,6 +124,26 @@ ok(#inbox == 1, "a name that is more than letters is never sent")
 start(2)
 send("east") send("north") wait(2)
 ok(at == 5 and sent() == "east, north", "with more commands behind it, by hand it is left alone: " .. sent())
+for _, e in ipairs({ false, true }) do
+  start(2, { lossy = true, early = e })
+  for _ = 1, 3 do
+    send("east") wait(0.5) open = false
+    send("west") wait(0.5) open = false
+  end
+  ok(at == 2 and #log == 18, "door after door, each losing a prompt" .. (e and " (rooms ahead)" or "") .. ": " .. sent())
+end
+start(2)
+send("look") inbox = {} clock = clock + 4
+send("east") wait(2)
+ok(at == 3 and sent() == "east, open oak door, east", "an earlier command that never got its prompt: " .. sent())
+ok(#elro.sentQ == 0, "...is not waited for any longer")
+start(2)
+send("look") inbox = {} clock = clock + 4
+send("east") send("north") wait(2)
+ok(at == 5 and sent() == "east, north", "...and more commands behind the step still leave it alone: " .. sent())
+start(2)
+send("east") send("east") wait(2)
+ok(at == 3 and sent() == "east, east, open oak door, east", "the same step typed twice: opened once: " .. sent())
 start(2)
 elro.rec = { from = 2, cmds = {} }
 send("east") wait(1)

@@ -6,6 +6,7 @@ local D = elro.doors
 local ON, KNOWN = "elro.doors", "elro.doorsKnown"
 D.ONCE = 20000    -- ms in which a door is asked to open only once
 D.QUIET = 5       -- seconds a stopped walk's other commands have to be answered
+D.LOST = 2000     -- ms after which a command with others behind it is taken to have lost its prompt
 D.asked = D.asked or {}   -- ["room:dir"] = when it was last asked to open
 
 local function say(s) cecho("\n<green>[elro]: " .. s .. "\n<reset>") end
@@ -60,29 +61,49 @@ local function walk_on(target, sent, tries)
   end
 end
 
--- "The east door is closed.", in answer to a step
+-- the step by hand that is waiting for its answer: nothing else may be, but commands whose prompt was lost
+local function by_hand()
+  local q, now, first = elro.sentQ, elro.now_ms(), nil
+  if #q == 1 then return q[1] end
+  for i, e in ipairs(q) do
+    -- .info: its room has come
+    if not e.info and now - e.at <= D.LOST then
+      if first and elro.as_dir(e.cmd) ~= elro.as_dir(q[first].cmd) then return end
+      first = first or i
+    end
+  end
+  for _ = 2, first or 1 do table.remove(q, 1) end
+  return first and q[1]
+end
+
+-- "The east door is closed.", in answer to a step. D.last says what was made of it.
 function D.closed(name)
-  local h = elro.sentQ[1]
+  local h, waiting = elro.sentQ[1], #elro.sentQ
+  D.last = name .. ": left alone, " .. waiting .. " command(s) waiting, the first " .. (h and h.cmd or "none")
+    .. (elro.offmap and ", off the map" or "") .. (elro.rec and ", recording" or "")
   -- the steps of a walk about to go on may meet the same door
   if D.going and D.going == elro.sentN then return end
+  if not (elro.walkQueue or walk_at(h and elro.as_dir(h.cmd))) then h = by_hand() end
   if not D.on() or elro.rec or not h or elro.now_ms() - h.at > elro.sentAgeMs then return end
   local dir = elro.as_dir(h.cmd)
   -- it is sent back to the game, so nothing but a name
   if not elro.dirNum[dir] or #name > 40 or not name:match("^%a[%a' %-]*$") then return end
   local w, st = walk_at(dir)
   local from = st and st.from or elro.current
-  if not from or not st and (elro.offmap or #elro.sentQ > 1) then return end
+  if not from or not st and (elro.offmap or elro.walkQueue) then return end
   local key = from .. ":" .. dir
   if lately(key) then                                   -- locked
+    D.last = name .. ": asked to open a moment ago"
     if w and elro.walkQueue then elro.walk_end(true) end
     return
   end
-  D.try = { key = key, name = name }
+  D.try, D.last = { key = key, name = name }, name .. ": opened"
   if not w then
     D.asked[key] = elro.now_ms()
     cecho("\n<cyan>[elro]: opening the " .. name .. ".\n<reset>")
     send("open " .. name, false)
     send(h.cmd, false)
+    D.try.sent = elro.sentQ[#elro.sentQ]
     return
   end
   -- the steps after it are sent already and lead elsewhere from here
@@ -102,6 +123,10 @@ function D.moved(from, dir)
   local t = D.try
   if not t or t.key ~= key then return end
   D.try = nil
+  -- through: all that was sent for it is answered
+  for i, e in ipairs(elro.sentQ) do
+    if e == t.sent then for j = 1, i do elro.sentQ[j].info = true end end
+  end
   if D.saved ~= key .. t.name then
     D.list()[key], D.saved = t.name, key .. t.name
     elro.kv_save(KNOWN, D.list())
