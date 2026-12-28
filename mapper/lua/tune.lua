@@ -12,15 +12,14 @@ local TUNE = {
                                -- generation. On overflow the generation is dropped whole: an LRU
                                -- would rank slots in pairs() order (per-process hash seed), and a
                                -- cache that follows the seed makes the layout follow it too.
-  sqBendCap         = 1,       -- most cells a diagonal wall may be off 45 before a re-solve
-                               -- declines it (see `squarify_sets`)
-  sqRingCap         = 8,       -- most rooms in a ring a re-solve will take on
+  sqRingCap         = 24,      -- most rooms in a ring a re-solve will take on
+  sqSolCap          = 24,      -- most length solutions looked at per ring
+  sqChain           = 8,       -- most rings squared one after the other at a closure
   sqHoldCap         = 6,       -- most normalisations (holds) tried per re-solved cut set
   sqPlateCap        = 48,      -- biggest plate a re-solve may build; a face re-solve that
                                -- moves half the canvas is not what the closure asked for
   sqCloseCap        = 64,      -- most closure squarify GENERATOR calls per relayout: a runaway
                                -- guard, not a budget
-  sqWallCap         = 5,       -- most WALLS a `closeSquarify` re-solve will take on
   sqGrow            = 3,       -- how far above its minimum any one wall may be searched
   sqCap             = 6,       -- most re-solved candidates emitted per ring
   sqSplitCap        = 6,       -- most intra-wall splits per wall of one solution

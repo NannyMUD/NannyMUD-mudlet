@@ -2662,6 +2662,7 @@ local function slice(job)
 end
 
 function start_round(aid, body, retry)
+  if elro.undrawn == aid then return end
   local M = elro.mapdraw
   local job = { aid = aid, body = body, retry = retry, cost = 0, whole = elro.drawBg == false or type(tempTimer) ~= "function" }
   job.co = coroutine.create(function()
@@ -2700,6 +2701,15 @@ function elro.draw_stop()
   end
   elro.drawing = {}
   return any
+end
+
+-- Everything drawn round the rooms of a map taken off it, until elro.undrawn is cleared (mapstep)
+function elro.canvas_bare(aid)
+  if elro.drawing[aid] and elro.mapdraw.native() then elro.mapdraw.unfill(aid) end
+  elro.drawing[aid] = nil
+  for _, L in ipairs({ elro.transitions, elro.floors, elro.regions }) do if L.drop then L.drop(aid) end end
+  unlay(aid)
+  elro.undrawn = aid
 end
 
 local function drawn_round()
@@ -5001,6 +5011,7 @@ elro.sentMax, elro.sentAgeMs = 64, 10000
 
 function elro.sent_push(text)
   local q, now = elro.sentQ, elro.now_ms()
+  elro.sentN = (elro.sentN or 0) + 1
   -- a command that never got its prompt would shift every later turn; idle heals it
   while q[1] and now - q[1].at > elro.sentAgeMs do table.remove(q, 1) end
   q[#q + 1] = { cmd = text or "", at = now, hid = elro.hid_sent(text) }
@@ -5374,7 +5385,10 @@ function elro.nmp_room(f)
     if elro.follow then elro.follow.adopt(was, id) end
     elro.hid_note(was, id, from, recording)
   end
-  if elro.follow then elro.follow.moved(id, from, f.dir, live and was or nil) end
+  if elro.follow then
+    elro.follow.moved(id, from, f.dir, live and was or nil, sent ~= nil and elro.as_dir(sent.cmd) == elro.as_dir(f.dir or ""))
+  end
+  if elro.doors then elro.doors.moved(from, f.dir) end
 end
 
 -- The area of a Room.Info: as sent, else the map's for a known room, else that of the
@@ -5555,6 +5569,11 @@ if type(registerAnonymousEventHandler) == "function" then
   elro._gmcpRoomH = registerAnonymousEventHandler("gmcp.Room.Info", function() elro.gmcp_room() end)
   elro._gmcpOnH = registerAnonymousEventHandler("sysProtocolEnabled",
     function(_, proto) if proto == "GMCP" then elro.gmcp_hello() end end)
+end
+
+-- "A dark room.": off the map, unless it is known to be where the party's leader went
+function elro.dark_room()
+  if not (elro.follow and elro.follow.dark()) then elro.offgrid() end
 end
 
 -- The player is somewhere the map cannot show; nothing is recorded about how.
@@ -6609,7 +6628,8 @@ function elro.walk_steps(dirs, path, from)
   for i = 1, #dirs do
     local to = path and tonumber(path[i])   -- Mudlet hands the ids out as STRINGS
     local seq = to and elro.smap[from .. ":" .. to]
-    steps[#steps + 1] = { cmds = seq and smap_split(seq) or { dirs[i] }, from = from, to = to }
+    steps[#steps + 1] = { cmds = seq and smap_split(seq) or elro.doors and elro.doors.step(from, dirs[i]) or { dirs[i] },
+      from = from, to = to }
     if to then from = to end
   end
   if #steps == 0 then return end
@@ -6620,8 +6640,11 @@ function elro.walk_steps(dirs, path, from)
   -- server ('shop;green;groda' is three bursts in that order).
   local q = elro.walkQueue
   if elro.walk_busy() then
+    -- commands of the player's between the walks: doors.lua leaves such a walk alone
+    elro.walkMixed = elro.walkMixed or elro.sentN ~= elro.walkSentN
     for _, st in ipairs(steps) do q[#q + 1] = st end
   else
+    elro.walkMixed = false
     elro.walkQueue, elro.walkAt, elro.walkPath = steps, 0, {}
   end
   elro.walkTarget, elro.walkLast = steps[#steps].to, elro.now_ms()
@@ -6642,6 +6665,7 @@ function elro.walk_send(steps)
   end
   for i, st in ipairs(steps) do
     for _, cmd in ipairs(st.cmds) do send(cmd, false) end
+    elro.walkSentN = elro.sentN
     if i < #steps and elro.follow and elro.follow.waits(st.from, st.to) then
       local rest = {}
       for k = i + 1, #steps do rest[#rest + 1] = steps[k] end
@@ -6662,9 +6686,10 @@ function elro.walk_busy()
 end
 
 -- The walk is over: arrived (quietly) or pushed off it (say where it was going).
--- A walk that just halts (a closed door) says nothing; walk_busy stops counting it.
+-- A walk that just halts (a wall) says nothing; walk_busy stops counting it.
 function elro.walk_end(short)
   local dest = elro.walkTarget
+  elro.walkWas = short and { queue = elro.walkQueue, at = elro.walkAt, target = dest, ended = elro.now_ms() } or nil
   elro.walkQueue, elro.walkTarget, elro.walkPath, elro.walkHeld = nil, nil, nil, nil
   if short and dest then
     cecho("\n<yellow>[elro]: the walk stopped short of " .. (getRoomName(dest) or tostring(dest)) ..
@@ -7356,7 +7381,7 @@ function elro.map_replaced()
   elro.hints_loaded = nil
   elro._envSession = nil                 -- a loaded map brings its own terrain colours; set ours again
   elro.promptsOn, elro.strict = nil, nil
-  for _, m in ipairs({ "mapdraw", "transitions", "regions", "floors", "flags", "starter", "guide", "descs", "mobs", "follow" }) do
+  for _, m in ipairs({ "mapdraw", "transitions", "regions", "floors", "flags", "starter", "guide", "descs", "mobs", "follow", "doors" }) do
     if elro[m] and elro[m].forget then elro[m].forget() end
   end
   elro.smap_index_dirty()
@@ -7385,7 +7410,7 @@ local CHOICES = {
   "elro.stubHalo", "elro.stubHaloMin", "elro.areamin", "elro.hintsOff",
   "elro.prompts", "elro.strict", "elro.descs", "elro.flags", "elro.borders", "elro.floors",
   "elro.landmarkWords", "elro.mobs", "elro.mobs.seen", "elro.mobs.ignore", "elro.mobs.players",
-  "elro.manual.twoway", "elro.automerge", "elro.follow",
+  "elro.manual.twoway", "elro.automerge", "elro.follow", "elro.doors",
 }
 
 -- mapwipe: delete the whole map, or every room the SERVER reported in one area.
@@ -7694,11 +7719,13 @@ function elro.walk_seen(id)
   if not q or not elro.walkTarget then return end
   local nxt = q[elro.walkAt + 1]
   if nxt and id == nxt.to then
+    local last = elro.walkLast or 0
     elro.walkAt, elro.walkLast = elro.walkAt + 1, elro.now_ms()
     if elro.walkAt >= #q then elro.walk_end(false) end
     local held = elro.walkHeld
     if held and held.step == nxt then
-      held.landed = elro.now_ms()
+      held.landed = elro.walkLast
+      held.took = held.landed - math.max(held.at, last)
       elro.follow.check()
     end
     return

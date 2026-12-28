@@ -40,7 +40,7 @@ elro.nmp_line(matches[2])</script>
 			</Trigger>
 			<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
 				<name>NannyMUD dark room</name>
-				<script>if elro.nanny() then elro.offgrid() end</script>
+				<script>if elro.nanny() then elro.dark_room() end</script>
 				<triggerType>0</triggerType>
 				<conditonLineDelta>0</conditonLineDelta>
 				<mStayOpen>0</mStayOpen>
@@ -53,6 +53,26 @@ elro.nmp_line(matches[2])</script>
 				<colorTriggerBgColor>#000000</colorTriggerBgColor>
 				<regexCodeList>
 					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*A dark room\.(?:&lt;/\w+&gt;)*$</string>
+				</regexCodeList>
+				<regexCodePropertyList>
+					<integer>1</integer>
+				</regexCodePropertyList>
+			</Trigger>
+			<Trigger isActive="yes" isFolder="no" isTempTrigger="no" isMultiline="no" isPerlSlashGOption="no" isColorizerTrigger="no" isFilterTrigger="no" isSoundTrigger="no" isColorTrigger="no" isColorTriggerFg="no" isColorTriggerBg="no">
+				<name>NannyMUD closed door</name>
+				<script>if elro.nanny() then elro.doors.closed(matches[2]) end</script>
+				<triggerType>0</triggerType>
+				<conditonLineDelta>0</conditonLineDelta>
+				<mStayOpen>0</mStayOpen>
+				<mCommand></mCommand>
+				<packageName></packageName>
+				<mFgColor>#ff0000</mFgColor>
+				<mBgColor>#ffff00</mBgColor>
+				<mSoundFile></mSoundFile>
+				<colorTriggerFgColor>#000000</colorTriggerFgColor>
+				<colorTriggerBgColor>#000000</colorTriggerBgColor>
+				<regexCodeList>
+					<string>^(?:&gt; )?(?:&lt;\w+&gt;)*The ([^&lt;&gt;]+) is closed\.(?:&lt;/\w+&gt;)*$</string>
 				</regexCodeList>
 				<regexCodePropertyList>
 					<integer>1</integer>
@@ -232,6 +252,13 @@ elro.relayout_this()</script>
 				<command></command>
 				<packageName></packageName>
 				<regex>^mapfollow(?:\s+(.+))?$</regex>
+			</Alias>
+			<Alias isActive="yes" isFolder="no">
+				<name>mapdoors</name>
+				<script>elro.with_rest(matches[2], elro.cmd_doors)</script>
+				<command></command>
+				<packageName></packageName>
+				<regex>^mapdoors(?:\s+(.+))?$</regex>
 			</Alias>
 			<Alias isActive="yes" isFolder="no">
 				<name>mapprompts</name>

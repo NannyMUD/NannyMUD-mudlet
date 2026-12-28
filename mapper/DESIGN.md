@@ -404,7 +404,19 @@ Each room goes through `place_room(u, kid, root)`:
    composed candidate is never re-derived (seed for the collision, closure, one separation).
 4. Close loops: every back-edge to an already-placed room is made truthful by
    `eqw_close_core_1`, then the ring it closed is tightened; a pre-solved face is snapped into
-   its container (`try_chunk`).
+   its container (`try_chunk`). A diagonal with the right signs counts as truthful at any angle, so
+   a ring can close slanted. `eqw_square_rings` then solves the ring's edge lengths anew (they must
+   add up to zero, shortest total first). Edges shared with a ring that is already true keep their
+   length first, then only those of small rings, or the slant would just move next door. Where it
+   does move, the ring that took it is solved next, smallest first, since a big ring has the most
+   room to give; the state kept is the one with the fewest slants on the whole canvas. This happens
+   where the ring closes, not as a pass over a finished layout: later rooms are placed against the
+   true shape. A true ring can also be slanted later, by the moves that make room for a colliding
+   room (a dead end inside a loop, say): `eqw_square_moved` solves the rings those moves slanted as
+   soon as that room is in place. This one is a repair, accepted for now: the move itself should
+   have widened the ring with its diagonals true. Remove it when the levers can, and do not add
+   another repair on top of it. The result follows the room numbers (the walk's order), so test a
+   shape under many numberings, not one: `analysis/test_square.lua`.
 
 Placement is deterministic by construction: neighbours are iterated in `dir_order`, every set
 that is walked is sorted first, and ties fall to room id. `pairs()` order is never allowed to pick
@@ -1215,13 +1227,39 @@ leader.
   compass exit a lag looks the same as a failure.
 * **What counts as learned.** `cmd` in `Room.Info` is the player's own command only when that made the move,
   so a follower knows whether it walked or was taken. Taken past a marked exit, the mark goes again.
+* **How long to wait** for the game's own follow is measured on the steps where it works, since both
+  characters are in one Mudlet. Too short a wait sends a command in the wrong room, so it is three times the
+  slowest of the last steps.
 * **Jumps** come with `from` 0: teleports, but also many typed exits, the very ones where follow fails. One
   the player recorded is followed like any exit; one that is not on the map is not. A follower landing by
   a jump where it was sent went there itself, and its map takes the leader's way, so nobody accepts it twice.
+* **Dark rooms** send no `Room.Info`, only a line of text. It is taken as the leader's room only just after
+  a command of ours, or together with a step of the leader's (the game brought us along, and without this it
+  would look like being left behind). At any other time it says nothing of which room it is.
 * **A walk goes out in one burst**, which would leave the follower rooms behind at a marked exit. Only there
   does it stop, and only with a follower beside the leader; a follower that does not come costs one wait.
+* **Slow exits**, where the room moves the player some time after the command, are timed by the leader's
+  walks and the time is kept with the mark. A river is no step to pass on: `cmd` may name its direction,
+  but the leader did not send it, and the follower is carried by it too.
+* **Not at the same moment.** The follower could send its command together with the leader's, which would hide
+  the delay. Something that stops only the leader would then leave the follower alone on the other side.
 * **Catching up** uses the leader's later steps, compass ones too, since the game cannot have taken along
   someone who was not in the room yet.
+
+### Closed doors (doors.lua)
+
+"The ... is closed." is also said of shops and bags. It counts as a door only when it answers a compass step
+of ours (the command in flight), and the name goes back to the game only when it is letters.
+
+* **By hand** the door is opened and the step sent again at once. Not when more commands are waiting behind
+  the step: they have run from the wrong side of the door, and the step would too.
+* **A walk is one burst**, so the steps behind the door were carried out where the player stood. The walk
+  is planned again to its target once all of them are answered, from wherever that is. Anything the player
+  sent since makes it theirs again, and the walk is left stopped.
+* **Remembered doors** are opened just before the step, in the same burst, so a walk waits for nothing. An
+  open door only answers that it is open. A door is kept when it let us through, never at the message alone.
+* **Once**: a door asked to open and still closed is locked, and is not asked again until we have been
+  through it or some time has passed.
 
 ### An area keeps its colour (regions.lua `pick_colors`)
 

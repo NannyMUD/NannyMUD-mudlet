@@ -1425,7 +1425,8 @@ function elro.query_ring_dilate_levers(W, v, blk)
   -- rings in play: the conflict pair is usually the face's load, so widen one hop
   local want = {}
   -- in closure mode (`_sqGen`) only the ring this edge is a wall of
-  if elro._sqGen then
+  if elro._sqRing then want[elro._sqRing] = true
+  elseif elro._sqGen then
     for _, i in ipairs(RX.at[v] or {}) do
       for _, j in ipairs(RX.at[blk] or {}) do if i == j then want[i] = true end end
     end
@@ -1615,6 +1616,25 @@ function elro.query_ring_dilate_levers(W, v, blk)
       -- Squarify: re-solve the ring rather than increment it (a dilation preserves an axial
       -- wall's parity, so an out-of-square ring cannot be squared by any cut set). One unknown
       -- length per wall, sum L_w * D_w = 0, enumerated by increasing total.
+      -- is `h` a ring through room x with diagonals, all of them at 45? One not finished yet
+      -- counts when it is small next to this ring: it has less room to give.
+      local function ring_true(h, x)
+        local diag, on = false, false
+        for i = 1, #h do
+          local a, b = h[i], h[(i % #h) + 1]
+          local p, q = coord[a], coord[b]
+          if not (p and q) and #h * 2 > n then return false end
+          if a == x then on = true end
+          for d, y in each_exit(adj[a]) do
+            local de = DELTA[d]
+            if y == b and de and de[1] ~= 0 and de[2] ~= 0 then
+              if p and q and (q[1] - p[1]) * de[2] ~= (q[2] - p[2]) * de[1] then return false end
+              diag = true
+            end
+          end
+        end
+        return diag and on
+      end
       local function squarify_sets()
         -- only the closure asks for these (elro.sqWalkToo re-opens it for the walk)
         if not elro._sqGen then return end
@@ -1634,8 +1654,7 @@ function elro.query_ring_dilate_levers(W, v, blk)
           end
         end
         local W = #walls
-        if W < 3 or W > (TUNE.sqWallCap or 5) then return end
-        if n > (TUNE.sqRingCap or 8) then return end
+        if W < 3 or n > TUNE.sqRingCap then return end
         -- only a ring that is actually out of square; a square ring is a dilation's business
         local bent, hasDiag = false, false
         for _, es in ipairs(walls) do
@@ -1646,104 +1665,136 @@ function elro.query_ring_dilate_levers(W, v, blk)
             local pa, pb = coord[a], coord[b]
             if not (pa and pb) then return end
             local vx, vy = pb[1] - pa[1], pb[2] - pa[2]
-            -- a wall many cells off 45 is a different shape, not a squaring candidate
-            local bend = vx * d[2] - vy * d[1]
-            if bend ~= 0 then
-              if math.abs(bend) > (TUNE.sqBendCap or 1) then return end
-              bent = true
-            end
+            if vx * d[2] ~= vy * d[1] then bent = true end
           end
         end
         if not (hasDiag and bent) then return end
-        -- per-wall minimum = the sum of its edges` own minimums
-        local wmin, emin = {}, {}
-        for wi, es in ipairs(walls) do
-          local m = 0
-          for _, i in ipairs(es) do
-            local q = elro.min_len(g[i], g[(i % n) + 1]) or 1
-            emin[i] = q ; m = m + q
-          end
-          wmin[wi] = m
+        -- shortest and longest each edge may get
+        local emin, emax = {}, {}
+        for i = 1, n do
+          if not coord[g[i]] then return end
+          emin[i], emax[i] = elro.min_len(g[i], g[(i % n) + 1]) or 1, math.huge
         end
-        -- enumerate wall lengths, closure-exact, by increasing total
-        local GROW = TUNE.sqGrow or 3
-        local sols = {}
-        local L = {}
-        local function rec(wi, sx, sy, tot)
-          if wi > W then
-            if sx == 0 and sy == 0 then
-              local c = {} ; for j = 1, W do c[j] = L[j] end
-              sols[#sols + 1] = { L = c, tot = tot }
-            end
-            return
-          end
-          local d = D[walls[wi][1]]
-          for q = wmin[wi], wmin[wi] + GROW do
-            L[wi] = q
-            rec(wi + 1, sx + q * d[1], sy + q * d[2], tot + q)
-          end
-        end
-        rec(1, 0, 0, 0)
-        if #sols == 0 then return end
-        table.sort(sols, function(x, y)
-          if x.tot ~= y.tot then return x.tot < y.tot end
-          for j = 1, W do if x.L[j] ~= y.L[j] then return x.L[j] < y.L[j] end end
-          return false
-        end)
-        -- per solution: the intra-wall splits, then one `dof` per (solution, split)
-        local made = 0
-        for _, sol in ipairs(sols) do
-          if made >= (TUNE.sqCap or 6) then break end
-          -- compositions of L_w over the wall`s edges, each edge >= its own minimum
-          local perW = {}
+        local function solve(emin, emax)
+          local wmin, top = {}, {}
           for wi, es in ipairs(walls) do
-            local opts, cur = {}, {}
-            local function comp(t, rest)
-              if #opts >= (TUNE.sqSplitCap or 6) then return end
-              if t > #es then
-                if rest == 0 then
-                  local o = {} ; for j, i in ipairs(es) do o[i] = cur[j] end
-                  opts[#opts + 1] = o
-                end
-                return
-              end
-              for q = emin[es[t]], rest do cur[t] = q ; comp(t + 1, rest - q) end
-            end
-            comp(1, sol.L[wi])
-            if #opts == 0 then return end
-            perW[wi] = opts
+            local pa, pb = coord[g[es[1]]], coord[g[(es[#es] % n) + 1]]
+            local lo, hi = 0, 0
+            for _, i in ipairs(es) do lo, hi = lo + emin[i], hi + emax[i] end
+            -- a few cells over its minimum, or as long as it is now
+            wmin[wi] = lo
+            top[wi] = math.min(hi, math.max(lo + TUNE.sqGrow, math.abs(pb[1] - pa[1]), math.abs(pb[2] - pa[2])))
           end
-          local pick = {}
-          local function cross(wi)
-            if made >= (TUNE.sqCap or 6) then return end
-            if wi > W then
-              local len = {}
-              for j = 1, W do for i, q in pairs(pick[j]) do len[i] = q end end
-              -- target position of every ring room, relative to g[1], then the DISPLACEMENT
-              local rx, ry, dof, same = 0, 0, {}, true
-              local base = coord[g[1]]
-              for k = 1, n do
-                local p = coord[g[k]]
-                if not p then return end
-                local ex, ey = rx - (p[1] - base[1]), ry - (p[2] - base[2])
-                dof[g[k]] = { ex, ey }
-                if ex ~= 0 or ey ~= 0 then same = false end
-                rx, ry = rx + len[k] * D[k][1], ry + len[k] * D[k][2]
+          -- need[wi][offset] = the least length walls wi..W take to bring that offset back to zero
+          local need = { [W + 1] = { [0] = 0 } }
+          for wi = W, 1, -1 do
+            local d, t = D[walls[wi][1]], {}
+            for k, tot in pairs(need[wi + 1]) do
+              for q = wmin[wi], top[wi] do
+                local k0 = k - q * (d[1] * 1009 + d[2])
+                if not t[k0] or tot + q < t[k0] then t[k0] = tot + q end
               end
-              if same then return end            -- the ring is already at this solution
-              local kp = {}
-              for k = 1, n do kp[#kp + 1] = len[k] end
-              local key = "sq" .. table.concat(kp, "-")
-              if not seen[key] then
-                seen[key] = true ; made = made + 1
-                sets[#sets + 1] = { name = key, C = {}, dof = dof, squarify = true }
+            end
+            need[wi] = t
+          end
+          local least = need[1][0]
+          if not least then return end
+          -- solutions in order of total length, then of the lengths themselves
+          local sols, L = {}, {}
+          local function rec(wi, k, left)
+            if #sols >= TUNE.sqSolCap then return end
+            if wi > W then
+              if left == 0 and k == 0 then
+                local c = {} ; for j = 1, W do c[j] = L[j] end
+                sols[#sols + 1] = { L = c }
               end
               return
             end
-            for _, o in ipairs(perW[wi]) do pick[wi] = o ; cross(wi + 1) end
+            local d = D[walls[wi][1]]
+            for q = wmin[wi], top[wi] do
+              local k1 = k + q * (d[1] * 1009 + d[2])
+              local rest = need[wi + 1][k1]
+              if rest and rest <= left - q then L[wi] = q ; rec(wi + 1, k1, left - q) end
+            end
           end
-          cross(1)
+          local most = 0
+          for wi = 1, W do most = most + top[wi] end
+          for tot = least, most do rec(1, 0, tot) end
+          -- per solution: the intra-wall splits, then one `dof` per (solution, split)
+          local made = 0
+          for _, sol in ipairs(sols) do
+            if made >= (TUNE.sqCap or 6) then break end
+            -- compositions of L_w over the wall`s edges, each edge >= its own minimum
+            local perW = {}
+            for wi, es in ipairs(walls) do
+              local opts, cur = {}, {}
+              local function comp(t, rest)
+                if #opts >= (TUNE.sqSplitCap or 6) then return end
+                if t > #es then
+                  if rest == 0 then
+                    local o = {} ; for j, i in ipairs(es) do o[i] = cur[j] end
+                    opts[#opts + 1] = o
+                  end
+                  return
+                end
+                for q = emin[es[t]], math.min(rest, emax[es[t]]) do cur[t] = q ; comp(t + 1, rest - q) end
+              end
+              comp(1, sol.L[wi])
+              if #opts == 0 then return end
+              perW[wi] = opts
+            end
+            local pick = {}
+            local function cross(wi)
+              if made >= (TUNE.sqCap or 6) then return end
+              if wi > W then
+                local len = {}
+                for j = 1, W do for i, q in pairs(pick[j]) do len[i] = q end end
+                -- target position of every ring room, relative to g[1], then the DISPLACEMENT
+                local rx, ry, dof, same = 0, 0, {}, true
+                local base = coord[g[1]]
+                for k = 1, n do
+                  local p = coord[g[k]]
+                  if not p then return end
+                  local ex, ey = rx - (p[1] - base[1]), ry - (p[2] - base[2])
+                  dof[g[k]] = { ex, ey }
+                  if ex ~= 0 or ey ~= 0 then same = false end
+                  rx, ry = rx + len[k] * D[k][1], ry + len[k] * D[k][2]
+                end
+                if same then return end            -- the ring is already at this solution
+                local kp = {}
+                for k = 1, n do kp[#kp + 1] = len[k] end
+                local key = "sq" .. table.concat(kp, "-")
+                if not seen[key] then
+                  seen[key] = true ; made = made + 1
+                  sets[#sets + 1] = { name = key, C = {}, dof = dof, squarify = true }
+                end
+                return
+              end
+              for _, o in ipairs(perW[wi]) do pick[wi] = o ; cross(wi + 1) end
+            end
+            cross(1)
+          end
         end
+        -- first with the edges it shares with rings of true diagonals kept as they are, since a new
+        -- length there would only move the slant next door; then only those of small rings
+        local held
+        for _, most in ipairs({ math.huge, n / 2 }) do
+          local pmin, pmax, key = {}, {}, {}
+          for i = 1, n do
+            pmin[i], pmax[i] = emin[i], emax[i]
+            local a, b = g[i], g[(i % n) + 1]
+            for _, ia in ipairs(RX.at[a] or {}) do
+              if ia ~= ri and #rings[ia] <= most and ring_true(rings[ia], b) then
+                local len = math.max(math.abs(coord[b][1] - coord[a][1]), math.abs(coord[b][2] - coord[a][2]))
+                if len >= emin[i] then pmin[i], pmax[i] = len, len ; key[#key + 1] = i end
+                break
+              end
+            end
+          end
+          key = table.concat(key, " ")
+          if key ~= "" and key ~= held then held = key ; solve(pmin, pmax) end
+        end
+        solve(emin, emax)
       end
       squarify_sets()
       -- Arcs by accumulation: walk the ring once, each room takes the running offset, and a

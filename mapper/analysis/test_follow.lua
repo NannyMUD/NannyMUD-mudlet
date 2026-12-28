@@ -61,8 +61,10 @@ local function wait(s)
   end
 end
 -- the game: W stands in `to`, having come by `cmd` ("none" when moved by something else)
-local function land(W, to, cmd, from)
+local function land(W, to, cmd, from, carried)
+  if cmd and cmd ~= "none" and not carried then W.env.elro.sent_push(cmd) end
   W.env.elro.nmp_room({ id = to, from = from or W.env.elro.current, dir = cmd or "none", name = "r" .. to })
+  W.env.elro.sentQ = {}
 end
 local function party(following)
   for _, W in ipairs({ A, B }) do
@@ -184,6 +186,7 @@ E.walk_end()
 both(1) walk() took(A)
 land(A, 2, "east") wait(4)
 ok(took(A) == "" and not E.walk_busy(), "a door that does not open ends the walk")
+ok(tonumber(E.follow.marks()["2:3"]) > 1, "an exit is timed by the walks through it")
 both(1) land(B, 5, "none", 0) wait(6) walk()
 ok(took(A) == "east|enter door|east|east", "with the follower elsewhere it does not wait")
 E.walk_end()
@@ -224,6 +227,98 @@ land(A, 4, "east", 3) wait(1.2)
 ok(took(B) == "swim", "a step the game did not report is passed on with the next one")
 land(B, 3, "none", 0) wait(0.4)
 ok(took(B) == "east", "then that one")
+
+print("dark rooms")
+B.env.elro.stub_halo_update, B.env.elro.recenter = function() end, function() end
+both(2)
+B.env.elro.onOff = function() B.env.elro.offmap = 0 end
+local room = B.env.elro.onRoom
+B.env.elro.onRoom = function(...) B.env.elro.offmap = nil return room(...) end
+local dark = B.env.elro.dark_room
+dark()
+ok(B.env.elro.current == 2 and B.env.elro.offmap, "a dark room by itself is off the map")
+both(2)
+land(A, 3, "enter door") wait(0.1) land(A, 4, "east") wait(0.1) land(A, 5, "east") wait(1.2)
+took(B) dark()
+ok(B.env.elro.current == 3 and not B.env.elro.offmap, "after the leader's command it is the leader's room")
+wait(0.4)
+ok(took(B) == "east", "and the follower goes on")
+dark() wait(0.4)
+ok(took(B) == "east", "through the next dark one too")
+land(B, 5, "east") wait(3)
+ok(took(B) == "" and B.env.elro.current == 5, "into the light")
+both(2)
+land(A, 3, "enter door") wait(1.2) took(B) wait(12) dark()
+ok(B.env.elro.current == 2, "long after the command it says nothing")
+
+both(2)
+local exists = B.env.roomExists
+B.env.roomExists = function(id) return id ~= 3 and id ~= 4 and exists(id) end
+land(A, 3, "enter door") wait(0.1) land(A, 4, "east") wait(0.1) land(A, 5, "east") wait(1.2)
+took(B) dark() wait(0.4)
+ok(took(B) == "east" and B.env.elro.current == 2, "a dark room that is not on its map is walked through too")
+dark() wait(0.4)
+B.env.elro.hidSent = { { cmd = "east" } }
+ok(took(B) == "east", "and the next")
+land(B, 5, "east", 4)
+ok(#B.env.elro.hidSent == 0 and B.env.elro.current == 5 and not B.env.elro.follow.unseen, "in the light it is back on the map, with no hidden way noted")
+B.env.roomExists = exists
+
+both(2) land(A, 3, "enter door", 2) B.env.elro.follow.marks()["2:3"] = nil wait(12) took(B)
+both(2) land(A, 3, "enter door") wait(0.05) dark() wait(3)
+ok(took(B) == "" and B.env.elro.current == 3, "brought into the dark by the game: nothing is sent")
+both(2) dark() wait(0.05) land(A, 3, "enter door") wait(3)
+ok(took(B) == "" and B.env.elro.current == 3 and not B.env.elro.offmap, "also when the line comes first")
+both(2) dark() wait(3) land(A, 3, "enter door") wait(1.2)
+ok(B.env.elro.current == 2 and B.env.elro.offmap, "an earlier look in the dark is not that")
+both(2)
+B.env.elro.follow.marks()["2:3"] = "1"
+
+print("how long to wait")
+local BF = B.env.elro.follow
+BF.lags = {}
+for _ = 1, 3 do
+  both(1) land(A, 2, "east") wait(0.1) land(B, 2, "none")
+end
+ok(BF.patience() == 1, "a second until it is measured")
+for _ = 1, 3 do both(1) land(B, 2, "none") wait(0.1) land(A, 2, "east") end
+ok(#BF.lags == 6 and math.abs(BF.patience() - 0.3) < 0.01, "then three times the slowest step")
+BF.marks()["2:3"] = nil
+both(2) land(A, 3, "enter door") wait(0.25)
+ok(took(B) == "", "the game has that long")
+wait(0.1)
+ok(took(B) == "enter door", "and no longer")
+land(B, 3, "enter door")
+ok(#BF.lags == 6, "a step of our own is not measured")
+BF.lags = {}
+
+print("rooms that move you after a while")
+E.follow.marks()["2:3"], BF.marks()["2:3"] = "1", "1"
+both(1) walk() took(A)
+land(A, 2, "east") land(B, 2, "none") wait(8)
+ok(E.walk_busy(), "an exit that is not timed gets ten seconds")
+land(A, 3, "enter door") took(B)
+ok(math.abs(tonumber(E.follow.marks()["2:3"]) - 8000) < 100, "and is timed")
+wait(8.2) land(B, 3, "enter door")
+ok(took(A) == "east|east", "the follower gets that long too")
+E.walk_end()
+both(1) walk() took(A)
+land(A, 2, "east") land(B, 2, "none") wait(15)
+ok(E.walk_busy(), "the next walk knows")
+wait(6)
+ok(not E.walk_busy(), "but does not wait for ever")
+both(2) land(A, 3, "enter door") took(B) wait(0.5) land(A, 4, "east") wait(20) land(A, 5, "east")
+land(B, 3, "enter door") wait(0.4)
+ok(took(B) == "east", "a follower moved after twenty seconds still knows the way on")
+land(B, 4, "east") wait(0.4)
+ok(took(B) == "east", "all of it")
+both(2) land(A, 3, "enter door") took(B) wait(0.5)
+land(A, 4, "east", 3, true) wait(0.5) land(A, 5, "east") wait(0.5)
+land(B, 3, "enter door") wait(2)
+ok(took(B) == "", "a river is not a step to repeat")
+land(B, 4, "none") wait(0.4)
+ok(took(B) == "east", "once carried by it, the follower goes on")
+E.follow.marks()["2:3"], BF.marks()["2:3"] = "1", "1"
 
 print("long way behind, and names")
 both(2)

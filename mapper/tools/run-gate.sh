@@ -25,7 +25,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 command -v luajit >/dev/null 2>&1 || exit 0
 
-FAST="inside bgcs areamin regions shear mapdraw transitions cross_rank relayout terrain near mazefit mazevertex stubs hints vert vertpack mapwipe onroom guesscheck shearall export special_draw special_dock cmd_dir view marks notes import coins gate nmp deledge route help vertstack manual flags xml mobs descs overview pieces automerge floors options robust coords game tutorial follow leave"
+FAST="inside square bgcs areamin regions shear mapdraw transitions cross_rank relayout terrain near mazefit mazevertex stubs hints vert vertpack mapwipe onroom guesscheck shearall export special_draw special_dock cmd_dir view marks notes import coins gate nmp deledge route help vertstack manual flags xml mobs descs overview pieces automerge floors options robust coords game tutorial follow doors leave"
 SLOW="cd_layout count_defects noyield"
 
 TESTS="$FAST"

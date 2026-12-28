@@ -3125,16 +3125,19 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
     elro._inClose = prev
     return a, b, c
   end
-  -- off-45 diagonals on the face rings touching a-b; what the squarify hook accepts on, since
-  -- count_defects cannot see a shear
-  local function ring_shear_at(a, b)
+  -- off-45 diagonals on the face rings touching a-b (`both`: only complete rings with both on
+  -- them); what the squarify hook accepts on, since count_defects cannot see a shear
+  local function ring_shear_at(a, b, both)
     local rings = elro.faceRings
     if not rings then return 0 end
     local sh, seenE = 0, {}
     for _, gg in ipairs(rings) do
-      local hit = false
-      for _, r in ipairs(gg) do if r == a or r == b then hit = true ; break end end
-      if hit then
+      local na, nb, whole = false, false, true
+      for _, r in ipairs(gg) do
+        if r == a then na = true elseif r == b then nb = true end
+        if not coord[r] then whole = false end
+      end
+      if both and (na and nb and whole) or (not both and (na or nb)) then
         local m = #gg
         for i = 1, m do
           local u, x = gg[i], gg[(i % m) + 1]
@@ -3186,6 +3189,7 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
   end
   local function eqw_close(v, w, del)
     local ok, worked = eqw_close_core(v, w, del)
+    if ok and elro.eqw_square_rings(W, v, w, ctrace) then worked = true end
     -- axis the closure stretched; a diagonal close can have worked on BOTH, so scope to neither
     local ax = (del[1] ~= 0 and del[2] ~= 0) and nil or ((del[1] ~= 0) and 2 or 1)
     -- the ring is only a ring once the edge that closes it is truthful

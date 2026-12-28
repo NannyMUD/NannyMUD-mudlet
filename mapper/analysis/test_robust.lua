@@ -247,6 +247,16 @@ do
   log = {} ; elro.canvas_moved(a) ; elro.draw_stop() ; pump()
   eq(table.concat(log, " "), "start", "given up, it does no more")
   eq(T.laid[a], nil, "...and its map is drawn when next shown")
+  -- stepping through a layout moves the rooms: nothing is drawn round them until it ends
+  local gone = {}
+  for name, L in pairs({ boxes = T, borders = R, patches = F }) do L.drop = function(aid) gone[name] = aid end end
+  log = {} ; elro.canvas_moved(a) ; elro.canvas_bare(a) ; pump()
+  eq(table.concat(log, " "), "start", "a bare map: the round under way is given up")
+  eq(gone.boxes == a and gone.borders == a and gone.patches == a, true, "...and all layers are taken off")
+  log = {} ; elro.canvas_show(a) ; elro.canvas_moved(a) ; pump()
+  eq(#log, 0, "...nothing is drawn on it")
+  elro.undrawn = nil ; elro.canvas_show(a) ; pump()
+  eq(table.concat(log, " "), "start . . . end", "...and all of it once it is over")
   -- a full redraw: a layer that is off is taken away at once, the others drawn in a round and only there
   local typed = elro.typed_lines
   local function inside(name) if next(elro.drawing) then log[#log + 1] = name else log[#log + 1] = name .. " OUTSIDE" end end

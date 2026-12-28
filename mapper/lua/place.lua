@@ -348,6 +348,7 @@ function elro.place_room(W, u, kid, root)
       elro._eqPPnote = (elro._eqPPnote or 0) + 1
     end
   end
+  local slants                -- the rings' slants before the first move for v
   local hadConflict = false   -- did any guard iteration detect a collision? (skip the redundant
                               -- post-loop stuck re-check when the room placed cleanly)
   -- `ckind`/`cblk` are scoped to the loop body; the tiers after the loop read these instead.
@@ -482,6 +483,7 @@ function elro.place_room(W, u, kid, root)
       elro._dspN = (elro._dspN or 0) + 1 end
     if not cands then break end
     hadConflict = true   -- a collision was found this iteration; the stuck re-check is warranted
+    slants = slants or elro.eqw_ring_slants(W)
     -- v's current conflict signature (kind, blocker, rooms involved). A pull that leaves kind
     -- AND blocker identical resolved nothing (the pull_makes_* guards only test for NEW
     -- defects); any real progress changes one of them.
@@ -1312,6 +1314,7 @@ function elro.place_room(W, u, kid, root)
     end
   end
   if moved then rebuild_occ() end
+  if slants then elro.eqw_square_moved(W, v, slants, ctrace) end
   -- the deferred conflict, re-checked after the closure. A survivor goes to leftover; it is
   -- not re-levered here (re-entering the conflict loop after mark(v) is a different machine).
   if closeDefer then

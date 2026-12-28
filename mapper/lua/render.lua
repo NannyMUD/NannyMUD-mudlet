@@ -1274,6 +1274,7 @@ local function step_enter(homeArea)
      or type(setRoomCoordinates) ~= "function" then return end
   local rooms = getAreaRooms(homeArea)
   if type(rooms) ~= "table" then return end
+  elro.canvas_bare(homeArea)
   elro._stepBaseline, elro._stepShown = {}, {}
   for _, r in pairs(rooms) do
     if roomExists(r) then
@@ -1335,7 +1336,7 @@ local function step_restore()
     end
     elro.draw_area_stubs(elro._stepBaseline)   -- rooms are back; restore the blue stubs
   end
-  elro._stepBaseline, elro._stepShown = nil, nil
+  elro._stepBaseline, elro._stepShown, elro.undrawn = nil, nil, nil
 end
 
 -- Tear down an active mapstep session: restore parked rooms + hidden exits, clear overlays,
@@ -1643,7 +1644,9 @@ end
 --                       next 'mapstep' is the one that places it (a breakpoint)
 function elro.dump_step(arg)
   if tostring(arg) == "off" or tostring(arg) == "reset" then
+    local aid = elro.undrawn
     elro.step_teardown()
+    if aid then elro.canvas_show(aid) end
     elro._stepMoveErr = nil
     if type(updateMap) == "function" then updateMap() end
     cecho("\n<cyan>[elro] step view reset -- counter cleared, rooms restored to the live map.<reset>\n")

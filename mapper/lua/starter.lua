@@ -38,20 +38,15 @@ S.AREA_ENV = 941                             -- the room where a newbie area sta
 S.AREA_COLOUR = { 40, 205, 225 }
 S.labels = S.labels or {}                    -- { area, label id, its text }
 
--- what a flag into area `aid` says when the area holds a newbie area or a healer, or nil
-S.HEAL_COLOUR = { 255, 95, 140 }
+-- what a flag into area `aid` says when the area holds a newbie area, or nil
 function S.flag(aid)
   if not elro.nanny() then return nil end
   if not aid or aid == (getAreaTable() or {})["world"] then return nil end
-  local newbie, heal, tips = false, false, {}
+  local tips = {}
   for _, p in ipairs(S.places) do
-    if p.tier == 3 and roomExists(p.id) and getRoomArea(p.id) == aid then
-      if p.area then newbie = true else heal = true end
-      tips[#tips + 1] = p.note
-    end
+    if p.area and roomExists(p.id) and getRoomArea(p.id) == aid then tips[#tips + 1] = p.note end
   end
-  if newbie then return { text = "newbie area", col = S.AREA_COLOUR, tip = table.concat(tips, "\n") } end
-  if heal then return { text = "healing", col = S.HEAL_COLOUR, tip = table.concat(tips, "\n") } end
+  if #tips > 0 then return { text = "newbie area", col = S.AREA_COLOUR, tip = table.concat(tips, "\n") } end
 end
 
 function S.place(id)

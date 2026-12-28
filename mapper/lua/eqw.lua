@@ -2459,6 +2459,302 @@ function elro.eqw_make_room(W, v, u, de)
   return nil
 end
 
+-- how many diagonals between placed rooms are off 45
+local function skew_count(W)
+  local coord, placed, DELTA, n = W.coord, W.placed, W.DELTA, 0
+  for r in pairs(placed) do
+    local p = coord[r]
+    for d, x in each_exit(W.adj[r]) do
+      local de, q = DELTA[d], coord[x]
+      if p and q and r < x and placed[x] and de and de[1] ~= 0 and de[2] ~= 0
+         and (q[1] - p[1]) * de[2] ~= (q[2] - p[2]) * de[1] then n = n + 1 end
+    end
+  end
+  return n
+end
+
+-- how many diagonals of ring g are off 45, or nil while a room of it is not placed
+local function ring_slant(W, g)
+  local coord, DELTA, n = W.coord, W.DELTA, 0
+  for i = 1, #g do
+    local a, b = g[i], g[(i % #g) + 1]
+    local p, q = coord[a], coord[b]
+    if not (p and q and W.placed[a]) then return nil end
+    for d, x in each_exit(W.adj[a]) do
+      local de = DELTA[d]
+      if x == b and de and de[1] ~= 0 and de[2] ~= 0 and (q[1] - p[1]) * de[2] ~= (q[2] - p[2]) * de[1] then
+        n = n + 1
+      end
+    end
+  end
+  return n
+end
+
+-- Re-solve the lengths of a ring the edge v-w is a wall of so its diagonals run at 45. Taken only
+-- when fewer diagonals are off 45, at the edge and on the whole canvas, and `count_defects` gets
+-- no worse on any kind.
+function elro.eqw_square_ring(W, v, w, ctr, cc_after)
+  local cand_shift, coord, pedges, placed = W.cand_shift, W.coord, W.pedges, W.placed
+  local query_ring_dilate_levers, rebuild_occ, ring_free_rider = W.query_ring_dilate_levers, W.rebuild_occ, W.ring_free_rider
+  local ring_shear_at, roomedge_set = W.ring_shear_at, W.roomedge_set
+  local function skew_all() return skew_count(W) end
+  local sqOK = false
+  -- the generator is expensive: only for a ring that is actually bent
+  local shear0 = ring_shear_at(v, w)
+  if shear0 > 0 and ring_shear_at(v, w, true) > 0 and (elro._sqCalls or 0) < TUNE.sqCloseCap then
+    elro._sqCalls = (elro._sqCalls or 0) + 1
+    -- Must not build under _inClose: that flag turns off the room-on-edge clearance sweeps,
+    -- which is right for a tighten (minimal plates) and backwards for a re-solve whose job
+    -- is to inject space.
+    local _pic = elro._inClose ; elro._inClose = nil
+    elro._sqGen = true
+    local cands = query_ring_dilate_levers(v, w) or {}
+    elro._inClose = _pic ; elro._sqGen = nil
+    local sq = {}
+    for _, c in ipairs(cands) do
+      if c.squarify and c.set and c.deltas then sq[#sq + 1] = c end
+    end
+    -- Try them all, smallest first -- only some holds move the rooms this closure can move.
+    table.sort(sq, function(x, y) return (x.rooms or 0) < (y.rooms or 0) end)
+    local d0, o0, e0, x0 = elro.count_defects(coord, placed, pedges)
+    local re0, all0 = roomedge_set(), skew_all()
+    -- A crossing wire may not be dragged onto the wall it crosses: the leaf-stretch rule is
+    -- false for a wire, whose length must span the wall. A non-ring rider that lands on a
+    -- wall is dropped from the plate and its edge left to stretch (a rider is a room the drag
+    -- chose to carry, never one the re-solve requires; the gate re-checks all defect kinds).
+    for _, best in ipairs(sq) do
+      if sqOK then break end
+      local saved = {}
+      for r in pairs(best.set) do
+        local q = coord[r]
+        if q then
+          saved[r] = { q[1], q[2] }
+          local dx, dy = cand_shift(best, r)
+          coord[r] = { q[1] + dx, q[2] + dy }
+        end
+      end
+      rebuild_occ()
+      local d1, o1, e1, x1 = elro.count_defects(coord, placed, pedges)
+      local shear1 = ring_shear_at(v, w)
+      local why, reNew
+      -- count_defects returns (total, overlaps, room-on-edge, crossings); test the specific
+      -- kinds first, the total is only the catch-all.
+      local all1 = skew_all()
+      if shear1 >= shear0 then why = "shear " .. shear0 .. " -> " .. shear1
+      elseif all1 >= all0 then why = "canvas shear " .. all0 .. " -> " .. all1
+      elseif (o1 or 0) > (o0 or 0) then
+        why = "overlap"
+        local cell, at = {}, {}
+        for r in pairs(placed) do
+          local q = coord[r]
+          if q then
+            local k = q[1] * 1000003 + q[2]
+            if cell[k] then at[#at + 1] = math.min(r, cell[k]) .. "<->" .. math.max(r, cell[k])
+            else cell[k] = r end
+          end
+        end
+        if #at > 0 then table.sort(at) ; why = why .. " [" .. table.concat(at, " ") .. "]" end
+      elseif (e1 or 0) > (e0 or 0) then
+        why = "room-on-edge"
+        local re1 = roomedge_set()
+        local nw = {}
+        for k in pairs(re1) do if not re0[k] then nw[#nw + 1] = k end end
+        table.sort(nw)
+        if #nw > 0 then why = why .. " [" .. table.concat(nw, " ") .. "]" end
+        reNew = nw
+      elseif (x1 or 0) > (x0 or 0) then why = "crossing"
+      elseif (d1 or 0) > (d0 or 0) then why = "defects " .. (d0 or 0) .. " -> " .. (d1 or 0) end
+      if not why then
+        sqOK = true
+        elro._sqClose = (elro._sqClose or 0) + 1
+        ctr(false, "<green>  SQUARIFY %s: the ring re-solved, %d room(s), shear %d -> %d",
+          tostring(best.ek), best.rooms or 0, shear0, shear1)
+        cc_after("squarify")
+        elro.step_snap(coord, string.format("eqw close %d-%d SQUARIFY %s", v, w,
+          tostring(best.ek)), w, v)
+      else
+        -- ONE retry, with the riders that landed on a wall dropped
+        local alt, nd = nil, 0
+        if reNew and #reNew > 0 then
+          alt, nd = ring_free_rider(best, reNew)
+        end
+        if alt then
+          for r, q in pairs(saved) do coord[r] = q end
+          rebuild_occ()
+          local saved2 = {}
+          for r in pairs(alt.set) do
+            local q = coord[r]
+            if q then
+              saved2[r] = { q[1], q[2] }
+              local dx, dy = cand_shift(alt, r)
+              coord[r] = { q[1] + dx, q[2] + dy }
+            end
+          end
+          rebuild_occ()
+          local a1, ao1, ae1, ax1 = elro.count_defects(coord, placed, pedges)
+          local ash = ring_shear_at(v, w)
+          if ash < shear0 and skew_all() < all0 and (ao1 or 0) <= (o0 or 0) and (ae1 or 0) <= (e0 or 0)
+             and (ax1 or 0) <= (x0 or 0) and (a1 or 0) <= (d0 or 0) then
+            sqOK = true
+            elro._sqClose = (elro._sqClose or 0) + 1
+            elro._sqRider = (elro._sqRider or 0) + 1
+            ctr(false, "<green>  SQUARIFY %s: the ring re-solved, %d room(s), shear %d -> %d"
+              .. " (%d rider(s) left behind -- the crossing wire stretches instead)",
+              tostring(alt.ek), alt.rooms or 0, shear0, ash, nd)
+            cc_after("squarify")
+            elro.step_snap(coord, string.format("eqw close %d-%d SQUARIFY %s", v, w,
+              tostring(alt.ek)), w, v)
+          else
+            for r, q in pairs(saved2) do coord[r] = q end
+            rebuild_occ()
+            saved = {}
+          end
+        end
+        if sqOK then break end
+        elro._sqCloseNo = (elro._sqCloseNo or 0) + 1
+        -- Print the plate, not just the verdict; `+` marks a room not on the ring (one the
+        -- drag rule chose to carry).
+        local pl, onR = {}, {}
+        for _, gg in ipairs(elro.faceRings or {}) do
+          for _, r in ipairs(gg) do onR[r] = true end
+        end
+        for r in pairs(best.set) do
+          local dx, dy = cand_shift(best, r)
+          pl[#pl + 1] = string.format("%d(%d,%d)%s", r, dx, dy, onR[r] and "" or "+")
+        end
+        table.sort(pl)
+        ctr(false, "  [sq] %s (%dr) declined: %s | plate: %s", tostring(best.ek),
+          best.rooms or 0, why, table.concat(pl, " "))
+        for r, q in pairs(saved) do coord[r] = q end
+        rebuild_occ()
+      end
+    end
+  end
+  return sqOK
+end
+
+-- The edge v-w closed: square its rings and those beside them. Squaring one ring can slant the
+-- next, so that one follows, and so on; what is kept is the state with the fewest slants, and only
+-- when that is fewer than there were. `moved` = the rings to start from instead, when no edge
+-- closed: the next one is tried first while a slant is left, past the second only if that helps.
+function elro.eqw_square_rings(W, v, w, ctr, moved)
+  local coord, placed, pedges, rings = W.coord, W.placed, W.pedges, elro.faceRings
+  if not rings then return false end
+  local at = {}                                -- room -> the rings it is on
+  for i, g in ipairs(rings) do
+    for _, r in ipairs(g) do local t = at[r] ; if not t then t = {} ; at[r] = t end t[#t + 1] = i end
+  end
+  -- finished rings that touch ring i, itself among them, and are slanted
+  local function slanted(i, done, into)
+    for _, r in ipairs(rings[i]) do
+      for _, j in ipairs(at[r]) do
+        if not into[-j] and not done[j] and #rings[j] <= TUNE.sqRingCap and (ring_slant(W, rings[j]) or 0) > 0 then
+          into[-j] = true ; into[#into + 1] = j
+        end
+      end
+    end
+  end
+  local starts, onW = {}, {}
+  for _, j in ipairs(at[w] or {}) do onW[j] = true end
+  for _, i in ipairs(at[v] or {}) do
+    if onW[i] and ring_slant(W, rings[i]) then slanted(i, {}, starts) end
+  end
+  starts = moved or starts
+  if #starts == 0 then return false end
+  -- the smallest first: it has the least room to give, a big ring takes up what is left
+  local function smaller(a, b)
+    if #rings[a] ~= #rings[b] then return #rings[a] < #rings[b] end
+    return a < b
+  end
+  table.sort(starts, smaller)
+  local function keep() local t = {} ; for r in pairs(placed) do t[r] = coord[r] end return t end
+  local function back(t) for r, p in pairs(t) do coord[r] = p end W.rebuild_occ() end
+  local was, skew0 = keep(), skew_count(W)
+  local d0, o0, e0, x0 = elro.count_defects(coord, placed, pedges)
+  local best, bestSkew, path, bestPath = nil, skew0, {}, nil
+  -- square ring i by the plate that leaves the fewest slants; one that slants a ring in `done`
+  -- again has to leave fewer than there are now
+  local function square(i, done)
+    if (elro._sqCalls or 0) >= TUNE.sqCloseCap then return false end
+    elro._sqCalls = (elro._sqCalls or 0) + 1
+    local prev = elro._inClose
+    elro._inClose, elro._sqGen, elro._sqRing = nil, true, i
+    local cands = W.query_ring_dilate_levers(v, w) or {}
+    elro._inClose, elro._sqGen, elro._sqRing = prev, nil, nil
+    table.sort(cands, function(a, b)
+      if a.rooms ~= b.rooms then return a.rooms < b.rooms end
+      return a.ek < b.ek
+    end)
+    local from, now, got, gotSkew = keep(), skew_count(W), nil, math.huge
+    for _, c in ipairs(cands) do
+      if c.squarify and c.deltas then
+        for r in pairs(c.set) do
+          local q = coord[r]
+          if q then local dx, dy = W.cand_shift(c, r) ; coord[r] = { q[1] + dx, q[2] + dy } end
+        end
+        local n, ok = skew_count(W), ring_slant(W, rings[i]) == 0
+        for j in pairs(done) do ok = ok and (n < now or ring_slant(W, rings[j]) == 0) end
+        if ok and n < gotSkew then
+          W.rebuild_occ()
+          local d1, o1, e1, x1 = elro.count_defects(coord, placed, pedges)
+          if d1 <= d0 and o1 <= o0 and e1 <= e0 and x1 <= x0 then got, gotSkew = keep(), n end
+        end
+        for r, p in pairs(from) do coord[r] = p end
+      end
+    end
+    W.rebuild_occ()
+    if not got then return false end
+    back(got)
+    return true, gotSkew
+  end
+  for k = 1, moved and #starts or 1 do
+    if bestSkew == 0 or k > 2 and not best then break end
+    if k > 1 then back(was) ; path = {} end
+    local done, i = {}, starts[k]
+    for _ = 1, TUNE.sqChain do
+      local ok, n = square(i, done)
+      if not ok then break end
+      done[i] = true ; path[#path + 1] = i
+      for j in pairs(done) do if ring_slant(W, rings[j]) ~= 0 then done[j] = nil end end
+      if n < bestSkew then best, bestSkew, bestPath = keep(), n, table.concat(path, " ") end
+      local nxt = {}
+      for _, j in ipairs(path) do slanted(j, done, nxt) end
+      for _, j in ipairs(starts) do
+        if not nxt[-j] and not done[j] and ring_slant(W, rings[j]) > 0 then nxt[-j] = true ; nxt[#nxt + 1] = j end
+      end
+      if #nxt == 0 then break end
+      table.sort(nxt, smaller)
+      i = nxt[1]
+    end
+  end
+  back(was)
+  if not best then return false end
+  back(best)
+  local at = w and v .. "-" .. w or "the moves for " .. v
+  ctr(false, "<green>  SQUARED ring(s) %s after %s: diagonals off 45 %d -> %d", bestPath, at, skew0, bestSkew)
+  elro.step_snap(coord, string.format("eqw close %s SQUARIFY rings %s", at, bestPath), w, v)
+  return true
+end
+
+-- how many diagonals of each finished ring are off 45
+function elro.eqw_ring_slants(W)
+  local t = {}
+  for i, g in ipairs(elro.faceRings or {}) do
+    if #g <= TUNE.sqRingCap then t[i] = ring_slant(W, g) end
+  end
+  return t
+end
+
+-- The moves that made room for v are done: square the finished rings they slanted. `was` = the
+-- slants from before them.
+function elro.eqw_square_moved(W, v, was, ctr)
+  local rings = {}
+  for i, n in pairs(elro.eqw_ring_slants(W)) do
+    if n > (was[i] or 0) then rings[#rings + 1] = i end
+  end
+  return #rings > 0 and elro.eqw_square_rings(W, v, nil, ctr, rings)
+end
+
 function elro.eqw_close_core_1(W, v, w, del)
   local AXIS_WORD, DELTA, adj, cand_shift, class_seam, class_shearfree_seeds, coord, cross_convert = W.AXIS_WORD, W.DELTA, W.adj, W.cand_shift, W.class_seam, W.class_shearfree_seeds, W.coord, W.cross_convert
   local crossing_bounds, ctrace, defect_blocker, defective, det_sweep, eqw_classes, eqw_compact, eqw_field_shift = W.crossing_bounds, W.ctrace, W.defect_blocker, W.defective, W.det_sweep, W.eqw_classes, W.eqw_compact, W.eqw_field_shift
@@ -3296,144 +3592,8 @@ function elro.eqw_close_core_1(W, v, w, del)
   -- A tighten that fails is NOT a failed closure -- the edge is still truthful; the fallbacks
   -- below exist for an edge that is not.
   if tighten or closedSkew then
-    -- Squarify at the closure: a tighten only shrinks, and a ring whose diagonal wall is off
-    -- 45 needs a re-solve (a dilation cannot change a wall's parity). Same generator the walk
-    -- uses, squarify candidates only; accepted only on strict improvement -- ring diagonals go
-    -- square and count_defects gets no worse on any kind.
-    local sqOK = false
-    -- The generator is expensive; two free gates rule out most calls:
-    --   1. the edge must be a diagonal (an axial closure has no 45 to repair);
-    --   2. a ring near the pair must actually be bent (ring_shear_at > 0).
-    local shear0 = (del[1] ~= 0 and del[2] ~= 0) and ring_shear_at(v, w) or 0
-    if shear0 > 0
-       and query_ring_dilate_levers
-       and (elro._sqCalls or 0) < (TUNE.sqCloseCap or 64) then
-      elro._sqCalls = (elro._sqCalls or 0) + 1
-      -- Must not build under _inClose: that flag turns off the room-on-edge clearance sweeps,
-      -- which is right for a tighten (minimal plates) and backwards for a re-solve whose job
-      -- is to inject space.
-      local _pic = elro._inClose ; elro._inClose = nil
-      elro._sqGen = true
-      local cands = query_ring_dilate_levers(v, w) or {}
-      elro._inClose = _pic ; elro._sqGen = nil
-      local sq = {}
-      for _, c in ipairs(cands) do
-        if c.squarify and c.set and c.deltas then sq[#sq + 1] = c end
-      end
-      -- Try them all, smallest first -- only some holds move the rooms this closure can move.
-      table.sort(sq, function(x, y) return (x.rooms or 0) < (y.rooms or 0) end)
-      local d0, o0, e0, x0 = elro.count_defects(coord, placed, pedges)
-      local re0 = roomedge_set()
-      -- A crossing wire may not be dragged onto the wall it crosses: the leaf-stretch rule is
-      -- false for a wire, whose length must span the wall. A non-ring rider that lands on a
-      -- wall is dropped from the plate and its edge left to stretch (a rider is a room the drag
-      -- chose to carry, never one the re-solve requires; the gate re-checks all defect kinds).
-      for _, best in ipairs(sq) do
-        if sqOK then break end
-        local saved = {}
-        for r in pairs(best.set) do
-          local q = coord[r]
-          if q then
-            saved[r] = { q[1], q[2] }
-            local dx, dy = cand_shift(best, r)
-            coord[r] = { q[1] + dx, q[2] + dy }
-          end
-        end
-        rebuild_occ()
-        local d1, o1, e1, x1 = elro.count_defects(coord, placed, pedges)
-        local shear1 = ring_shear_at(v, w)
-        local why, reNew
-        -- count_defects returns (total, overlaps, room-on-edge, crossings); test the specific
-        -- kinds first, the total is only the catch-all.
-        if shear1 >= shear0 then why = "shear " .. shear0 .. " -> " .. shear1
-        elseif (o1 or 0) > (o0 or 0) then
-          why = "overlap"
-          local cell, at = {}, {}
-          for r in pairs(placed) do
-            local q = coord[r]
-            if q then
-              local k = q[1] * 1000003 + q[2]
-              if cell[k] then at[#at + 1] = math.min(r, cell[k]) .. "<->" .. math.max(r, cell[k])
-              else cell[k] = r end
-            end
-          end
-          if #at > 0 then table.sort(at) ; why = why .. " [" .. table.concat(at, " ") .. "]" end
-        elseif (e1 or 0) > (e0 or 0) then
-          why = "room-on-edge"
-          local re1 = roomedge_set()
-          local nw = {}
-          for k in pairs(re1) do if not re0[k] then nw[#nw + 1] = k end end
-          table.sort(nw)
-          if #nw > 0 then why = why .. " [" .. table.concat(nw, " ") .. "]" end
-          reNew = nw
-        elseif (x1 or 0) > (x0 or 0) then why = "crossing"
-        elseif (d1 or 0) > (d0 or 0) then why = "defects " .. (d0 or 0) .. " -> " .. (d1 or 0) end
-        if not why then
-          sqOK = true
-          elro._sqClose = (elro._sqClose or 0) + 1
-          ctr(false, "<green>  SQUARIFY %s: the ring re-solved, %d room(s), shear %d -> %d",
-            tostring(best.ek), best.rooms or 0, shear0, shear1)
-          cc_after("squarify")
-          elro.step_snap(coord, string.format("eqw close %d-%d SQUARIFY %s", v, w,
-            tostring(best.ek)), w, v)
-        else
-          -- ONE retry, with the riders that landed on a wall dropped
-          local alt, nd = nil, 0
-          if reNew and #reNew > 0 then
-            alt, nd = ring_free_rider(best, reNew)
-          end
-          if alt then
-            for r, q in pairs(saved) do coord[r] = q end
-            rebuild_occ()
-            local saved2 = {}
-            for r in pairs(alt.set) do
-              local q = coord[r]
-              if q then
-                saved2[r] = { q[1], q[2] }
-                local dx, dy = cand_shift(alt, r)
-                coord[r] = { q[1] + dx, q[2] + dy }
-              end
-            end
-            rebuild_occ()
-            local a1, ao1, ae1, ax1 = elro.count_defects(coord, placed, pedges)
-            local ash = ring_shear_at(v, w)
-            if ash < shear0 and (ao1 or 0) <= (o0 or 0) and (ae1 or 0) <= (e0 or 0)
-               and (ax1 or 0) <= (x0 or 0) and (a1 or 0) <= (d0 or 0) then
-              sqOK = true
-              elro._sqClose = (elro._sqClose or 0) + 1
-              elro._sqRider = (elro._sqRider or 0) + 1
-              ctr(false, "<green>  SQUARIFY %s: the ring re-solved, %d room(s), shear %d -> %d"
-                .. " (%d rider(s) left behind -- the crossing wire stretches instead)",
-                tostring(alt.ek), alt.rooms or 0, shear0, ash, nd)
-              cc_after("squarify")
-              elro.step_snap(coord, string.format("eqw close %d-%d SQUARIFY %s", v, w,
-                tostring(alt.ek)), w, v)
-            else
-              for r, q in pairs(saved2) do coord[r] = q end
-              rebuild_occ()
-              saved = {}
-            end
-          end
-          if sqOK then break end
-          elro._sqCloseNo = (elro._sqCloseNo or 0) + 1
-          -- Print the plate, not just the verdict; `+` marks a room not on the ring (one the
-          -- drag rule chose to carry).
-          local pl, onR = {}, {}
-          for _, gg in ipairs(elro.faceRings or {}) do
-            for _, r in ipairs(gg) do onR[r] = true end
-          end
-          for r in pairs(best.set) do
-            local dx, dy = cand_shift(best, r)
-            pl[#pl + 1] = string.format("%d(%d,%d)%s", r, dx, dy, onR[r] and "" or "+")
-          end
-          table.sort(pl)
-          ctr(false, "  [sq] %s (%dr) declined: %s | plate: %s", tostring(best.ek),
-            best.rooms or 0, why, table.concat(pl, " "))
-          for r, q in pairs(saved) do coord[r] = q end
-          rebuild_occ()
-        end
-      end
-    end
+    -- a tighten only shrinks; a ring whose diagonal is off 45 needs a re-solve
+    local sqOK = del[1] ~= 0 and del[2] ~= 0 and elro.eqw_square_ring(W, v, w, ctr, cc_after)
     if sqOK or closedSkew then return true, true end
     ctr(false, "<red>  TIGHTEN failed -- no plate could take the slack out; the edge keeps its length")
     return true, false

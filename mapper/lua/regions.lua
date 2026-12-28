@@ -411,6 +411,7 @@ local function drop(aid)
   for _, name in ipairs(R.auto[aid] or {}) do R.clear(name) end
   R.auto[aid], R.laid[aid], R.colors[aid], R.floors[aid] = nil, nil, nil, nil
 end
+R.drop = drop
 
 -- [area] = its place in the palette, kept in the map, so that a new area leaves the others' colours alone
 local KEPT = "elro.areaColors"

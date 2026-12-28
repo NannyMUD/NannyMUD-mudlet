@@ -171,6 +171,7 @@ L.RUN = {
   mapflags = "cmd_flags", mapborders = "cmd_borders", mapfloors = "cmd_floors", maplevels = "cmd_levels",
   mapvert = "vert_report", mapmobs = "cmd_mobs", mapdesc = "cmd_descs", mapprompts = "cmd_prompts",
   mapecho = "cmd_mapecho", mapstitch = "cmd_stitch", mapautomerge = "cmd_automerge", mapfollow = "cmd_follow",
+  mapdoors = "cmd_doors",
 }
 L.OPTIONS = {
   { "ON THE MAP",
@@ -196,6 +197,7 @@ L.OPTIONS = {
   { "IN THE GAME WINDOW",
     { "Only last prompt", "mapprompts", function() return elro.prompts_on() end },
     { "Report map redraws", "mapecho", function() return elro.mapEcho == true end },
+    { "Open closed doors", "mapdoors", function() return elro.doors.on() end, nanny = true },
     { "Keep up with leader", "mapfollow", function() return elro.follow.on() end, nanny = true } },
 }
 

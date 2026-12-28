@@ -85,6 +85,47 @@ do
 end
 save("hill", "a loop whose sides do not add up")
 
+-- a small square with a corner room on each side, and a long way round from each of them back to
+-- the stem below: all diagonals can run at 45, but only when both loops are given room
+new(8001, 3)
+do
+  local g = {}
+  for y = 0, 2 do for x = 0, 2 do g[x .. y] = room(x, y) end end
+  for y = 0, 2 do for x = 0, 2 do
+    if x < 2 then join(g[x .. y], "east", g[(x + 1) .. y]) end
+    if y < 2 then join(g[x .. y], "north", g[x .. (y + 1)]) end
+  end end
+  local w, e = room(-1, 1), room(3, 1)
+  join(w, "northeast", g["02"]) join(w, "east", g["01"]) join(w, "southeast", g["00"])
+  join(e, "northwest", g["22"]) join(e, "west", g["21"]) join(e, "southwest", g["20"])
+  local foot = line(g["10"], "south", 5)
+  local r = line(line(line(foot, "east", 6), "north", 2), "northeast", 1)
+  join(e, "southeast", r)
+  local l = line(line(line(foot, "west", 4), "northwest", 1), "north", 1)
+  join(w, "southwest", l)
+end
+save("kite", "two loops that share a stem, all diagonals true")
+
+-- two loops side by side with a small cross of rooms in the second: it needs room, and the moves
+-- that make it must not leave the first loop slanted
+new(9001, 3)
+do
+  local a = room(0, 0)
+  local top = line(line(a, "west", 1), "northwest", 1)
+  local low = line(line(line(line(top, "southwest", 1), "south", 1), "southeast", 1), "east", 1)
+  local tip = line(low, "north", 1)
+  join(tip, "northeast", a)
+  local e = line(low, "east", 1)
+  join(e, "northwest", tip)
+  local side = line(line(a, "east", 1), "south", 1)
+  join(line(e, "east", 1), "north", side)
+  local c = line(side, "west", 3)
+  line(line(side, "east", 2), "north", 1)
+  for _, d in ipairs({ "north", "northeast", "south", "southeast", "west" }) do line(c, d, 1) end
+  line(rooms[c].exits.east, "south", 1)
+end
+save("yard", "a cross of rooms in the second of two loops")
+
 -- two roads that cross with no room where they meet, joined at their ends
 new(3001, 5)
 do
