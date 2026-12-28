@@ -5611,7 +5611,6 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl, gi
       exits = string.sub(exits, 1, cut - 1)
     end
   end
-  local aid = elro.areaId(area)
   local changed = false                        -- did the GRAPH actually change?
   local collided = false                       -- ...and did our guess land ON a room?
   local fromUnplaced = false                   -- was `fromId` recreated here, i.e. at (0,0)?
@@ -5623,7 +5622,7 @@ function elro.onRoom(id, fromId, dir, name, area, exits, terr, mha, mh, decl, gi
   --    here as `from`. Add it bare (no edges yet); enriched if ever re-entered.
   if fromId and fromId ~= 0 and not roomExists(fromId) then
     addRoom(fromId)
-    setRoomArea(fromId, aid)
+    setRoomArea(fromId, elro.areaId(area))
     setRoomName(fromId, "room " .. fromId)
     setRoomUserData(fromId, "sarea", (area ~= nil and area ~= "") and area or "world")
     changed = true ; touched[fromId] = true
@@ -7617,6 +7616,8 @@ end
 -- mapgoto <area>: walk to the nearest room of that area, also one merged into another's map
 function elro.goto_area(name)
   local aid, nm, amb = elro.find_area(name)
+  -- one with no rooms is a leftover: its rooms are drawn on another area's map
+  if aid and next(elro.cs_area_rooms(aid)) == nil then aid, nm = nil, nil end
   local want = name:lower()
   local exact = aid and (nm:lower() == want or elro.area_title(aid):lower() == want)
   local own, ownRooms

@@ -286,6 +286,17 @@ eq(said and said:find("already in 'bob'", 1, true) ~= nil, true, "...and it says
 eq(go(41, "ann"), 31, "from the merged area, the map's own area is a walk away")
 eq(go(1, "ann"), 30, "...and from elsewhere its own rooms are the target")
 eq(go(1, "nowhere"), nil, "an unknown name walks nowhere")
+
+-- bob is merged whole: walking into it leaves no empty map called "bob" behind
+build({ { 1, "world" }, { 2, "world" }, { 30, "ann" }, { 31, "ann" }, { 40, "bob" }, { 41, "bob" } },
+      { { 1, 2, "east" }, { 2, 30, "east" }, { 30, 31, "east" }, { 31, 40, "east" }, { 40, 41, "east" } })
+elro.merge_label(40, 31)
+eq(getAreaTable()["bob"], nil, "merged whole: no map of its own")
+elro.onRoom(40, 31, "east", "room 40", "bob", "west,east", "outdoors")
+eq(canvas(40), "ann", "walking in: still drawn on ann's map")
+eq(getAreaTable()["bob"], nil, "...and no empty one is made")
+addAreaName("bob") ; elro.cs_reset()
+eq(go(1, "bob"), 40, "an empty one from before does not hide the rooms")
 getPath, elro.walk_steps, cecho = keepPath, keepWalk, keepEcho
 
 print(string.format("test_pieces: %d check(s), %d failure(s)", checks, fail))
