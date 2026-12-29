@@ -1,7 +1,17 @@
 mpackage = "NannyMUD-UI"
-title = "NannyMUD-UI: the map and the panes in one go"
-description = [[Installs the two NannyMUD packages where they are missing: ElrohirMapper, which draws the map as
-you explore, and NannyBasics, which adds gauges, a score card, party and guild panes and a chat window.
-It does so once. A package you remove afterwards stays removed.]]
+title = "The map and the interface for NannyMUD in one go"
+description = [[# NannyMUD-UI
+
+Installs the two packages for [NannyMUD](https://nannymud.lysator.liu.se/):
+
+- **ElrohirMapper**, which draws the map as you explore.
+- **NannyBasics**, which adds gauges, a score card, chat, and party and guild panes.
+
+It installs each of them once, if it is missing. One you remove afterwards stays removed; install
+NannyMUD-UI again to get it back. The two look for new versions of themselves, and NannyMUD-UI can
+be removed once they are in.
+
+[Source](https://github.com/NannyMUD/NannyMUD-mudlet/tree/main/launcher), MIT licence.]]
+icon = "NannyMUD-UI.png"
 version = "1.0.0"
 author = "Elrohir"

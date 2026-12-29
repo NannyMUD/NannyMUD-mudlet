@@ -110,10 +110,45 @@ m = re.search(r'^N\.VERSION = "([^"]+)"', body, re.M)
 if not m:
     sys.exit('build: no N.VERSION = "..." line in nannybasics.lua')
 config = '''mpackage = "NannyBasics"
-title = "NannyBasics: gauges, score card, party, guild and chat panes for NannyMUD"
-description = [[Draws NannyMUD's GMCP data: HP/SP and foe gauges, a score card, your party, your
-guild, and a tabbed chat window. Shares one layout with the ElrohirMapper map. Type `nanny` once
-installed, and `nanny update` to get a newer version.]]
+title = "A complete interface for NannyMUD: gauges, chat, party and guild panes"
+description = [[# NannyBasics
+
+A complete interface for [NannyMUD](https://nannymud.lysator.liu.se/), drawn from the game's own
+data. Install it and log in; there is nothing to set up.
+
+## What you see
+
+- **Gauges** for your health and spell points, and for the foe you are fighting. The health bar
+  pulses as you run low.
+- **Score card:** the way to your next level, experience per hour, gold, stats, and how toxic, full
+  and loaded you are.
+- **Chat** with a tab for each channel and for tells. Drag a tab out and it becomes a pane of its
+  own. Each has an input line that talks where you are looking.
+- **Party pane** with everyone's health and spell points, and who leads and who is elsewhere.
+- **Guild panes** for Strigoi, druids, alchemists and vampires, and a card where each cooldown fills
+  up as it recharges. The game does not say how long they last, so NannyBasics learns it.
+
+## Handy things
+
+- **Click to act.** Exits in the text are links, and so are monsters in the game's xml mode, with a
+  menu you choose.
+- **Tab completes** the names in what you just looked at.
+- **Your colours** on the game's text, sounds or a flash for what matters to you, and a filter for
+  what does not.
+- **Two characters at once:** a small pane shows what happens to the other one, with its health.
+
+## Layout
+
+Every pane can be dragged, stacked, resized or closed, and stays where you put it. With
+**ElrohirMapper** installed, the map sits in the same layout.
+
+---
+
+`nanny help` lists every command, `nanny settings` opens the choices, and `nanny update` gets the
+newest version.
+
+[Source and manual](https://github.com/NannyMUD/NannyMUD-mudlet/tree/main/basics), MIT licence.]]
+icon = "NannyBasics.png"
 version = "%s"
 author = "Elrohir"
 created = "%s"
@@ -123,6 +158,8 @@ with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
     z.write(os.path.join(here, 'LICENSE'), 'LICENSE')
+    # where Mudlet and its package site look for it
+    z.write(os.path.join(here, 'icon.png'), '.mudlet/Icon/NannyBasics.png')
     # the banner clock's and the spells' pictures; Mudlet unpacks them under <profile>/NannyBasics/
     for sub in ('clock', 'spells', 'panes'):
         art = os.path.join(here, 'art', sub)

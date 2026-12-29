@@ -16,7 +16,7 @@ beside the text, and can be dragged around and resized.
 
 Download the packages from the newest
 [release](https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest) and drag them onto the
-Mudlet window together. Each folder's README says what to switch on in the game.
+Mudlet window together.
 
 Shortly after Mudlet starts, the packages look once for the newest version and tell you when yours
 is older. `mapupdate` or `nanny update` then installs it: either one updates both

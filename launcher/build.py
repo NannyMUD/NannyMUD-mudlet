@@ -38,4 +38,6 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', read('config.lua').rstrip('\n') + '\ncreated = "%s"\n' % made)
     z.writestr('NannyMUD-UI.xml', xml)
     z.write(os.path.join(here, 'LICENSE'), 'LICENSE')
+    # where Mudlet and its package site look for it
+    z.write(os.path.join(here, 'icon.png'), '.mudlet/Icon/NannyMUD-UI.png')
 print('build: %s (%.1f kB)' % (out, os.path.getsize(out) / 1024.0))

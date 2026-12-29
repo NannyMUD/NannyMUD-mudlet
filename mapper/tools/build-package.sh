@@ -69,6 +69,8 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         if f == 'config.lua':
             continue
         z.write(os.path.join(root, f), f.replace(os.sep, '/'))
+    # where Mudlet and its package site look for it
+    z.write(os.path.join(root, 'icon.png'), '.mudlet/Icon/ElrohirMapper.png')
 
 # Read the archive back and prove every listed module is in it. The line-wise parse
 # this replaced silently shipped 2 of 14 modules and still produced a valid zip.

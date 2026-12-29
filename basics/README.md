@@ -54,8 +54,7 @@ yours is older. It looks in Mudlet's package repository, and in this project's n
 as long as NannyBasics is not listed there. Type `nanny update`: it downloads the new package and swaps it in, and the map too if you have it.
 If the download fails nothing is changed. Your layout is kept.
 
-Then, in the game, switch on what you want: [In the game](#in-the-game) lists the toggles, and
-each one is remembered when you log in again.
+There is nothing to switch on in the game: it sends the data to any client that asks for it.
 
 ## Layout
 
