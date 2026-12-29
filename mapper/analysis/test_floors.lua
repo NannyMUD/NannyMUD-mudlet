@@ -288,6 +288,14 @@ for i = 21, 24 do area[i] = "b" end
 redraw()
 tag = seen(0)
 check("below and above, as drawn", tag == "a below|b above", tag)
+-- the one above is lighter than its area, the one below has the area's own colour
+local shade = {}
+for id, d in pairs(drawn) do
+  if id:find(":levels:", 1, true) and not id:find(":tag", 1, true) and d.z == 0 then shade[d.tooltip] = d.shapes[1].color end
+end
+local own, up, down = elro.regions.colors[1], shade["b above"], shade["a below"]
+check("above is lighter", up[1] > own.b[1] and up[2] > own.b[2] and up[3] > own.b[3], table.concat(up, ","))
+check("below keeps the colour", down[1] == own.a[1] and down[2] == own.a[2] and down[3] == own.a[3], table.concat(down, ","))
 
 print(fails == 0 and "all passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

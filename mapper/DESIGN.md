@@ -1291,7 +1291,7 @@ change only where two alike come to touch, and then the smaller one's, since the
 ### Outlines of the levels above and below (regions.lua `ghosts`)
 
 Mudlet's rings for other levels do not say whose they are. With `maplevels` on every level gets the
-outlines of the areas one up and one down, dashed and faint, under everything else. A piece under its
+outlines of the areas one up and one down, dashed and faint, under everything else. One above has the light shade of a patch one up, since light means up here. A piece under its
 own area has one too: without it, half a floor shows as loose rings. Only the largest piece of an area gets
 a name, and names go last so the viewed level's own have first pick of the room. Mudlet has no call to
 change the level alone, so a click on the name centres the view on a room there. The

@@ -509,6 +509,13 @@ local function side(f, here, dz)
   return f.level == 0 and "main floor" or elro.floors.tag(f.level)
 end
 
+-- the colour of a piece drawn from another level: light for one above, as a patch one up has, else the
+-- area's own. Returns the colour, and whether it is above
+function R.faint_color(where, c)
+  local up = where == "above" or where:find(" up$") ~= nil
+  return up and select(2, elro.floors.paint(1, c)) or c, up
+end
+
 -- `cells`: [area][level] = its cells, `floors`: the floors there. Returns the outlines to draw, and the pieces that want a tag
 local function ghosts(names, cells, floors)
   local out, tags, levels = {}, {}, {}
@@ -703,10 +710,11 @@ function outline(aid, rooms)
   local shapes = {}
   for i, g in ipairs(faint) do
     tick()
-    local c, after = R.colors[aid][g.area], faint[i + 1]
+    local after = faint[i + 1]
+    local c, up = R.faint_color(g.where, R.colors[aid][g.area])
     for _, pts in ipairs(R.loops(g.set)) do
       shapes[#shapes + 1] = { points = pts, closed = true, under = true, radius = R.RADIUS,
-        fill = { c[1], c[2], c[3], 14 }, color = { c[1], c[2], c[3], 110 }, width = 0.04, dash = true }
+        fill = { c[1], c[2], c[3], up and 30 or 14 }, color = { c[1], c[2], c[3], up and 140 or 110 }, width = 0.04, dash = true }
     end
     if not after or after.area ~= g.area or after.z ~= g.z or after.dz ~= g.dz or after.where ~= g.where then
       n = n + 1
@@ -727,7 +735,7 @@ function outline(aid, rooms)
   -- their tags last, on what room the names left
   for i, g in ipairs(tags) do
     tick()
-    local text, c = whose(g), R.colors[aid][g.area]
+    local text, c = whose(g), R.faint_color(g.where, R.colors[aid][g.area])
     taken[g.z], busy[g.z] = taken[g.z] or {}, busy[g.z] or {}
     local x, y, w = R.label_spot(g.set, text, taken[g.z], busy[g.z], true)
     if x then
