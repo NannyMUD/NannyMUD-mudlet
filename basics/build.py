@@ -113,7 +113,7 @@ config = '''mpackage = "NannyBasics"
 title = "A complete interface for NannyMUD: gauges, chat, party and guild panes"
 description = [[# NannyBasics
 
-A complete interface for [NannyMUD](https://nannymud.lysator.liu.se/), drawn from the game's own
+A complete interface for [NannyMUD](https://nanny.thorn.vip/), drawn from the game's own
 data. Install it and log in; there is nothing to set up.
 
 ## What you see

@@ -1,6 +1,6 @@
 # NannyMUD-mudlet
 
-[Mudlet](https://www.mudlet.org/) packages for [NannyMUD](https://nannymud.lysator.liu.se/).
+[Mudlet](https://www.mudlet.org/) packages for [NannyMUD](https://nanny.thorn.vip/).
 
 | Folder | Package | What it does |
 |---|---|---|

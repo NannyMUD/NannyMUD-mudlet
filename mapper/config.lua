@@ -2,7 +2,7 @@ mpackage = "ElrohirMapper"
 title = "A map of NannyMUD that lays itself out as you walk"
 description = [[# ElrohirMapper
 
-A map of [NannyMUD](https://nannymud.lysator.liu.se/) that draws itself while you walk, and works
+A map of [NannyMUD](https://nanny.thorn.vip/) that draws itself while you walk, and works
 out where everything goes. Install it and take a step; there is nothing to set up.
 
 ## The layout engine

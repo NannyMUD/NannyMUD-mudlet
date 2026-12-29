@@ -1,6 +1,6 @@
 # ElrohirMapper
 
-Client-side automap for [NannyMUD](https://nannymud.lysator.liu.se/). A Mudlet package that
+Client-side automap for [NannyMUD](https://nanny.thorn.vip/). A Mudlet package that
 computes each area's layout in Lua from the game's map data, sent over GMCP or as one `!NMAP`
 line per move.
 

@@ -2,7 +2,7 @@ mpackage = "NannyMUD-UI"
 title = "The map and the interface for NannyMUD in one go"
 description = [[# NannyMUD-UI
 
-Installs the two packages for [NannyMUD](https://nannymud.lysator.liu.se/):
+Installs the two packages for [NannyMUD](https://nanny.thorn.vip/):
 
 - **ElrohirMapper**, which draws the map as you explore.
 - **NannyBasics**, which adds gauges, a score card, chat, and party and guild panes.

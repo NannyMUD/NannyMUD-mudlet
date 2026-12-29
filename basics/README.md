@@ -1,6 +1,6 @@
 # NannyBasics
 
-A small Mudlet package for [NannyMUD](https://nannymud.lysator.liu.se/) that draws the
+A small Mudlet package for [NannyMUD](https://nanny.thorn.vip/) that draws the
 game's GMCP data: health and spell-point gauges, your current foe, a score card, your party,
 your guild, and channel messages in a tabbed window. Separate from the map; install both if
 you want both, and they share one layout.
