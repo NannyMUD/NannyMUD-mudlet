@@ -214,6 +214,44 @@ elro.current = 1
 late(4971, "none")
 eq(#elro.hidden, 0, "with nothing said nothing is noted")
 eq(elro.hidWhy[1]:find("names the room left", 1, true) ~= nil, true, "...and it says why")
+-- so can a thing touched or drunk
+local function noted() return elro.hidden[1] and table.concat(elro.hidden[1].cmds, ",") end
+elro.current = 1
+elro.sent_push("touch diamond") ; elro.on_prompt()
+late(4980, "none")
+eq(noted(), "touch diamond", "what was done is the way, long after its prompt")
+eq(elro.comes_late(1, 4980, "touch diamond"), true, "...and known to come late")
+eq(elro.comes_late(1, 4980, "north"), false, "...but a step never does")
+eq(elro.comes_late(1, 4981, "touch diamond"), false, "...nor the same command to another room")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("drink drop") ; late(4982, "none") ; elro.sentQ = {}
+eq(noted(), "drink drop", "also when its prompt has not come yet")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("say help") ; elro.on_prompt() ; elro.sent_push("touch lamp") ; elro.on_prompt()
+late(4983, "none")
+eq(noted(), "say help", "talk goes before other doings")
+elro.hidden = {} ; elro.current = 1
+elro.sent_push("touch lamp") ; elro.on_prompt()
+elro.hidDid.at = elro.hidDid.at - elro.hidSaidMs - 1
+late(4984, "none")
+eq(#elro.hidden, 0, "what was done long ago is no way")
+elro.current = 1
+elro.sent_push("look lamp") ; elro.on_prompt() ; elro.sent_push("north") ; elro.on_prompt()
+late(4985, "none")
+eq(#elro.hidden, 0, "nor is looking, nor a step that led nowhere")
+elro.current = 1 ; elro.hidLive = false
+elro.sent_push("password") ; elro.on_prompt()
+late(4986, "none")
+eq(#elro.hidden, 0, "nor what was typed at the login")
+do
+  local f = elro.follow
+  elro.follow = setmetatable({ leader = function() return "Bob" end, taken = function() return false end }, { __index = f })
+  elro.current = 1
+  elro.sent_push("touch lamp") ; elro.on_prompt()
+  late(4987, "none")
+  eq(#elro.hidden, 0, "nor what a follower did")
+  elro.follow = f
+end
 local lead = elro.follow
 elro.follow = setmetatable({ taken = function() return true end }, { __index = lead })
 elro.current = 1

@@ -5009,7 +5009,7 @@ if type(registerAnonymousEventHandler) == "function" then
       pcall(killAnonymousEventHandler, elro[key])
     end
     elro[key] = registerAnonymousEventHandler(ev, function()
-      elro.sentQ = {} ; elro.hidSent = {} ; elro.hidLive = false ; elro.hidOff = 0 ; elro.hidSaid = nil
+      elro.sentQ = {} ; elro.hidSent = {} ; elro.hidLive = false ; elro.hidOff = 0 ; elro.hidSaid = nil ; elro.hidDid = nil
       if elro.coins then elro.coins.walk = nil end
     end)
   end
@@ -5400,8 +5400,8 @@ function elro.nmp_room(f)
   -- sent off a moment after the command: the game names the room left, but no command. A follower is
   -- moved the same way by its leader.
   local unnamed = f.dir == nil or f.dir == "" or f.dir == "none"
-  elro.hid_said((from or 0) == 0 or via ~= nil or unnamed and from == elro.current
-    and not (elro.follow and elro.follow.taken and elro.follow.taken(from, id)), via and sent and sent.hid)
+  local late = unnamed and from == elro.current and not (elro.follow and elro.follow.taken and elro.follow.taken(from, id))
+  elro.hid_said((from or 0) == 0 or via ~= nil or late, via and sent and sent.hid)
   -- Strict mode: a known room reported under another area is a garbled line;
   -- the ids are digits and survive, the area is letters and may not.
   if id > 0 and elro.strict_on() and roomExists(id) then
@@ -5431,7 +5431,7 @@ function elro.nmp_room(f)
     elro.hid_via(was, via, id, sent, recording)
   else
     if elro.follow then elro.follow.adopt(was, id) end
-    elro.hid_note(was, id, from, recording)
+    elro.hid_note(was, id, from, recording, late)
   end
   if elro.follow then
     elro.follow.moved(id, from, f.dir, live and was or nil, sent ~= nil and elro.as_dir(sent.cmd) == elro.as_dir(f.dir or ""))
@@ -6289,15 +6289,46 @@ function elro.last_cmd(from, to)
   return way[#way] or ""
 end
 
--- Someone spoken to can send the player away a moment later, long after the prompt: the last thing said in
--- this room is the way to a room that nothing else explains.
+-- Ways that move the player a moment after the prompt, kept with the map as "<from>:<to>" lines.
+local function late_ways()
+  if not elro.lateWays then
+    elro.lateWays = {}
+    local ok, s = false, nil
+    if type(getMapUserData) == "function" then ok, s = pcall(getMapUserData, "elro.late") end
+    for k in ((ok and type(s) == "string") and s or ""):gmatch("[^\n]+") do elro.lateWays[k] = true end
+  end
+  return elro.lateWays
+end
+
+function elro.late_mark(from, to)
+  local w, key = late_ways(), from .. ":" .. to
+  if w[key] then return end
+  w[key] = true
+  local t = {}
+  for k in pairs(w) do t[#t + 1] = k end
+  table.sort(t)
+  if type(setMapUserData) == "function" then pcall(setMapUserData, "elro.late", table.concat(t, "\n")) end
+end
+
+-- does `cmd`, the last of the way from one room to another, move the player only later?
+function elro.comes_late(from, to, cmd)
+  if not cmd or cmd == "" then return false end
+  return elro.is_said(cmd) or not elro.dirNum[elro.as_dir(cmd)] and late_ways()[(from or 0) .. ":" .. (to or 0)] == true
+end
+
+-- Someone spoken to, or a thing touched or drunk, can send the player away a moment later, long after the
+-- prompt: the last thing said in this room, else the last thing done, is the way to a room that nothing
+-- else explains. A follower's own doings do not count: its leader may have moved it.
 elro.hidSaidMs = 15000
 -- `step`: the command that led on from a room the game did not report, a dark one.
 function elro.hid_said(jump, step)
-  local s = elro.hidSaid
-  elro.hidSaid = nil
+  local s, d = elro.hidSaid, elro.hidDid
+  elro.hidSaid, elro.hidDid = nil, nil
+  local function fresh(x) return x and x.from == elro.current and elro.now_ms() - x.at <= elro.hidSaidMs end
+  if not fresh(s) and fresh(d) and elro.hidLive and not (elro.follow and elro.follow.leader and elro.follow.leader()) then s = d end
   local ago = s and elro.now_ms() - s.at
-  elro.hidTalk = s and string.format("spoke %.1f s before in %s", ago / 1000, tostring(s.from)) or "nothing said"
+  elro.hidTalk = s and string.format("%s %.1f s before in %s", s == d and "did something" or "spoke", ago / 1000, tostring(s.from))
+    or "nothing said or done"
   local q = elro.hidSent
   if jump and s and (#q == 0 or #q == 1 and q[1] == step) and s.from == elro.current and ago <= elro.hidSaidMs then
     table.insert(q, 1, { cmd = s.cmd, moved = true, said = true })
@@ -6319,6 +6350,7 @@ function elro.hid_sent(text)
   local verb = text:match("^(%S+)")
   if elro.is_said(text) then elro.hidSaid = { cmd = text, from = elro.current, at = elro.now_ms() } end
   if text == "" or text:find("^'") or elro.HID_SKIP[(verb or ""):lower()] then return nil end
+  if not elro.dirNum[elro.as_dir(text)] then elro.hidDid = { cmd = text, from = elro.current, at = elro.now_ms() } end
   local s, e = elro.hidSent, { cmd = text }
   s[#s + 1] = e
   if #s > elro.routeMax + 1 then table.remove(s, 1) end
@@ -6388,14 +6420,15 @@ local function hid_linked(a, b)
   return elro.has_special(a, b)
 end
 
-function elro.hid_note(was, id, from, recording)
+-- `late`: the game named the room left, but no command, and no leader did it
+function elro.hid_note(was, id, from, recording, late)
   local cmds, off = {}, elro.hidOff or 0
   local said = elro.hidSent[1] and elro.hidSent[1].said
   for _, e in ipairs(elro.hidSent) do cmds[#cmds + 1] = e.cmd end
   elro.hidSent, elro.hidOff = {}, 0
   local first = not elro.hidLive
   elro.hidLive = true
-  if from and from ~= 0 and not said then
+  if from and from ~= 0 and not said and not (late and #cmds > 0) then
     if not elro.dirNum[elro.as_dir((elro.hidRaw or ""):match("by (%S+)$") or "")] then
       elro.hid_why(was, id, #cmds, "the game names the room left")
     end
@@ -6408,6 +6441,7 @@ function elro.hid_note(was, id, from, recording)
     or #cmds > cap and "too many commands" or hid_linked(was, id) and "linked already"
     or elro.hid_blocks()[hid_key(was, cmds)] and "blocked"
   elro.hid_why(was, id, #cmds, no or "noted")
+  if (said or late) and (not no or no == "linked already") then elro.late_mark(was, id) end
   if not no then elro.hid_add(was, id, cmds) end
 end
 
@@ -6750,7 +6784,7 @@ function elro.walk_steps(dirs, path, from)
 end
 
 -- the steps of a walk, all at once but for those past an exit where followers need a moment (follow.lua)
--- and those past a spoken one, which moves the player when the one spoken to gets to it
+-- and those past one that moves the player only later, such as a word to someone
 function elro.walk_send(steps)
   local held = elro.walkHeld
   if held then
@@ -6761,7 +6795,7 @@ function elro.walk_send(steps)
     for _, cmd in ipairs(st.cmds) do send(cmd, false) end
     elro.walkSentN = elro.sentN
     if i < #steps and elro.follow and (elro.follow.waits(st.from, st.to)
-       or st.to and elro.is_said(st.cmds[#st.cmds])) then
+       or st.to and elro.comes_late(st.from, st.to, st.cmds[#st.cmds])) then
       local rest = {}
       for k = i + 1, #steps do rest[#rest + 1] = steps[k] end
       elro.walkHeld = { step = st, to = st.to, steps = rest }

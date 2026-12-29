@@ -182,9 +182,9 @@ local function landed(id, dir, jumped, was)
     cmd = table.concat(s.cmds, ", ")
     -- of several commands, the one that moved us need not be the last
     F.own = jumped
-    -- one spoken to moves us later, and the game then names no command
+    -- one that moves us later: the game then names no command
     for _, c in ipairs(s.cmds) do
-      F.own = F.own or elro.as_dir(c) == elro.as_dir(dir or "") or (dir or "none") == "none" and elro.is_said(c)
+      F.own = F.own or elro.as_dir(c) == elro.as_dir(dir or "") or (dir or "none") == "none" and elro.comes_late(s.from, id, c)
     end
   end
   F.at = elro.now_ms()
@@ -250,7 +250,8 @@ function F.taken(from, to)
   return not l or not same(l.leader, F.leader()) or l.compass and l.from == from and l.to == to
 end
 
-function F.heard(leader, from, to, cmds, compass)
+function F.heard(leader, from, to, cmds, compass, late)
+  if late == true and same(F.leader(), leader) then elro.late_mark(from, to) end
   if same(F.leader(), leader) then
     F.led = { leader = leader, from = from, to = to, compass = compass }
     -- brought here before we heard of it, just after talk
@@ -279,7 +280,8 @@ local function told(from, to, compass, dir)
   if not me or not from or from == to then return end
   if elro.smap == nil then elro.load_smap() end
   local cmds = elro.smap[from .. ":" .. to] or compass and dir
-  if cmds then tell("elroMoved", me, from, to, cmds, compass) end
+  local late = not compass and elro.comes_late(from, to, elro.last_cmd(from, to))
+  if cmds then tell("elroMoved", me, from, to, cmds, compass, late) end
 end
 
 -- each room this character enters, from `was`. The game's `from` is 0 for a jump, which counts when the
@@ -294,7 +296,7 @@ function F.moved(id, from, dir, was, sent)
     local compass = elro.dirNum[elro.as_dir(dir or "")] ~= nil
     if (dir or "none") ~= "none" then
       if sent or not compass then told(from, id, compass, dir) end
-    elseif not F.leader() and elro.is_said(elro.last_cmd(from, id)) then told(from, id, false) end
+    elseif not F.leader() and elro.comes_late(from, id, elro.last_cmd(from, id)) then told(from, id, false) end
   end
   if F.on() then landed(id, dir, jumped, was) end
 end
@@ -428,8 +430,8 @@ end
 if type(registerAnonymousEventHandler) == "function" then
   for _, h in pairs(F.handlers or {}) do pcall(killAnonymousEventHandler, h) end
   F.handlers = {
-    registerAnonymousEventHandler("elroMoved", function(_, leader, from, to, cmds, compass)
-      F.heard(leader, tonumber(from), tonumber(to), tostring(cmds), compass == true)
+    registerAnonymousEventHandler("elroMoved", function(_, leader, from, to, cmds, compass, late)
+      F.heard(leader, tonumber(from), tonumber(to), tostring(cmds), compass == true, late)
     end),
     registerAnonymousEventHandler("elroFollowAt", function(_, name, leader, room)
       F.with[name] = leader ~= "" and { leader = leader, room = tonumber(room), at = elro.now_ms() } or nil

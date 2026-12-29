@@ -225,6 +225,12 @@ leader's mapper tells of its steps; a leader played elsewhere cannot, so such a 
 same jump of the leader's is passed on once its way is kept, so the follower says it too. A walk
 stops after a spoken step until the room has come: its later steps would be walked in the old room.
 
+Other commands can be as slow (`touch diamond`, `drink drop`). The last one sent in the room is kept in the
+same way and comes after talk, since scripts send commands all the time and seldom speak. It is not used at
+the login, where it may be a password, nor for a follower, who may have been moved by its leader. Talk can be told by its
+words; these cannot, so such a way is marked as late with the map (`elro.late`) when the game reports
+it, and the leader's mapper passes the mark on. Walks and followers ask `comes_late` for both kinds.
+
 **Compact prompts (2026-10-02).** Since the driver sends GA, Mudlet ends the line
 at every prompt, so a speedwalk or a multi-command alias prints one prompt line per
 command where the prompts used to run into the next output. The client already
