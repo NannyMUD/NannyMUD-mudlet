@@ -1300,6 +1300,12 @@ is drawn under them may lie between the two. Then neither "above" nor "below" is
 so it has the tag its patch would have ("2 down"), to compare with the tags on this one. It does not follow
 the player, since that would draw the map again at each stair. All an area has on one level is one picture for each such name: a large map had 87 of these, and a round's time goes by how many labels it makes.
 
+### Dashes (mapdraw.lua `dashes`)
+
+A dashed line is written as one path of separate short lines. Mudlet may refuse an SVG with `stroke-dasharray`,
+since a map from elsewhere could hold one that takes minutes to draw, and then the label is a fixed picture that
+blurs when zoomed. It also refuses by length, 256 kB: the longest borders of a large real map come to 44.
+
 ### Drawing rounds (core.lua `start_round`, mapdraw.lua `M.begin` / `M.commit`)
 
 Borders, patches and boxes of a map are one round. Known steps cost under a millisecond, but a round after

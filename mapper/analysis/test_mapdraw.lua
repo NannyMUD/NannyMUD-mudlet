@@ -78,8 +78,10 @@ check("viewBox in hundredths of a room", doc:find('viewBox="0 0 319 219"', 1, tr
 check("font size in hundredths of a room", doc:find('font-size="41.558"', 1, true) ~= nil, doc:match('font%-size="[^"]*"'))
 check("rounded corners as curves", select(2, doc:gsub(" Q", "")) == 4)
 check("fill and its opacity", doc:find('fill="rgb(10,20,30)" fill-opacity="0.2"', 1, true) ~= nil)
-check("a line has no fill", doc:find('<polyline points="107,112 7,212" fill="none"', 1, true) ~= nil)
-check("dashes scale with the line", doc:find('stroke-dasharray="20 10"', 1, true) ~= nil)
+check("a line has no fill", M.svg({ { points = { 0, 0, -1, -1 }, width = 0.05 } }):find('<polyline points="107,7 7,107" fill="none"', 1, true) ~= nil)
+local path = doc:match('<path d="(m[^"]*)" fill="none" stroke="rgb%(1,2,3%)"')
+check("no dash style, which Mudlet refuses", not doc:find("dasharray", 1, true))
+check("dashes scale with the line: 20 on, 10 off", path and path:find("^m107 112l%-14.1 14.1m%-7.1 7.1l") ~= nil, path)
 check("text escaped", doc:find(">A &amp; &lt;B&gt;</text>", 1, true) ~= nil)
 check("no shapes, no document", M.svg({}) == nil)
 

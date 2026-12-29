@@ -49,8 +49,9 @@ local function escape(s)
   return (clean(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
 
--- a closed loop with its corners rounded by up to r, as path data; to(x, y) gives the picture's coordinates
-local function rounded(pts, r, to)
+-- the corners of a closed loop, rounded by up to r: where each curve starts, bends to and ends.
+-- to(x, y) gives the picture's coordinates
+local function corners(pts, r, to)
   local n = #pts / 2
   local function v(i)
     i = (i - 1) % n + 1
@@ -66,10 +67,63 @@ local function rounded(pts, r, to)
     local ax, ay = to(x + (px - x) / math.max(l1, 1e-9) * rr, y + (py - y) / math.max(l1, 1e-9) * rr)
     local bx, by = to(x + (nx - x) / math.max(l2, 1e-9) * rr, y + (ny - y) / math.max(l2, 1e-9) * rr)
     local cx, cy = to(x, y)
-    d[#d + 1] = (i == 1 and "M" or "L") .. num(ax) .. " " .. num(ay)
-    d[#d + 1] = "Q" .. num(cx) .. " " .. num(cy) .. " " .. num(bx) .. " " .. num(by)
+    d[i] = { ax, ay, cx, cy, bx, by }
+  end
+  return d
+end
+
+local function rounded(loop)
+  local d = {}
+  for i, c in ipairs(loop) do
+    d[#d + 1] = (i == 1 and "M" or "L") .. num(c[1]) .. " " .. num(c[2])
+    d[#d + 1] = "Q" .. num(c[3]) .. " " .. num(c[4]) .. " " .. num(c[5]) .. " " .. num(c[6])
   end
   return table.concat(d, " ") .. " Z"
+end
+
+-- the same loop as points, its curves in short straight steps
+local function flat(loop)
+  local out = {}
+  for _, c in ipairs(loop) do
+    for i = 0, 8 do
+      local t = i / 8
+      local a, b, e = (1 - t) ^ 2, 2 * t * (1 - t), t ^ 2
+      out[#out + 1] = a * c[1] + b * c[3] + e * c[5]
+      out[#out + 1] = a * c[2] + b * c[4] + e * c[6]
+    end
+  end
+  out[#out + 1], out[#out + 2] = out[1], out[2]
+  return out
+end
+
+-- a line through points as path data of separate dashes: Mudlet keeps no SVG that has stroke-dasharray.
+-- In steps from point to point, since a large map's borders are thousands of dashes
+local function dashes(pts, on, off)
+  local out, px, py = {}, 0, 0
+  local function go(draw, x, y)
+    x, y = math.floor(x * 10 + 0.5), math.floor(y * 10 + 0.5)
+    local dx, dy = x - px, y - py
+    px, py = x, y
+    if not draw then out[#out + 1] = "m" .. num(dx / 10) .. " " .. num(dy / 10)
+    elseif dx ~= 0 and dy ~= 0 then out[#out + 1] = "l" .. num(dx / 10) .. " " .. num(dy / 10)
+    elseif dx ~= 0 then out[#out + 1] = "h" .. num(dx / 10)
+    elseif dy ~= 0 then out[#out + 1] = "v" .. num(dy / 10) end
+  end
+  local draw, left = true, on
+  go(false, pts[1], pts[2])
+  for i = 3, #pts - 1, 2 do
+    local x, y, x2, y2 = pts[i - 2], pts[i - 1], pts[i], pts[i + 1]
+    local len, at = math.sqrt((x2 - x) ^ 2 + (y2 - y) ^ 2), 0
+    while at + left <= len and len > 0 do
+      at = at + left
+      go(draw, x + (x2 - x) * at / len, y + (y2 - y) * at / len)
+      draw = not draw
+      left = draw and on or off
+    end
+    left = left - (len - at)
+    if draw then go(true, x2, y2) end
+  end
+  return table.concat(out)
 end
 
 -- what the shapes take up on the map, strokes included: left, right, bottom, top
@@ -115,19 +169,26 @@ function M.svg(shapes, bounds)
     local width = (s.width or 0.05) * U
     local stroke, strokeOpacity = paint(width > 0 and s.color or nil)
     local fill, fillOpacity = paint(s.closed and s.fill or nil)
-    local style = string.format('fill="%s" fill-opacity="%s" stroke="%s" stroke-opacity="%s" stroke-width="%s" stroke-linejoin="round"',
-      fill, num(fillOpacity), stroke, num(strokeOpacity), num(width))
-    if s.dots then style = style .. string.format(' stroke-dasharray="%s %s"', num(width), num(2 * width))
-    elseif s.dash then style = style .. string.format(' stroke-dasharray="%s %s"', num(4 * width), num(2 * width)) end
+    local broken = (s.dots or s.dash) and width > 0
+    local inside = string.format('fill="%s" fill-opacity="%s"', fill, num(fillOpacity))
+    local line = string.format('stroke="%s" stroke-opacity="%s" stroke-width="%s" stroke-linejoin="round"', stroke, num(strokeOpacity), num(width))
+    local pts
     if s.closed then
-      out[#out + 1] = string.format('<path d="%s" %s/>', rounded(s.points, s.radius or 0, to), style)
+      local loop = corners(s.points, s.radius or 0, to)
+      if not broken then out[#out + 1] = string.format('<path d="%s" %s %s/>', rounded(loop), inside, line)
+      elseif fill ~= "none" then out[#out + 1] = string.format('<path d="%s" %s/>', rounded(loop), inside) end
+      pts = broken and flat(loop)
     else
-      local p = {}
-      for i = 1, #s.points - 1, 2 do
-        local x, y = to(s.points[i], s.points[i + 1])
-        p[#p + 1] = num(x) .. "," .. num(y)
+      pts = {}
+      for i = 1, #s.points - 1, 2 do pts[i], pts[i + 1] = to(s.points[i], s.points[i + 1]) end
+      if not broken then
+        local p = {}
+        for i = 1, #pts, 2 do p[#p + 1] = num(pts[i]) .. "," .. num(pts[i + 1]) end
+        out[#out + 1] = string.format('<polyline points="%s" %s %s/>', table.concat(p, " "), inside, line)
       end
-      out[#out + 1] = string.format('<polyline points="%s" %s/>', table.concat(p, " "), style)
+    end
+    if broken and stroke ~= "none" then
+      out[#out + 1] = string.format('<path d="%s" fill="none" %s/>', dashes(pts, (s.dots and 1 or 4) * width, 2 * width), line)
     end
     if s.text and s.text ~= "" then
       -- as large as the shape's height allows, shrunk to its width
