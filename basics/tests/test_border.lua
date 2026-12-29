@@ -291,4 +291,27 @@ check(not B.is_closed("nanny:party") and B.where("nanny:party") == "c1", "reset 
 B.open("nanny:status")
 check(B.where("nanny:status") == "c1", "the pane menu opens a shut pane in its default cell")
 
+-- the window's height is put right after the last resize event, with no event for it
+local timers = {}
+function tempTimer(_, f) timers[#timers + 1] = f ; return #timers end
+function killTimer(i) timers[i] = nil end
+local function settle() local t = timers ; timers = {} for _, f in pairs(t) do f() end end
+B.slot("nanny:foot", { cell="bottom", cross=56, cb=cb, order=1 })
+H = H + 31
+B.resized()
+local tall = B.byId["nanny:foot"].y
+H = H - 31
+B.resized() ; H = H + 31 ; B.resized() ; H = H - 31
+settle()
+check(B.byId["nanny:foot"].y == tall - 31, "a height put right without an event: laid out again")
+check(onscreen(), "...and everything is on the screen")
+local applied, apply = 0, B.apply
+B.apply = function() applied = applied + 1 return apply() end
+B.resized() ; settle()
+check(applied == 1, "the same height: laid out once")
+B.apply = apply
+B._resizeH = 1
+B.resized() ; B.vacate("")
+check(B._settleT == nil, "all taken out: no look is left")
+
 print(fails == 0 and "ALL PASS" or (fails .. " FAILED"))

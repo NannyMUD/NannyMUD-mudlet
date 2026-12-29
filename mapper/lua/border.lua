@@ -21,7 +21,7 @@
 -- A slot's spec may also carry menu (extra right-click items) and on_drop. Raise REV with every
 -- change; a break needs a new global name.
 
-local REV = 10
+local REV = 11
 MudletBorders = MudletBorders or {}
 local B = MudletBorders
 if (B.REV or 0) > REV then return B end
@@ -471,6 +471,7 @@ function B.apply()
     return
   end
   normalize()
+  B._laidW, B._laidH = win_size()
   for _, edge in ipairs(EDGES) do
     local v = edge_reserve(edge)
     if B.last[edge] ~= v and type(set[edge]) == "function" and pcall(set[edge], v) then
@@ -980,6 +981,7 @@ function B.vacate(prefix)
   if next(B.slots) == nil and B._resizeH then
     pcall(killAnonymousEventHandler, B._resizeH)
     B._resizeH = nil
+    if B._settleT then pcall(killTimer, B._settleT) ; B._settleT = nil end
   end
 end
 
@@ -1043,11 +1045,24 @@ function B.claim_screen(pkg)
   return true
 end
 
+-- Installing a package takes Mudlet's button bars away for a moment, and their height comes back
+-- after the last resize event: look once more when it is quiet.
+function B.resized()
+  B.apply()
+  if type(tempTimer) ~= "function" then return end
+  if B._settleT then pcall(killTimer, B._settleT) end
+  B._settleT = tempTimer(0.5, function()
+    B._settleT = nil
+    local w, h = win_size()
+    if not B._suspended and (w ~= B._laidW or h ~= B._laidH) then B.apply() end
+  end)
+end
+
 if type(registerAnonymousEventHandler) == "function" then
   if B._resizeH and type(killAnonymousEventHandler) == "function" then
     pcall(killAnonymousEventHandler, B._resizeH)
   end
-  B._resizeH = registerAnonymousEventHandler("sysWindowResizeEvent", function() B.apply() end)
+  B._resizeH = registerAnonymousEventHandler("sysWindowResizeEvent", function() B.resized() end)
 end
 
 return B

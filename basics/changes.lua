@@ -6,6 +6,7 @@ NannyBasics = NannyBasics or {}
 NannyBasics.CHANGES = {
   { version = "next", items = {
     { "'nanny update' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page.", "nanny help update" },
+    { "After an update, the panes no longer hang below the window for players with buttons of their own in Mudlet's toolbar.", nil },
     { "Removing NannyBasics in Mudlet's Package Manager removes its panes and gives their space back at once; they used to stay until a restart, and could leave an empty strip after it. Your settings are kept. 'nanny update' also checks that a download is whole before it takes the old version out.", nil },
     { "'nanny rot auto' and 'nanny tome probe' stop when the connection drops. They could go on at the login prompt.", nil },
     { "'nanny gmcp' and the help page about the game's toggles are gone: the game now sends its data to every client that asks, and this package does.", nil },
