@@ -68,6 +68,7 @@ end
 -- as <attacked>. A long one goes on in the next line, and only all of it says whether it missed.
 function P.xml_line(info)
   if not P.sendT then return end
+  if info.text:find("^[> ]*Class: '") then return end   -- the game's list of colours shows each in its own
   for i, s in ipairs(info.spans) do
     if s[3] == "attacked" then
       local half = info.carried.attacked and s[1] == 0 and P.half or {}
@@ -309,6 +310,17 @@ function P.send(text)
   raiseGlobalEvent("NannyPeekTyped", P.from, tostring(text or ""))
 end
 
+-- Alt+Shift+Enter: what is typed on the main line is done by the other character; with the main line
+-- empty, what is in the pane's (the key fires there too)
+function P.from_main()
+  if not P.shown then say("Alt+Shift+Enter sends to the character in the peek pane; 'nanny peek' opens it.") return end
+  if not P.from then say("no other profile is answering, so nothing was sent.") return end
+  local ok, s = pcall(getCmdLine)
+  if ok and s and s:find("%S") then pcall(clearCmdLine) return P.send(s) end
+  ok, s = pcall(getCmdLine, P.LINE)
+  if ok and s and s:find("%S") then P.send(s) end
+end
+
 local function ask_stop()
   if P.askT then pcall(killTimer, P.askT) end
   if P.showT then pcall(killTimer, P.showT) end
@@ -447,6 +459,11 @@ if type(registerAnonymousEventHandler) == "function" then
     if P.sendT and type(cmd) == "string" then P.sentCmds[cmd] = P.didAt end
   end)
   P.handlers[3] = registerAnonymousEventHandler("NannyPeekTyped", function(_, to, text) P.typed(to, text or "") end)
+end
+
+if P.key then pcall(killKey, P.key) ; P.key = nil end
+if type(tempKey) == "function" and type(mudlet) == "table" and mudlet.key and mudlet.keymodifier then
+  P.key = tempKey(mudlet.keymodifier.Alt + mudlet.keymodifier.Shift, mudlet.key.Return, function() N.peek.from_main() end)
 end
 
 N.verbs = N.verbs or {}

@@ -47,7 +47,12 @@ local function profile(name)
   e.NannyXml = { stack = {}, on_line = function(_, f) p.xml = f end }
   function e.expandAlias(s) p.did[#p.did + 1] = s end
   function e.send(s) p.did[#p.did + 1] = "send:" .. s end
-  function e.clearCmdLine() end
+  p.cmd = {}
+  function e.clearCmdLine(l) p.cmd[l or "main"] = "" end
+  function e.getCmdLine(l) return p.cmd[l or "main"] end
+  e.mudlet = { key = { Return = 13 }, keymodifier = { Alt = 8, Shift = 4 } }
+  function e.tempKey(mods, code, f) p.key = { mods = mods, code = code, f = f } return 1 end
+  function e.killKey() p.key = nil end
   p.did = {}
   local widget = setmetatable({}, { __index = function() return function() end end })
   local line = setmetatable({ setAction = function(_, f) p.type = f end }, { __index = function() return function() end end })
@@ -252,6 +257,8 @@ attack("The rat bites you hard.")
 eq(both("The rat bites Helper hard.", "7: The rat bites you hard."), "*7: The rat bites you hard.", "...with its tier in front")
 attack("The rat missed you.")
 eq(both("The rat missed Helper.", "The rat missed you."), "", "...a miss does not")
+attack("Class: 'attacked' ('attacked') boldgreen")
+eq(b.P.hurt["Class: 'attacked' ('attacked') boldgreen"], nil, "...nor the game's list of colours")
 run(20)
 eq(both("The rat scratches Helper.", "The rat scratches you."), "", "...nor the same words without an attack")
 attack("The hollow sentry of the northern road", false, true) ; attack("missed you.", true)
@@ -322,7 +329,26 @@ eq(a.shown[1], "*A small outpost.", "the answer to what I typed there shows in f
 a.P.cmd("all") ; run(2)
 a.shown = {}
 eq(both("The rat died.", "The rat died."), "*The rat died.", "'all' shows everything")
+-- Alt+Shift+Enter on the main line
+eq(a.key and a.key.mods .. " " .. a.key.code, "12 13", "bound to Alt+Shift+Enter")
+b.did, a.cmd = {}, { main = "link rat", NannyPeekInput = "wave" }
+a.key.f()
+eq(table.concat(b.did, ","), "link rat", "the main line's text is done by the other")
+eq(a.cmd.main .. "/" .. a.cmd.NannyPeekInput, "/", "...and is gone from the line")
+a.cmd = { main = " ", NannyPeekInput = "wave" }
+a.key.f()
+eq(table.concat(b.did, ","), "link rat,wave", "the main line empty: the pane's own text")
+a.cmd = { main = "", NannyPeekInput = "" }
+a.key.f()
+eq(#b.did, 2, "nothing typed: nothing sent")
+local from = a.P.from
+a.P.from, a.cmd = nil, { main = "link rat" }
+a.key.f()
+eq(#b.did .. a.cmd.main, "2link rat", "nobody answers: the text stays")
+a.P.from = from
 a.P.cmd("off")
+a.key.f()
+eq(#b.did .. a.cmd.main, "2link rat", "the pane hidden: the text stays")
 run(20)
 eq(next(a.timers), nil, "hidden: nothing runs")
 

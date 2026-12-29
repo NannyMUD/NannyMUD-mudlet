@@ -17,7 +17,7 @@ function getEpoch() return os.time() end
 function cecho() end
 function getLastLineNumber() return -1 end
 yajl = { to_string = function() return "{...}" end }
-mudlet = { key = { Return = 1, F5 = 2 }, keymodifier = { Alt = 1 } }
+mudlet = { key = { Return = 1, F5 = 2 }, keymodifier = { Alt = 8, Shift = 4 } }
 
 -- everything started, and where from; one-shot timers end by themselves
 local live, n = {}, 0
