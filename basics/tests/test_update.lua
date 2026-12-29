@@ -76,6 +76,13 @@ local function list(t)
   return "{ packages = { " .. table.concat(s, ", ") .. " } }"
 end
 local PKG = "PK\3\4" .. ("x"):rep(2000) .. "PK\5\6" .. ("\0"):rep(18)
+local function release(tag, names)
+  local s = {}
+  for _, name in ipairs(names) do
+    s[#s + 1] = string.format("{ name = %q, browser_download_url = %q }", name .. ".mpackage", "https://rel/" .. tag .. "/" .. name .. ".mpackage")
+  end
+  return string.format("{ tag_name = %q, assets = { %s } }", tag, table.concat(s, ", "))
+end
 
 fresh()
 N.update()
@@ -88,7 +95,7 @@ check(#log == 0, "...and nothing is taken out before it is here")
 arrive(2, PKG)
 run()
 check(table.concat(log, ", ") == "out NannyBasics, in NannyBasics", "swapped: " .. table.concat(log, ", "))
-check(left() == 0 and #asked == 2, "no handler is left, and no NannySounds is asked for")
+check(left() == 0 and #asked == 2, "no handler is left")
 
 local function nothing(what, listed, text)
   fresh()
@@ -98,7 +105,6 @@ local function nothing(what, listed, text)
   check(#asked == 1 and #log == 0 and said:find(text, 1, true) and left() == 0, what)
 end
 nothing("the same version: nothing changes", list({ NannyBasics = "0.14.0" }), "you have the newest")
-nothing("not there yet: nothing changes", list({ other = "9.0" }), "not in Mudlet's package repository yet")
 nothing("a listing that is not one", "<html>", "could not be read")
 
 fresh()
@@ -106,23 +112,42 @@ N.update()
 raise("sysDownloadError", "no network", asked[1].path)
 check(#log == 0 and said:find("no network", 1, true) and left() == 0, "the listing fails to come: nothing changes")
 
+fresh()
+N.update()
+arrive(1, list({ NannyBasics = "0.15.0" }))
+raise("sysDownloadError", "timeout", asked[2].path)
+run()
+check(#log == 0 and said:find("Nothing was changed", 1, true) and left() == 0, "the package fails to come: nothing changes")
+
+-- NannySounds is installed and updated by hand only
 fresh("0.1")
 N.update()
 arrive(1, list({ NannyBasics = "0.15.0", NannySounds = "0.2" }))
 arrive(2, PKG)
-check(#asked == 2, "NannySounds waits for NannyBasics")
 run()
-check(#asked == 3 and asked[3].url:find("/NannySounds%.mpackage$"), "...then comes along")
+check(#asked == 2 and table.concat(log, ", ") == "out NannyBasics, in NannyBasics" and pkgs.NannySounds == "0.1", "NannySounds is left alone")
+
+-- not in the package repository yet: the newest release instead
+local function released(answer, sounds)
+  fresh(sounds)
+  N.update()
+  arrive(1, list({ other = "9.0" }))
+  check(#asked == 2 and asked[2].url:find("^https://api%.github%.com/.+/releases/latest$"), "not listed: the newest release is asked for")
+  if answer then arrive(2, answer) else raise("sysDownloadError", "rate limit", asked[2].path) end
+end
+released(release("v0.15.0", { "NannyBasics", "NannySounds" }), "0.1")
+check(#asked == 3 and asked[3].url == "https://rel/v0.15.0/NannyBasics.mpackage", "...and its package downloaded")
 arrive(3, PKG)
 run()
-check(table.concat(log, ", ") == "out NannyBasics, in NannyBasics, out NannySounds, in NannySounds", "...and is swapped too")
-
-fresh("0.1")
-N.update()
-arrive(1, list({ NannyBasics = "0.14.0", NannySounds = "0.2" }))
-check(#asked == 2 and asked[2].url:find("/NannySounds%.mpackage$"), "NannySounds alone may be newer")
-raise("sysDownloadError", "timeout", asked[2].path)
-check(#log == 0 and said:find("NannySounds download failed", 1, true), "...and is left when it fails to come")
+check(#asked == 3 and table.concat(log, ", ") == "out NannyBasics, in NannyBasics" and left() == 0, "...and swapped, NannySounds left alone")
+released(release("v0.14.0", { "NannyBasics" }))
+check(#asked == 2 and said:find("you have the newest NannyBasics", 1, true), "the same version in the release: nothing changes")
+released(release("v0.15.0", { "ElrohirMapper" }))
+check(#asked == 2 and said:find("no NannyBasics was found", 1, true), "a release without it: nothing changes")
+released("<html>")
+check(#asked == 2 and said:find("could not be read", 1, true), "a release that is not one: nothing changes")
+released(nil)
+check(#asked == 2 and said:find("rate limit", 1, true) and left() == 0, "the release fails to come: nothing changes")
 
 -- the mapper beside it
 local called
@@ -152,6 +177,13 @@ local s = notice(list({ NannyBasics = "0.15.0", ElrohirMapper = "0.15.0" }), "0.
 check(s:find("ElrohirMapper 0.15.0 (you have 0.14.0) and NannyBasics 0.15.0", 1, true), "both newer: one notice for both")
 N.check_latest()
 check(#asked == 1, "asked once a session")
+s = notice(list({ ElrohirMapper = "0.15.0" }), "0.14.0")
+check(s == "" and #asked == 2, "one of the two not listed: the release is asked before anything is told")
+arrive(2, release("v0.16.0", { "ElrohirMapper", "NannyBasics" }))
+check(said:find("ElrohirMapper 0.15.0 (you have 0.14.0) and NannyBasics 0.16.0", 1, true), "...and only for the one not listed")
+notice(list({ other = "9.0" }))
+raise("sysDownloadError", "rate limit", asked[2].path)
+check(said == "", "neither: no notice")
 
 print(fails == 0 and "all passed" or fails .. " failed")
 os.exit(fails == 0 and 0 or 1)

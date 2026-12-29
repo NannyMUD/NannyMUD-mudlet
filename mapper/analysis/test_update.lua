@@ -51,6 +51,13 @@ local function list(t)
   return "{ packages = { " .. table.concat(s, ", ") .. " } }"
 end
 local PKG = "PK\3\4" .. ("x"):rep(2000) .. "PK\5\6" .. ("\0"):rep(18)
+local function release(tag, names)
+  local s = {}
+  for _, name in ipairs(names) do
+    s[#s + 1] = string.format("{ name = %q, browser_download_url = %q }", name .. ".mpackage", "https://rel/" .. tag .. "/" .. name .. ".mpackage")
+  end
+  return string.format("{ tag_name = %q, assets = { %s } }", tag, table.concat(s, ", "))
+end
 
 fresh()
 elro.cmd_update("")
@@ -76,7 +83,6 @@ local function nothing(what, listed, text)
 end
 nothing("the same version: nothing changes", list({ ElrohirMapper = "0.14.0" }), "you have the newest")
 nothing("an older one there: nothing changes", list({ ElrohirMapper = "0.13.9" }), "you have the newest")
-nothing("not there yet: nothing changes", list({ other = "9.0" }), "not in Mudlet's package repository yet")
 nothing("a listing that is not one", "<html>", "could not be read")
 nothing("a listing without packages", "{}", "could not be read")
 
@@ -99,6 +105,28 @@ arrive(1, list({ ElrohirMapper = "0.15.0" }))
 arrive(2, PKG:sub(1, 900))
 run()
 ok(#log == 0 and said:find("not a whole package", 1, true), "a package cut short: nothing changes")
+
+-- not in the package repository yet: the newest release instead
+local function released(answer)
+  fresh()
+  elro.cmd_update("")
+  arrive(1, list({ other = "9.0" }))
+  ok(#asked == 2 and asked[2].url:find("^https://api%.github%.com/.+/releases/latest$"), "not listed: the newest release is asked for")
+  if answer then arrive(2, answer) else raise("sysDownloadError", "rate limit", asked[2].path) end
+end
+released(release("v0.15.0", { "ElrohirMapper", "NannyBasics" }))
+ok(#asked == 3 and asked[3].url == "https://rel/v0.15.0/ElrohirMapper.mpackage", "...and its package downloaded")
+arrive(3, PKG)
+run()
+ok(table.concat(log, ", ") == "out ElrohirMapper, in ElrohirMapper.mpackage" and left() == 0, "...and swapped")
+released(release("v0.14.0", { "ElrohirMapper" }))
+ok(#asked == 2 and said:find("you have the newest", 1, true), "the same version in the release: nothing changes")
+released(release("v0.15.0", { "NannyBasics" }))
+ok(#asked == 2 and said:find("no ElrohirMapper was found", 1, true), "a release without the mapper: nothing changes")
+released("<html>")
+ok(#asked == 2 and said:find("could not be read", 1, true), "a release that is not one: nothing changes")
+released(nil)
+ok(#asked == 2 and said:find("rate limit", 1, true) and left() == 0, "the release fails to come: nothing changes")
 
 -- NannyBasics beside it
 fresh()
@@ -130,6 +158,16 @@ s = notice(list({ ElrohirMapper = "0.14.0", NannyBasics = "0.15.0" }), "0.14.0")
 ok(s:find("NannyBasics 0.15.0", 1, true) and not s:find("ElrohirMapper"), "one of the two may be out before the other")
 elro.check_latest()
 ok(#asked == 1, "asked once a session")
+s = notice(list({ NannyBasics = "0.15.0" }), "0.14.0")
+ok(s == "" and #asked == 2, "one of the two not listed: the release is asked before anything is told")
+arrive(2, release("v0.16.0", { "ElrohirMapper", "NannyBasics" }))
+ok(said:find("ElrohirMapper 0.16.0", 1, true) and said:find("NannyBasics 0.15.0", 1, true), "...and only for the one not listed")
+notice(list({ NannyBasics = "0.15.0" }), "0.14.0")
+raise("sysDownloadError", "rate limit", asked[2].path)
+ok(said:find("NannyBasics 0.15.0", 1, true) and not said:find("rate limit"), "no release: the listed one is still told")
+notice(list({ other = "9.0" }))
+raise("sysDownloadError", "rate limit", asked[2].path)
+ok(said == "", "neither: no notice")
 
 remove(listing)
 print(fails == 0 and "all passed" or fails .. " failed")

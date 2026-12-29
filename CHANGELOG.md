@@ -8,7 +8,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
-- 'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page. (`maphelp mapupdate`)
+- 'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, as soon as the mapper is listed there. Until then it comes from this project's own page, as before. (`maphelp mapupdate`)
 - After an update, the panes no longer hang below the window for players with buttons of their own in Mudlet's toolbar.
 - Playing two characters in one Mudlet, one following the other in a party: 'mapfollow on' in the one that follows takes it through typed exits where the game leaves followers behind. Each such exit is learned the first time, and a walk of the leader's waits there for the follower. (`maphelp mapfollow`)
 - A closed door in your way is opened and your step sent again, also on a walk, which then goes on. Doors that let you through are remembered and opened as a walk comes to them. They are marked on the map, red when locked. 'mapdoors off' leaves them to you, as does the box in the Options tab. (`maphelp mapdoors`)
@@ -58,7 +58,8 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### NannyBasics
 
-- 'nanny update' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page. (`nanny help update`)
+- 'nanny update' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, as soon as NannyBasics is listed there. Until then it comes from this project's own page, as before. (`nanny help update`)
+- 'nanny update' no longer updates NannySounds. It is a test version, installed and updated by hand. (`nanny help update`)
 - After an update, the panes no longer hang below the window for players with buttons of their own in Mudlet's toolbar.
 - Removing NannyBasics in Mudlet's Package Manager removes its panes and gives their space back at once; they used to stay until a restart, and could leave an empty strip after it. Your settings are kept. 'nanny update' also checks that a download is whole before it takes the old version out.
 - 'nanny rot auto' and 'nanny tome probe' stop when the connection drops. They could go on at the login prompt.

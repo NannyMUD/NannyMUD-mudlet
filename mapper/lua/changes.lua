@@ -5,7 +5,7 @@
 elro = elro or {}
 elro.CHANGES = {
   { version = "next", items = {
-    { "'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page.", "maphelp mapupdate" },
+    { "'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, as soon as the mapper is listed there. Until then it comes from this project's own page, as before.", "maphelp mapupdate" },
     { "After an update, the panes no longer hang below the window for players with buttons of their own in Mudlet's toolbar.", nil },
     { "Playing two characters in one Mudlet, one following the other in a party: 'mapfollow on' in the one that follows takes it through typed exits where the game leaves followers behind. Each such exit is learned the first time, and a walk of the leader's waits there for the follower.", "maphelp mapfollow" },
     { "A closed door in your way is opened and your step sent again, also on a walk, which then goes on. Doors that let you through are remembered and opened as a walk comes to them. They are marked on the map, red when locked. 'mapdoors off' leaves them to you, as does the box in the Options tab.", "maphelp mapdoors" },

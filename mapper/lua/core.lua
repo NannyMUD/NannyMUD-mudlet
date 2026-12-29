@@ -5162,7 +5162,7 @@ if type(tempRegexTrigger) == "function" then
   elro._exitsT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() if elro.nanny() then elro.hid_moved() end end)
 end
 
--- mapupdate [file]: replace this package with the newest one in Mudlet's package repository.
+-- mapupdate [file]: replace this package with the newest one (elro.newest says from where).
 -- Mudlet refuses to install over an installed package, so the manual route is
 -- "remove it in the Package Manager, then install", which nobody should have to
 -- do. ⭐ DOWNLOAD FIRST, swap after: if the download fails nothing was removed.
@@ -5171,6 +5171,7 @@ end
 -- an uninstall does not clear, so they survive to do the install.
 -- With a local file as argument the download is skipped (testing a build).
 elro.MPKG_URL = "https://github.com/Mudlet/mudlet-package-repository/raw/refs/heads/main/packages/"
+elro.RELEASE_URL = "https://api.github.com/repos/NannyMUD/NannyMUD-mudlet/releases/latest"
 
 -- Whether the file is a whole package: a zip, down to the record that ends one.
 function elro.package_whole(path)
@@ -5250,17 +5251,59 @@ function elro.fetch(name, url, done, fail)
   downloadFile(path, url)
 end
 
+-- What a downloaded JSON file holds, nil when it is not JSON.
+function elro.read_json(path)
+  local f = io.open(path, "r")
+  local body = f and f:read("*a") or ""
+  if f then f:close() end
+  local ok, t = pcall(yajl.to_value, body)
+  return ok and type(t) == "table" and t or nil
+end
+
+-- Read this project's newest release, then call done(version, { package name = url }), or fail(why).
+function elro.release(done, fail)
+  elro.fetch("release.json", elro.RELEASE_URL, function(path)
+    local t = elro.read_json(path)
+    if not t or type(t.tag_name) ~= "string" or type(t.assets) ~= "table" then
+      return fail("the newest release could not be read")
+    end
+    local urls = {}
+    for _, a in ipairs(t.assets) do
+      local name = type(a) == "table" and tostring(a.name):match("^(.+)%.mpackage$")
+      if name then urls[name] = a.browser_download_url end
+    end
+    done((t.tag_name:gsub("^v", "")), urls)
+  end, fail)
+end
+
+-- Where the newest of each named package is: done({ name = { version, url } }, why).
+-- One that Mudlet's package repository lists comes from there and only there; one it does not
+-- list comes from this project's newest release. `why` says what kept the release from being read.
+function elro.newest(names, done, fail)
+  elro.repo_versions(function(v)
+    local new, missing = {}, false
+    for _, name in ipairs(names) do
+      if v[name] then new[name] = { version = v[name], url = elro.MPKG_URL .. name .. ".mpackage" }
+      else missing = true end
+    end
+    if not missing then return done(new) end
+    elro.release(function(version, urls)
+      for _, name in ipairs(names) do
+        if not new[name] and urls[name] then
+          new[name] = { version = version, url = urls[name] }
+        end
+      end
+      done(new)
+    end, function(why) done(new, why) end)
+  end, fail)
+end
+
 -- Read the package repository's listing, then call done({ package name = version }), or fail(why).
 function elro.repo_versions(done, fail)
   -- not mpkg.packages.json: mpkg takes a failed download of any file so named for its own
   elro.fetch("listing.json", elro.MPKG_URL .. "mpkg.packages.json", function(path)
-    local f = io.open(path, "r")
-    local body = f and f:read("*a") or ""
-    if f then f:close() end
-    local ok, t = pcall(yajl.to_value, body)
-    if not ok or type(t) ~= "table" or type(t.packages) ~= "table" then
-      return fail("the package list could not be read")
-    end
+    local t = elro.read_json(path)
+    if not t or type(t.packages) ~= "table" then return fail("the package list could not be read") end
     local v = {}
     for _, p in ipairs(t.packages) do
       if type(p) == "table" and type(p.mpackage) == "string" and type(p.version) == "string" then
@@ -5292,26 +5335,27 @@ function elro.cmd_update(arg, alone)
     f:close()
     elro.update_swap(arg) ; return
   end
-  local url = elro.MPKG_URL .. "ElrohirMapper.mpackage"
   if type(downloadFile) ~= "function" or type(yajl) ~= "table" then
     cecho("\n<red>[elro]: this Mudlet cannot download. Get the package by hand:\n  " ..
-          url .. "\n<reset>") return
+          "https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest\n<reset>") return
   end
   local function failed(why)
     cecho("\n<red>[elro]: the download failed (" .. tostring(why) ..
           "). Nothing was changed.\n<reset>")
   end
-  cecho("\n<cyan>[elro]: looking for a newer ElrohirMapper in Mudlet's package repository...\n<reset>")
-  elro.repo_versions(function(v)
+  cecho("\n<cyan>[elro]: looking for a newer ElrohirMapper...\n<reset>")
+  elro.newest({ "ElrohirMapper" }, function(v, why)
     local new = v.ElrohirMapper
-    if not new then
-      cecho("\n<yellow>[elro]: ElrohirMapper is not in Mudlet's package repository yet. Nothing was changed.\n<reset>")
-    elseif not elro.version_newer(new, elro.VERSION) then
+    if why then
+      failed(why)
+    elseif not new then
+      cecho("\n<yellow>[elro]: no ElrohirMapper was found to download. Nothing was changed.\n<reset>")
+    elseif not elro.version_newer(new.version, elro.VERSION) then
       cecho("\n<green>[elro]: you have the newest ElrohirMapper, " .. tostring(elro.VERSION) .. ".\n<reset>")
     else
-      cecho("\n<cyan>[elro]: downloading ElrohirMapper " .. new .. "...\n<reset>")
+      cecho("\n<cyan>[elro]: downloading ElrohirMapper " .. new.version .. "...\n<reset>")
       -- the file name IS the package name to Mudlet, so it keeps its own
-      elro.fetch("ElrohirMapper.mpackage", url, elro.update_swap, failed)
+      elro.fetch("ElrohirMapper.mpackage", new.url, elro.update_swap, failed)
     end
   end, failed)
   if not alone and elro.pkg_installed("NannyBasics") and type(NannyBasics) == "table"
@@ -5332,25 +5376,23 @@ function elro.version_newer(a, b)
   return false
 end
 
--- Once per session: ask Mudlet's package repository for newer versions of this package and
--- NannyBasics, and say so. Only the first of the two to get here asks (NannyMUDUpdates is
--- shared). Silent when up to date and on any error.
+-- Once per session: look for newer versions of this package and NannyBasics, and say so. Only
+-- the first of the two to get here asks (NannyMUDUpdates is shared). Silent when up to date and on any error.
 function elro.check_latest()
   if type(downloadFile) ~= "function" or type(yajl) ~= "table" then return end
   NannyMUDUpdates = NannyMUDUpdates or {}
   if NannyMUDUpdates.checked then return end
   NannyMUDUpdates.checked = true
-  elro.repo_versions(function(v)
+  local basics = type(NannyBasics) == "table" and elro.pkg_installed("NannyBasics")
+  elro.newest({ "ElrohirMapper", basics and "NannyBasics" or nil }, function(v)
     local out = {}
     local function look(name, have)
-      if have and v[name] and elro.version_newer(v[name], have) then
-        out[#out + 1] = name .. " " .. v[name] .. " (you have " .. tostring(have) .. ")"
+      if have and v[name] and elro.version_newer(v[name].version, have) then
+        out[#out + 1] = name .. " " .. v[name].version .. " (you have " .. tostring(have) .. ")"
       end
     end
     look("ElrohirMapper", elro.VERSION)
-    if type(NannyBasics) == "table" and elro.pkg_installed("NannyBasics") then
-      look("NannyBasics", NannyBasics.VERSION)
-    end
+    if basics then look("NannyBasics", NannyBasics.VERSION) end
     if #out > 0 then
       cecho("\n<yellow>[elro]: there is a newer " .. table.concat(out, " and ") .. ". Type 'mapupdate'.\n<reset>")
     end

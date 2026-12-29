@@ -24,8 +24,9 @@ before pasting:
 lua installPackage("https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest/download/ElrohirMapper.mpackage")
 ```
 
-**Updating.** Shortly after Mudlet starts, the mapper asks Mudlet's package repository once for
-the newest version and tells you when yours is older.
+**Updating.** Shortly after Mudlet starts, the mapper looks once for the newest version and
+tells you when yours is older. It looks in Mudlet's package repository, and in this project's
+newest release for as long as the mapper is not listed there.
 Type `mapupdate`. It downloads the newest version and swaps it in, NannyBasics too if you have
 it; if the download fails nothing is changed. Your map lives in the profile, not in the package, and is kept. By
 hand: Mudlet refuses to install over a package
@@ -111,7 +112,7 @@ In Mudlet, `maphelp` lists these, `maphelp <command>` shows one in full and `map
 - **`maphelp news [all|version]`** Bare, what is not released yet and what the latest release brought, each with the help that tells more. 'all' lists every release, a version number one of them.
 - **`maplegend [pane]`** What the colours, dots, letters and lines on the map mean, and how to read a room. The colours are also listed down the right of the map pane until you close that with its X. Its Options tab has a box for each thing the map can draw, such as terrain colours, area borders and floor patches, how floors and unexplored exits are drawn, and what is kept for each room: click to change one, the same as its command, which shows when you point at it. To bring it back: 'maplegend pane', 'Legend' in the map's right-click menu, or the menu on the map's title strip; each closes it again too.
 - **`mapwin [dock [width]|embed|left|right|lock|unlock|reset]`** Bare, close the map, or open it again where it was. 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes; again closes it, 'mapwin dock <width>' sets its width. 'mapwin embed' is a small window over a top corner of the text instead; there 'left' and 'right' pick the corner, 'lock' removes the frame, 'unlock' brings it back and 'reset' restores the first size. Mudlet can show the map in only one of these per session: to change over, close the one you have, restart Mudlet, then open the other.
-- **`mapupdate`** Replace this package with the newest version in Mudlet's package repository, NannyBasics too if you have it. Shortly after Mudlet starts you are told when there is a newer one. It downloads first, so a failed download changes nothing; your map lives in the profile and is untouched.
+- **`mapupdate`** Replace this package with the newest version, NannyBasics too if you have it. Shortly after Mudlet starts you are told when there is a newer one. It downloads first, so a failed download changes nothing; your map lives in the profile and is untouched.
 - **`mapprompts [on|off]`** When one action sends several commands at once (a speedwalk, an alias, a key), show only the last prompt. On by default.
 
 ### Getting about

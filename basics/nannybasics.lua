@@ -4129,11 +4129,11 @@ function N.register()
 end
 
 -- ================= updating =======================================================
--- 'nanny update' takes the newest package from Mudlet's package repository. It downloads FIRST and
--- swaps only once it is on disk, so a
--- failed download changes nothing. The swap runs from timers: the alias belongs to the package
+-- 'nanny update' takes the newest package (N.newest says from where). It downloads FIRST and swaps
+-- only once it is on disk, so a failed download changes nothing. The swap runs from timers: the alias belongs to the package
 -- being removed, but functions and timers live on in the Lua state. Same shape as mapupdate.
 N.MPKG_URL = "https://github.com/Mudlet/mudlet-package-repository/raw/refs/heads/main/packages/"
+N.RELEASE_URL = "https://api.github.com/repos/NannyMUD/NannyMUD-mudlet/releases/latest"
 
 -- Whether a package of that name is installed (true when Mudlet cannot say).
 local function installed(name)
@@ -4155,12 +4155,10 @@ function N.package_whole(path)
   return s:sub(1, 4) == "PK\3\4" and s:sub(-1024):find("PK\5\6", 1, true) ~= nil
 end
 
--- `after`, when given, runs once the install is done or has failed
-function N.update_swap(path, after)
+function N.update_swap(path)
   if N._updBusy then say("an install is already running; wait a few seconds.") return end
   if not N.package_whole(path) then
     cecho("\n<red>[nanny]: " .. path .. " is not a whole package. Nothing was changed.\n<reset>")
-    if after then after() end
     return
   end
   N._updBusy = true
@@ -4171,7 +4169,6 @@ function N.update_swap(path, after)
     if ok and installed(name) then
       N._updBusy = nil
       cecho("<green>[nanny]: updated " .. name .. ".\n<reset>")
-      if after then after() end
     elseif left > 0 then
       tempTimer(2, function() try(left - 1) end)
     else
@@ -4181,7 +4178,6 @@ function N.update_swap(path, after)
       -- the old one is out and the new one is not in
       local gone = name == "NannyBasics" and N or name == "ElrohirMapper" and elro
       if type(gone) == "table" and gone.leave then gone.leave() end
-      if after then after() end
     end
   end
   tempTimer(0.1, function()
@@ -4215,17 +4211,59 @@ local function fetch(name, url, done, fail)
   downloadFile(path, url)
 end
 
+-- What a downloaded JSON file holds, nil when it is not JSON.
+function N.read_json(path)
+  local f = io.open(path, "r")
+  local body = f and f:read("*a") or ""
+  if f then f:close() end
+  local ok, t = pcall(yajl.to_value, body)
+  return ok and type(t) == "table" and t or nil
+end
+
+-- Read this project's newest release, then call done(version, { package name = url }), or fail(why).
+function N.release(done, fail)
+  fetch("release.json", N.RELEASE_URL, function(path)
+    local t = N.read_json(path)
+    if not t or type(t.tag_name) ~= "string" or type(t.assets) ~= "table" then
+      return fail("the newest release could not be read")
+    end
+    local urls = {}
+    for _, a in ipairs(t.assets) do
+      local name = type(a) == "table" and tostring(a.name):match("^(.+)%.mpackage$")
+      if name then urls[name] = a.browser_download_url end
+    end
+    done((t.tag_name:gsub("^v", "")), urls)
+  end, fail)
+end
+
+-- Where the newest of each named package is: done({ name = { version, url } }, why).
+-- One that Mudlet's package repository lists comes from there and only there; one it does not
+-- list comes from this project's newest release. `why` says what kept the release from being read.
+function N.newest(names, done, fail)
+  N.repo_versions(function(v)
+    local new, missing = {}, false
+    for _, name in ipairs(names) do
+      if v[name] then new[name] = { version = v[name], url = N.MPKG_URL .. name .. ".mpackage" }
+      else missing = true end
+    end
+    if not missing then return done(new) end
+    N.release(function(version, urls)
+      for _, name in ipairs(names) do
+        if not new[name] and urls[name] then
+          new[name] = { version = version, url = urls[name] }
+        end
+      end
+      done(new)
+    end, function(why) done(new, why) end)
+  end, fail)
+end
+
 -- Read the package repository's listing, then call done({ package name = version }), or fail(why).
 function N.repo_versions(done, fail)
   -- not mpkg.packages.json: mpkg takes a failed download of any file so named for its own
   fetch("listing.json", N.MPKG_URL .. "mpkg.packages.json", function(path)
-    local f = io.open(path, "r")
-    local body = f and f:read("*a") or ""
-    if f then f:close() end
-    local ok, t = pcall(yajl.to_value, body)
-    if not ok or type(t) ~= "table" or type(t.packages) ~= "table" then
-      return fail("the package list could not be read")
-    end
+    local t = N.read_json(path)
+    if not t or type(t.packages) ~= "table" then return fail("the package list could not be read") end
     local v = {}
     for _, p in ipairs(t.packages) do
       if type(p) == "table" and type(p.mpackage) == "string" and type(p.version) == "string" then
@@ -4257,36 +4295,27 @@ function N.update(alone, file)
   if type(installPackage) ~= "function" or type(uninstallPackage) ~= "function"
      or type(downloadFile) ~= "function" or type(yajl) ~= "table" then
     say("this Mudlet cannot update packages from a script. Get the new one by hand:\n  "
-      .. N.MPKG_URL .. "NannyBasics.mpackage")
+      .. "https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest")
     return
   end
-  say("looking for a newer NannyBasics in Mudlet's package repository...")
-  N.repo_versions(function(v)
-    local function one(name, have, after)
-      local new = v[name]
-      if not new then
-        say(name .. " is not in Mudlet's package repository yet. It was left as it was.")
-      elseif not N.newer(new, have) then
-        say("you have the newest " .. name .. ", " .. tostring(have) .. ".")
-      else
-        say("downloading " .. name .. " " .. new .. "...")
-        -- the file name is the package name to Mudlet
-        fetch(name .. ".mpackage", N.MPKG_URL .. name .. ".mpackage",
-          function(path) N.update_swap(path, after) end, function(why)
-            cecho("\n<red>[nanny]: the " .. name .. " download failed (" .. tostring(why) .. "). It was left as it was.\n<reset>")
-            if after then after() end
-          end)
-        return
-      end
-      if after then after() end
-    end
-    -- NannySounds is installed by hand once; from then on it comes along, after NannyBasics
-    one("NannyBasics", N.VERSION, function()
-      if installed("NannySounds") then one("NannySounds", getPackageInfo("NannySounds", "version")) end
-    end)
-  end, function(why)
+  say("looking for a newer NannyBasics...")
+  local function failed(why)
     cecho("\n<red>[nanny]: the download failed (" .. tostring(why) .. "). Nothing was changed.\n<reset>")
-  end)
+  end
+  N.newest({ "NannyBasics" }, function(v, why)
+    local new = v.NannyBasics
+    if why then
+      failed(why)
+    elseif not new then
+      say("no NannyBasics was found to download. Nothing was changed.")
+    elseif not N.newer(new.version, N.VERSION) then
+      say("you have the newest NannyBasics, " .. tostring(N.VERSION) .. ".")
+    else
+      say("downloading NannyBasics " .. new.version .. "...")
+      -- the file name is the package name to Mudlet
+      fetch("NannyBasics.mpackage", new.url, N.update_swap, failed)
+    end
+  end, failed)
   if not alone and installed("ElrohirMapper") and type(elro) == "table"
      and type(elro.cmd_update) == "function" then
     elro.cmd_update("", true)
@@ -4306,22 +4335,22 @@ local function newer(a, b)
 end
 N.newer = newer
 
--- Once per session: ask Mudlet's package repository for newer versions of this package and the
--- mapper, and say so. Only the first of the two to get here asks (NannyMUDUpdates is shared).
--- Silent when up to date and on any error.
+-- Once per session: look for newer versions of this package and the mapper, and say so. Only
+-- the first of the two to get here asks (NannyMUDUpdates is shared). Silent when up to date and on any error.
 function N.check_latest()
   if type(downloadFile) ~= "function" or type(yajl) ~= "table" then return end
   NannyMUDUpdates = NannyMUDUpdates or {}
   if NannyMUDUpdates.checked then return end
   NannyMUDUpdates.checked = true
-  N.repo_versions(function(v)
+  local mapper = type(elro) == "table" and installed("ElrohirMapper")
+  N.newest({ "NannyBasics", mapper and "ElrohirMapper" or nil }, function(v)
     local out = {}
     local function look(name, have)
-      if have and v[name] and newer(v[name], have) then
-        out[#out + 1] = name .. " " .. v[name] .. " (you have " .. tostring(have) .. ")"
+      if have and v[name] and newer(v[name].version, have) then
+        out[#out + 1] = name .. " " .. v[name].version .. " (you have " .. tostring(have) .. ")"
       end
     end
-    if type(elro) == "table" and installed("ElrohirMapper") then look("ElrohirMapper", elro.VERSION) end
+    if mapper then look("ElrohirMapper", elro.VERSION) end
     look("NannyBasics", N.VERSION)
     if #out > 0 then
       cecho("\n<yellow>[nanny]: there is a newer " .. table.concat(out, " and ") .. ". Type 'nanny update'.\n<reset>")
@@ -4563,7 +4592,7 @@ HELP.sections = {
     { "nanny help [command or word]", "this list; a command in full, or a search",
       "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do) and 'nanny help xml' (the game's xml mode and your colours)." },
     { "nanny update [file]", "install the newest version",
-      "Download the newest version from Mudlet's package repository and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when there is a newer one." },
+      "Download the newest version and swap it in, the map too if you have it. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when there is a newer one." },
     { "nanny src [path|off]", "development: load the code from a file",
       "For development: load nannybasics.lua from this path instead of the package's own copy, so 'nanny reload' picks up edits; 'off' goes back to the built-in copy from the next start." },
     { "nanny reload", "development: load the code again", "Load the file set with 'nanny src' again." },

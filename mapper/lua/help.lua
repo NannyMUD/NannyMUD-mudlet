@@ -15,7 +15,7 @@ H.sections = {
     { "mapwin [dock [width]|embed|left|right|lock|unlock|reset]", "open, close or move the map window",
       "Bare, close the map, or open it again where it was. 'mapwin dock' puts the map in a panel on the right, shared with NannyBasics' panes; again closes it, 'mapwin dock <width>' sets its width. 'mapwin embed' is a small window over a top corner of the text instead; there 'left' and 'right' pick the corner, 'lock' removes the frame, 'unlock' brings it back and 'reset' restores the first size. Mudlet can show the map in only one of these per session: to change over, close the one you have, restart Mudlet, then open the other." },
     { "mapupdate", "install the newest version",
-      "Replace this package with the newest version in Mudlet's package repository, NannyBasics too if you have it. Shortly after Mudlet starts you are told when there is a newer one. It downloads first, so a failed download changes nothing; your map lives in the profile and is untouched." },
+      "Replace this package with the newest version, NannyBasics too if you have it. Shortly after Mudlet starts you are told when there is a newer one. It downloads first, so a failed download changes nothing; your map lives in the profile and is untouched." },
     { "mapprompts [on|off]", "show one prompt for a burst of commands",
       "When one action sends several commands at once (a speedwalk, an alias, a key), show only the last prompt. On by default." },
   } },
