@@ -94,6 +94,7 @@ function N.leave()
     if X.state == true and col and col.inside then X.want(false, col.opt("off") == "plain") end
     X.on_line("clicks", nil)
     X.on_line("colours", nil)
+    X.on_line("peek", nil)
     X.on_state("colours", nil)
     X.leave()
   end

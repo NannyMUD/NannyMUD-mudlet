@@ -22,6 +22,7 @@ P.SAME = 0.6       -- the share of its word pairs found there that makes it the 
 P.ANSWER = 4       -- s after a command typed in the pane when everything shows
 P.DID = 3          -- s after a command of its own when what the other character does shows
 P.AGAIN = 60       -- s in which a line the pane showed already is not shown again
+P.HURT = 10        -- s a hit on this character is remembered, until the look that sends it
 P.INPUT_H = 32     -- the strip the input line sits in
 P.LINE = "NannyPeekInput"
 P.WRAP = 76        -- a line this long with the next word on it was broken by the game
@@ -63,10 +64,42 @@ local function echoed(s)
   return t and now() - t < P.DID and c or nil
 end
 
--- the lines that came since the last look. The bottom one may still grow (a prompt, then the
+-- Notes the lines that tell of a hit on this character: the game's xml mode marks an attack on you
+-- as <attacked>. A long one goes on in the next line, and only all of it says whether it missed.
+function P.xml_line(info)
+  if not P.sendT then return end
+  for i, s in ipairs(info.spans) do
+    if s[3] == "attacked" then
+      local half = info.carried.attacked and s[1] == 0 and P.half or {}
+      half[#half + 1] = info.text:sub(s[1] + 1, s[1] + s[2])
+      P.half = nil
+      local open = false
+      for _, c in ipairs(i == #info.spans and NannyXml.stack or {}) do open = open or c == "attacked" end
+      if open then P.half = half
+      elseif not table.concat(half, " "):lower():find("%f[%a]miss") then
+        for _, t in ipairs(half) do if t:find("%a") then P.hurt[t] = now() end end
+      end
+    end
+  end
+end
+
+local function hurts(s)
+  for t, at in pairs(P.hurt) do
+    if now() - at > P.HURT then P.hurt[t] = nil
+    elseif s:find(t, 1, true) then return true end
+  end
+  return false
+end
+
+local function plain(s) return (s:gsub("<[%d,:]+>", ""):gsub("</?%l>", "")) end
+local function bare(s) return (plain(s):gsub("^[%s>]+", ""):gsub("%s+$", "")) end
+
+-- the lines that came since the last look, and in P.echoes those that always show there. The
+-- bottom one may still grow (a prompt, then the
 -- command typed at it), so it waits until it was the same twice.
 function P.read()
   local out, last, before = {}, getLastLineNumber("main"), nil
+  local hit = {}
   P.echoes = {}
   if last < 0 then return out end
   if last < P.at then P.at = refind(last) end
@@ -83,10 +116,12 @@ function P.read()
       if goes_on(before, s) and #out > 0 then out[#out] = out[#out] .. " " .. copy2decho()
       else out[#out + 1] = copy2decho() end
       P.echoes[#P.echoes + 1] = echoed(s)
+      if hurts(s) then hit[#out] = true end
       P.lastText, before = s, s
     end
     P.at = n
   end
+  for i in pairs(hit) do P.echoes[#P.echoes + 1] = bare(out[i]) end
   deselect()
   moveCursorEnd("main")
   return out
@@ -143,8 +178,6 @@ local SELF = {}
 for w in ("you your yours yourself he him his himself she her hers herself it its itself they them their"):gmatch("%a+") do
   SELF[w] = true
 end
-
-local function plain(s) return (s:gsub("<[%d,:]+>", ""):gsub("</?%l>", "")) end
 
 function P.words(s)
   local out = {}
@@ -259,8 +292,7 @@ function P.lines(text, v, from, name, did, echoes)
   local cmds = {}
   for c in (echoes or ""):gmatch("[^\n]+") do cmds[c] = true end
   for l in text:gmatch("[^\n]+") do
-    local c = plain(l):gsub("^[%s>]+", ""):gsub("%s+$", "")
-    P.queue[#P.queue + 1] = { text = l, at = now(), did = did, cmd = cmds[c] }
+    P.queue[#P.queue + 1] = { text = l, at = now(), did = did, cmd = cmds[bare(l)] }
   end
 end
 
@@ -395,7 +427,8 @@ end
 
 P.who, P.size, P.less = P.who or "", P.size or P.SIZE, P.less ~= false
 P.queue, P.marks = P.queue or {}, P.marks or { { n = 0, t = 0 } }
-P.showed, P.sentCmds, P.echoes = P.showed or {}, {}, {}
+P.showed, P.sentCmds, P.echoes, P.hurt, P.half = P.showed or {}, {}, {}, {}, nil
+if type(NannyXml) == "table" and NannyXml.on_line then NannyXml.on_line("peek", function(i) N.peek.xml_line(i) end) end
 P.at, P.wantedUntil = P.at or -1, P.wantedUntil or 0
 for _, id in ipairs(P.handlers or {}) do pcall(killAnonymousEventHandler, id) end
 P.handlers = {}

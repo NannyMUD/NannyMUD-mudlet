@@ -44,6 +44,7 @@ local function profile(name)
     end
   end
   local box = { show = function() end, hide = function() end, move = function() end, resize = function() end }
+  e.NannyXml = { stack = {}, on_line = function(_, f) p.xml = f end }
   function e.expandAlias(s) p.did[#p.did + 1] = s end
   function e.send(s) p.did[#p.did + 1] = "send:" .. s end
   function e.clearCmdLine() end
@@ -238,6 +239,26 @@ b.handlers.sysDataSendRequest()
 eq(both("Your mind is too exhausted.", "> Your mind is too exhausted."), "*> Your mind is too exhausted.", "...nor when it failed")
 b.handlers.sysDataSendRequest()
 eq(both("The rat missed you.", "The rat missed Hero."), "", "...the fight around it stays out")
+run(4)
+local function attack(s, carried, open)
+  b.env.NannyXml.stack = open and { "attacked" } or {}
+  b.xml({ text = s, spans = { { 0, #s, "attacked", 1 } }, carried = { attacked = carried } })
+end
+for i = 1, 2 do
+  attack("The rat scratches you.")
+  eq(both("The rat scratches Helper.", "The rat scratches you."), "*The rat scratches you.", "a hit on it always shows, time " .. i)
+end
+attack("The rat bites you hard.")
+eq(both("The rat bites Helper hard.", "7: The rat bites you hard."), "*7: The rat bites you hard.", "...with its tier in front")
+attack("The rat missed you.")
+eq(both("The rat missed Helper.", "The rat missed you."), "", "...a miss does not")
+run(20)
+eq(both("The rat scratches Helper.", "The rat scratches you."), "", "...nor the same words without an attack")
+attack("The hollow sentry of the northern road", false, true) ; attack("missed you.", true)
+eq(next(b.P.hurt), nil, "...nor a miss told over two lines")
+attack("The hollow sentry of the northern road", false, true) ; attack("scratches you.", true)
+eq(b.P.hurt["The hollow sentry of the northern road"] ~= nil and b.P.hurt["scratches you."] ~= nil, true, "a hit over two lines: both")
+b.P.hurt = {}
 run(4)
 eq(both("Helper missed the rat.", "You missed the rat."), "", "...and its own blows later on")
 eq(both("You leave south.", "Someone leaves south."), "", "in the dark: someone is not news")
