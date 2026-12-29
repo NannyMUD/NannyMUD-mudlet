@@ -29,6 +29,7 @@ local function owned()
   add("killAnonymousEventHandler", elro.floors, "handler")
   add("killAnonymousEventHandler", elro.follow, "handlers")
   add("killAnonymousEventHandler", elro.regions, "handler")
+  add("killAnonymousEventHandler", elro.generic, "handlers")
   return t
 end
 
@@ -58,6 +59,7 @@ function elro.leave()
     for _, m in ipairs(elro.MENU_ITEMS) do pcall(removeMapEvent, m) end
   end
   if elro.mapwin_leave then elro.mapwin_leave() end
+  if elro.generic_on then elro.generic_on() end
   if type(MudletBorders) == "table" and MudletBorders.vacate then MudletBorders.vacate("elromap:") end
   local X = NannyXml
   if type(X) == "table" and X.leave then

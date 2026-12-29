@@ -8,21 +8,6 @@ local DOCK_W = 0.5                 -- default docked-panel width, as a fraction 
 
 local function say(s) cecho("\n<green>[elro]: " .. s .. "\n<reset>") end
 
--- Mudlet's generic_mapper answers mapOpenEvent with a 'look' and its quick-start help. Its
--- handler is registered by NAME, so wrapping the global mutes that one event and leaves
--- the package installed and untouched.
-local function quietly(fn)
-  local orig = type(map) == "table" and map.eventHandler
-  if type(orig) == "function" and type(tempTimer) == "function" then
-    map.eventHandler = function(event, ...)
-      if event == "mapOpenEvent" then return end
-      return orig(event, ...)
-    end
-    tempTimer(0.5, function() map.eventHandler = orig end)
-  end
-  fn()
-end
-
 -- calcFontSize rounds to whole pixels; measured at ten times the size it keeps one decimal.
 local function char_width()
   local ok, w = pcall(function()
@@ -115,11 +100,9 @@ end
 -- not look. Asked at zero size before anything is built; returns Mudlet's reason on a refusal.
 local function can_embed()
   local made, why = false, nil
-  quietly(function()
-    local ok, res, msg = pcall(createMapper, 0, 0, 0, 0)
-    made = (ok and res == true) or (type(raiseWindow) == "function" and raiseWindow("mapper") == true)
-    if not made then why = tostring((ok and msg) or res or "no reason given") end
-  end)
+  local ok, res, msg = pcall(createMapper, 0, 0, 0, 0)
+  made = (ok and res == true) or (type(raiseWindow) == "function" and raiseWindow("mapper") == true)
+  if not made then why = tostring((ok and msg) or res or "no reason given") end
   return made, why
 end
 
@@ -135,9 +118,7 @@ function elro.map_backdrop()
   if path then
     local made = not elro.miniBg
     if made then
-      quietly(function()
-        elro.miniBg = Geyser.Label:new({ name = BOX .. "Bg", x = 0, y = 0, width = "100%", height = "100%" }, elro.miniBox)
-      end)
+      elro.miniBg = Geyser.Label:new({ name = BOX .. "Bg", x = 0, y = 0, width = "100%", height = "100%" }, elro.miniBox)
       pcall(enableClickthrough, BOX .. "Bg")
     end
     -- at its own proportions where NannyBasics can say how (older versions only stretch)
@@ -170,16 +151,14 @@ local function build()
   if type(closeMapWidget) == "function" then pcall(closeMapWidget) ; elro._dockOpen = false end
   if not can_embed() then return false end
   elro.miniLeft = saved_left()
-  quietly(function()
-    elro.miniBox = Adjustable.Container:new({
-      name = BOX, titleText = "Map", padding = 4,
-      x = 0, y = 0, width = DEFAULT_W, height = DEFAULT_H,
-      autoSave = true, autoLoad = true,
-    })
-    elro.miniMap = Geyser.Mapper:new({
-      name = MAPPER, x = 0, y = 0, width = "100%", height = "100%",
-    }, elro.miniBox)
-  end)
+  elro.miniBox = Adjustable.Container:new({
+    name = BOX, titleText = "Map", padding = 4,
+    x = 0, y = 0, width = DEFAULT_W, height = DEFAULT_H,
+    autoSave = true, autoLoad = true,
+  })
+  elro.miniMap = Geyser.Mapper:new({
+    name = MAPPER, x = 0, y = 0, width = "100%", height = "100%",
+  }, elro.miniBox)
   elro.map_backdrop()
   return true
 end
@@ -228,7 +207,7 @@ end
 -- it, size and place remembered by Mudlet. The default since the embedded form lost
 -- console paints (rows of text never drawn while it was up; see DESIGN.md).
 local function dock_open()
-  quietly(function() pcall(openMapWidget) end)
+  pcall(openMapWidget)
   elro._dockOpen = true
   elro.map_backdrop()
   local at = elro.view_room() or (type(getPlayerRoom) == "function" and getPlayerRoom()) or nil
@@ -282,7 +261,7 @@ end
 local function dock_fit(x, y, w, h)
   if not elro.miniBox or w <= 0 or h <= 0 then return end
   -- the X hid the box; laid out again means it was shown again
-  if elro.miniBox.hidden then quietly(function() elro.miniBox:show() ; elro.miniBox:lockContainer("full") end) end
+  if elro.miniBox.hidden then elro.miniBox:show() ; elro.miniBox:lockContainer("full") end
   pcall(function() elro.miniBox:move(x, y) ; elro.miniBox:resize(w, h) end)
   if elro.miniBg then elro.map_backdrop() end
   -- refit is a createMapper at the new frame; skip it on the per-tick layouts of a live drag,
@@ -357,11 +336,9 @@ function elro.mapwin_dock(arg, boot)
   elro._dockW = tonumber(arg) or elro._dockW or DOCK_W
   elro._mapDock = true
   set_mode("dock")
-  quietly(function()
-    box:show()
-    if box.minimized then box:restore() end
-    box:lockContainer("full")
-  end)
+  box:show()
+  if box.minimized then box:restore() end
+  box:lockContainer("full")
   -- the box restores its own saved state, hidden included; record it shown so a restore that
   -- lands after this (seen at start-up) does not hide the docked map
   pcall(function() box:save() end)
@@ -459,26 +436,26 @@ function elro.mapwin_embed(arg)
     box:unlockContainer()
     if box.minimized then box:restore() end
     box:resize(DEFAULT_W, DEFAULT_H)
-    quietly(show)
+    show()
     say("map window back to its first size in the top right corner, unlocked.")
   elseif arg == "lock" then
-    quietly(show)
+    show()
     box:lockContainer("full")
     say("map window locked: no frame, and it cannot be resized. 'mapwin unlock' undoes it.")
   elseif arg == "unlock" then
     box:unlockContainer()
-    quietly(show)
+    show()
     say("map window unlocked: drag its inner or bottom edge to resize it.")
   elseif arg == "left" or arg == "right" then
     elro.miniLeft = (arg == "left")
-    quietly(show)
+    show()
     say("map window in the top " .. arg .. " corner.")
   elseif fresh then
     show()
     say("map window open. Drag its inner or bottom edge to resize it, 'mapwin left' moves it "
       .. "to the other corner, 'mapwin lock' removes the frame, 'mapwin' again closes it.")
   elseif box.hidden or box.auto_hidden then
-    quietly(show)
+    show()
   else
     box:hide()
   end
@@ -525,7 +502,7 @@ function elro.mapwin_boot()
     tempTimer(t, function()
       local b = elro.miniBox
       if not (elro._mapDock and b and (b.hidden or b.auto_hidden)) or dock_closed() then return end
-      quietly(function() b:show() ; b:lockContainer("full") end)
+      b:show() ; b:lockContainer("full")
       pcall(function() b:save() end)
       dock_slot()
       if type(raiseWindow) == "function" then pcall(raiseWindow, "mapper") end

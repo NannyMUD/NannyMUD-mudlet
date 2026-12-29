@@ -6895,10 +6895,11 @@ if type(addMapEvent) == "function" and type(registerAnonymousEventHandler) == "f
 end
 
 -- Double-click on a room: Mudlet runs getPath from the player's room to it,
--- leaves the result in the speedWalkDir/speedWalkPath globals, and calls this
--- global. Walking through walk_steps replays recorded commands ("crawl hole")
+-- leaves the result in the speedWalkDir/speedWalkPath globals, and calls the global
+-- doSpeedWalk, which generic.lua sets to this. Walking through walk_steps replays recorded commands ("crawl hole")
 -- where a bare direction would fail.
-function doSpeedWalk()
+if elro.speedwalk and rawget(_G, "doSpeedWalk") == elro.speedwalk then doSpeedWalk = nil end
+function elro.speedwalk()
   if not elro.current or not roomExists(elro.current) then
     cecho("\n<red>[elro]: current room unknown; move once first.\n<reset>") return
   end

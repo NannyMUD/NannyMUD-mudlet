@@ -785,12 +785,16 @@ supplies resizing, the lock styles and the save file.
   which gets no `sysLoadEvent`) and says how to close it. After that the container's save file
   is the only record: the window comes back only if the file does not say hidden, so a player
   who closed it is not shown it again.
-* **Mudlet's `generic_mapper` stays installed.** It answers `mapOpenEvent` by sending `look` and
-  printing its quick-start three seconds later. Other scripts a player runs may depend on it, so
-  it is not uninstalled, and its saved state is not touched. Its handlers are registered by name
-  (`"map.eventHandler"`), which Mudlet resolves at each dispatch, so `quietly()` wraps that global
-  for half a second around anything that raises the event and drops that one event. The restore
-  is on a timer because it is not established that the event is delivered synchronously.
+* **Mudlet's `generic_mapper` is switched off, not removed** (`generic.lua`). Mudlet installs it in
+  every new profile. Its code reads the "obvious exits" line and centres the map on a room of that
+  name and those exits, any of several that look alike (read in its source; a test with four such
+  rooms did not bring it about); it defines
+  `doSpeedWalk` too, so the package loaded last got the clicks on the map; and it printed its
+  quick-start whenever the map opened. Its triggers and aliases sit in a group named after the
+  package, which Mudlet can switch off as one. Its handlers are registered by name
+  (`"map.eventHandler"`), which Mudlet resolves at each dispatch, so replacing that global mutes
+  them. It is not uninstalled because a player may want it back: removing our package switches it on
+  again, unless the player had switched it off before (a marker file in `elro_export` tells).
 * **Left or right.** The right corner is the default because text runs from the left and a map
   there hides the start of every line; `mapwin left` exists for a player whose right corner
   is taken by another overlay. The side is not stored: a box saved with its left edge at the
