@@ -27,7 +27,7 @@ root = os.getcwd()
 
 # What ships. analysis/ and tools/ deliberately do not: they are the dev harness,
 # they are large, and a user has no way to run them.
-files = ['config.lua', 'map_helper.xml']
+files = ['config.lua', 'map_helper.xml', 'LICENSE', 'NOTICE.txt']
 # modules.lua puts several entries on one line, so scan the whole file, not line-wise
 mods = re.findall(r'"([A-Za-z_0-9]+\.lua)"',
                   open(os.path.join(root, 'lua', 'modules.lua'), encoding='utf-8').read())

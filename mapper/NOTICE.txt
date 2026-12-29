@@ -1,0 +1,4 @@
+ElrohirMapper's code is under the MIT License, see LICENSE.
+
+Room names and other game text belong to NannyMUD and its authors and are included
+for use with the game. The MIT License does not cover them.

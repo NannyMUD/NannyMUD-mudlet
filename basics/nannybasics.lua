@@ -4129,11 +4129,11 @@ function N.register()
 end
 
 -- ================= updating =======================================================
--- 'nanny update' downloads the newest release FIRST and swaps only once it is on disk, so a
+-- 'nanny update' takes the newest package from Mudlet's package repository. It downloads FIRST and
+-- swaps only once it is on disk, so a
 -- failed download changes nothing. The swap runs from timers: the alias belongs to the package
 -- being removed, but functions and timers live on in the Lua state. Same shape as mapupdate.
-N.REPO = "NannyMUD/NannyMUD-mudlet"
-N.UPDATE_URL = "https://github.com/" .. N.REPO .. "/releases/latest/download/NannyBasics.mpackage"
+N.MPKG_URL = "https://github.com/Mudlet/mudlet-package-repository/raw/refs/heads/main/packages/"
 
 -- Whether a package of that name is installed (true when Mudlet cannot say).
 local function installed(name)
@@ -4190,28 +4190,54 @@ function N.update_swap(path, after)
   end)
 end
 
--- Download url to <profile>/nanny_update/<name>, then call done(path), or fail(why).
+-- Download url to <profile>/nanny_update/<name>, then call done(path), or fail(why). Each answers
+-- once at most, and a new download under the same name drops the one before it.
+N.fetching = N.fetching or {}
 local function fetch(name, url, done, fail)
   local dir = getMudletHomeDir() .. "/nanny_update"
   if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
   local path = dir .. "/" .. name
+  if N.fetching[name] then N.fetching[name]() end
   os.remove(path)
-  local hd, he
-  hd = registerAnonymousEventHandler("sysDownloadDone", function(_, file)
-    if file ~= path then return end
+  local open, hd, he = true, nil, nil
+  local function over()
+    open = false
+    N.fetching[name] = nil
     pcall(killAnonymousEventHandler, hd) ; pcall(killAnonymousEventHandler, he)
-    done(path)
+  end
+  N.fetching[name] = over
+  hd = registerAnonymousEventHandler("sysDownloadDone", function(_, file)
+    if open and file == path then over() ; done(path) end
   end)
   he = registerAnonymousEventHandler("sysDownloadError", function(_, why, file)
-    if file and file ~= path then return end
-    pcall(killAnonymousEventHandler, hd) ; pcall(killAnonymousEventHandler, he)
-    if fail then fail(why) end
+    if open and (not file or file == path) then over() ; if fail then fail(why) end end
   end)
   downloadFile(path, url)
 end
 
--- Every release carries both packages at one version, so one command updates both; `alone` is
--- set when the mapper's update calls this, so the two do not call each other back.
+-- Read the package repository's listing, then call done({ package name = version }), or fail(why).
+function N.repo_versions(done, fail)
+  -- not mpkg.packages.json: mpkg takes a failed download of any file so named for its own
+  fetch("listing.json", N.MPKG_URL .. "mpkg.packages.json", function(path)
+    local f = io.open(path, "r")
+    local body = f and f:read("*a") or ""
+    if f then f:close() end
+    local ok, t = pcall(yajl.to_value, body)
+    if not ok or type(t) ~= "table" or type(t.packages) ~= "table" then
+      return fail("the package list could not be read")
+    end
+    local v = {}
+    for _, p in ipairs(t.packages) do
+      if type(p) == "table" and type(p.mpackage) == "string" and type(p.version) == "string" then
+        v[p.mpackage] = p.version
+      end
+    end
+    done(v)
+  end, fail)
+end
+
+-- One command updates both packages; `alone` is set when the mapper's update calls this, so the
+-- two do not call each other back.
 function N.update(alone, file)
   local now = os.time()
   if N._updAt and now - N._updAt < 30 then
@@ -4229,23 +4255,37 @@ function N.update(alone, file)
     return
   end
   if type(installPackage) ~= "function" or type(uninstallPackage) ~= "function"
-     or type(downloadFile) ~= "function" then
-    say("this Mudlet cannot update packages from a script. Get the new one by hand:\n  " .. N.UPDATE_URL)
+     or type(downloadFile) ~= "function" or type(yajl) ~= "table" then
+    say("this Mudlet cannot update packages from a script. Get the new one by hand:\n  "
+      .. N.MPKG_URL .. "NannyBasics.mpackage")
     return
   end
-  say("downloading the newest NannyBasics...")
-  -- NannySounds is installed by hand once; from then on it comes along, after NannyBasics
-  local function sounds()
-    if not installed("NannySounds") then return end
-    say("downloading the newest NannySounds...")
-    fetch("NannySounds.mpackage", N.UPDATE_URL:gsub("NannyBasics", "NannySounds"), N.update_swap, function(why)
-      cecho("\n<red>[nanny]: the NannySounds download failed (" .. tostring(why) .. "). It was left as it was.\n<reset>")
+  say("looking for a newer NannyBasics in Mudlet's package repository...")
+  N.repo_versions(function(v)
+    local function one(name, have, after)
+      local new = v[name]
+      if not new then
+        say(name .. " is not in Mudlet's package repository yet. It was left as it was.")
+      elseif not N.newer(new, have) then
+        say("you have the newest " .. name .. ", " .. tostring(have) .. ".")
+      else
+        say("downloading " .. name .. " " .. new .. "...")
+        -- the file name is the package name to Mudlet
+        fetch(name .. ".mpackage", N.MPKG_URL .. name .. ".mpackage",
+          function(path) N.update_swap(path, after) end, function(why)
+            cecho("\n<red>[nanny]: the " .. name .. " download failed (" .. tostring(why) .. "). It was left as it was.\n<reset>")
+            if after then after() end
+          end)
+        return
+      end
+      if after then after() end
+    end
+    -- NannySounds is installed by hand once; from then on it comes along, after NannyBasics
+    one("NannyBasics", N.VERSION, function()
+      if installed("NannySounds") then one("NannySounds", getPackageInfo("NannySounds", "version")) end
     end)
-  end
-  -- the file name is the package name to Mudlet
-  fetch("NannyBasics.mpackage", N.UPDATE_URL, function(path) N.update_swap(path, sounds) end, function(why)
+  end, function(why)
     cecho("\n<red>[nanny]: the download failed (" .. tostring(why) .. "). Nothing was changed.\n<reset>")
-    sounds()
   end)
   if not alone and installed("ElrohirMapper") and type(elro) == "table"
      and type(elro.cmd_update) == "function" then
@@ -4266,25 +4306,27 @@ local function newer(a, b)
 end
 N.newer = newer
 
--- Once per session: ask GitHub for the latest release and say so if it is newer. The packages
--- share one version, so only the first of them to get here asks (NannyMUDUpdates is shared with
--- the mapper). Silent when up to date and on any error.
+-- Once per session: ask Mudlet's package repository for newer versions of this package and the
+-- mapper, and say so. Only the first of the two to get here asks (NannyMUDUpdates is shared).
+-- Silent when up to date and on any error.
 function N.check_latest()
   if type(downloadFile) ~= "function" or type(yajl) ~= "table" then return end
   NannyMUDUpdates = NannyMUDUpdates or {}
   if NannyMUDUpdates.checked then return end
   NannyMUDUpdates.checked = true
-  fetch("latest.json", "https://api.github.com/repos/" .. N.REPO .. "/releases/latest", function(path)
-    local f = io.open(path, "r") ; if not f then return end
-    local body = f:read("*a") ; f:close()
-    local ok, t = pcall(yajl.to_value, body)
-    local tag = ok and type(t) == "table" and t.tag_name
-    if type(tag) == "string" and newer(tag, N.VERSION) then
-      local names = installed("ElrohirMapper") and "ElrohirMapper and NannyBasics" or "NannyBasics"
-      cecho(string.format("\n<yellow>[nanny]: version %s of %s is out (you have %s). Type 'nanny update'.\n<reset>",
-        (tag:gsub("^v", "")), names, N.VERSION))
+  N.repo_versions(function(v)
+    local out = {}
+    local function look(name, have)
+      if have and v[name] and newer(v[name], have) then
+        out[#out + 1] = name .. " " .. v[name] .. " (you have " .. tostring(have) .. ")"
+      end
     end
-  end)
+    if type(elro) == "table" and installed("ElrohirMapper") then look("ElrohirMapper", elro.VERSION) end
+    look("NannyBasics", N.VERSION)
+    if #out > 0 then
+      cecho("\n<yellow>[nanny]: there is a newer " .. table.concat(out, " and ") .. ". Type 'nanny update'.\n<reset>")
+    end
+  end, function() end)
 end
 
 -- ================= encoding =======================================================
@@ -4520,8 +4562,8 @@ HELP.sections = {
   { title = "The package", rows = {
     { "nanny help [command or word]", "this list; a command in full, or a search",
       "Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do) and 'nanny help xml' (the game's xml mode and your colours)." },
-    { "nanny update [file]", "install the newest release",
-      "Download the newest release and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when a release is out." },
+    { "nanny update [file]", "install the newest version",
+      "Download the newest version from Mudlet's package repository and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when there is a newer one." },
     { "nanny src [path|off]", "development: load the code from a file",
       "For development: load nannybasics.lua from this path instead of the package's own copy, so 'nanny reload' picks up edits; 'off' goes back to the built-in copy from the next start." },
     { "nanny reload", "development: load the code again", "Load the file set with 'nanny src' again." },

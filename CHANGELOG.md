@@ -8,6 +8,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### Mapper
 
+- 'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page. (`maphelp mapupdate`)
 - Playing two characters in one Mudlet, one following the other in a party: 'mapfollow on' in the one that follows takes it through typed exits where the game leaves followers behind. Each such exit is learned the first time, and a walk of the leader's waits there for the follower. (`maphelp mapfollow`)
 - A closed door in your way is opened and your step sent again, also on a walk, which then goes on. Doors that let you through are remembered and opened as a walk comes to them. They are marked on the map, red when locked. 'mapdoors off' leaves them to you, as does the box in the Options tab. (`maphelp mapdoors`)
 - Removing the mapper in Mudlet's Package Manager removes its window and gives the space back at once; it used to stay until a restart, and could leave an empty strip after it. Your map is kept. 'mapupdate' also checks that a download is whole before it takes the old version out.
@@ -55,6 +56,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 
 ### NannyBasics
 
+- 'nanny update' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, and no longer from this project's own page. (`nanny help update`)
 - Removing NannyBasics in Mudlet's Package Manager removes its panes and gives their space back at once; they used to stay until a restart, and could leave an empty strip after it. Your settings are kept. 'nanny update' also checks that a download is whole before it takes the old version out.
 - 'nanny rot auto' and 'nanny tome probe' stop when the connection drops. They could go on at the login prompt.
 - 'nanny gmcp' and the help page about the game's toggles are gone: the game now sends its data to every client that asks, and this package does.

@@ -122,6 +122,7 @@ pkg = os.path.join(here, 'NannyBasics.mpackage')
 with zipfile.ZipFile(pkg, 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('config.lua', config)
     z.writestr('NannyBasics.xml', xml)
+    z.write(os.path.join(here, 'LICENSE'), 'LICENSE')
     # the banner clock's and the spells' pictures; Mudlet unpacks them under <profile>/NannyBasics/
     for sub in ('clock', 'spells', 'panes'):
         art = os.path.join(here, 'art', sub)

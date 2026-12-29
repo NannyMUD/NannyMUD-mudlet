@@ -49,7 +49,7 @@ Download `NannyBasics.mpackage` from the newest
 Mudlet window. The same release has the map, `ElrohirMapper.mpackage`; drag both in together if
 you want both.
 
-**Updating.** Shortly after Mudlet starts, NannyBasics asks GitHub once for the newest release and
+**Updating.** Shortly after Mudlet starts, NannyBasics asks Mudlet's package repository once for the newest version and
 tells you when yours is older. Type `nanny update`: it downloads the new package and swaps it in, and the map too if you have it.
 If the download fails nothing is changed. Your layout is kept.
 
@@ -132,7 +132,7 @@ In Mudlet, `nanny help` lists these, `nanny help <command>` shows one in full an
 ### The package
 
 - **`nanny help [command or word]`** Bare, this list. 'nanny help <command>' gives that command in full ('nanny help rot'); any other word lists every command and page that mentions it. The pages: 'nanny help mouse' (what dragging and clicking do) and 'nanny help xml' (the game's xml mode and your colours).
-- **`nanny update [file]`** Download the newest release and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when a release is out.
+- **`nanny update [file]`** Download the newest version from Mudlet's package repository and swap it in, the map too if you have it, and NannySounds after it once you have installed that by hand. If the download fails nothing is changed; your layout is kept. With a file, install that package file instead. Shortly after Mudlet starts you are told when there is a newer one.
 - **`nanny src [path|off]`** For development: load nannybasics.lua from this path instead of the package's own copy, so 'nanny reload' picks up edits; 'off' goes back to the built-in copy from the next start.
 - **`nanny reload`** Load the file set with 'nanny src' again.
 
@@ -247,3 +247,5 @@ MIT — see [LICENSE](LICENSE).
 The banner clock's sun and moon pictures in `art/clock/` are drawn from
 [Weather Icons](https://github.com/erikflowers/weather-icons) by Erik Flowers and Lukas Bischoff,
 under the SIL Open Font License 1.1 — see [art/clock/OFL.txt](art/clock/OFL.txt).
+
+The spell icons and pane pictures were mostly made with Google's Nano Banana image model.

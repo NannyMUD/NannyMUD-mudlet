@@ -5162,7 +5162,7 @@ if type(tempRegexTrigger) == "function" then
   elro._exitsT = tempRegexTrigger([[^(?:<\w+>)?\s*There (?:is|are) \w+ obvious exits?]], function() if elro.nanny() then elro.hid_moved() end end)
 end
 
--- mapupdate [file]: replace this package with the newest release, in one command.
+-- mapupdate [file]: replace this package with the newest one in Mudlet's package repository.
 -- Mudlet refuses to install over an installed package, so the manual route is
 -- "remove it in the Package Manager, then install", which nobody should have to
 -- do. ⭐ DOWNLOAD FIRST, swap after: if the download fails nothing was removed.
@@ -5170,7 +5170,7 @@ end
 -- package being uninstalled. Functions and timers live in the Lua state, which
 -- an uninstall does not clear, so they survive to do the install.
 -- With a local file as argument the download is skipped (testing a build).
-elro.UPDATE_URL = "https://github.com/NannyMUD/NannyMUD-mudlet/releases/latest/download/ElrohirMapper.mpackage"
+elro.MPKG_URL = "https://github.com/Mudlet/mudlet-package-repository/raw/refs/heads/main/packages/"
 
 -- Whether the file is a whole package: a zip, down to the record that ends one.
 function elro.package_whole(path)
@@ -5225,8 +5225,53 @@ function elro.pkg_installed(name)
   return false
 end
 
--- `alone`: called by NannyBasics' update, which updates itself; otherwise this updates both,
--- since every release carries both packages at one version.
+-- Download url to <profile>/elro_update/<name>, then call done(path), or fail(why). Each answers
+-- once at most, and a new download under the same name drops the one before it.
+function elro.fetch(name, url, done, fail)
+  local dir = getMudletHomeDir() .. "/elro_update"
+  if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
+  local path = dir .. "/" .. name
+  elro._fetch = elro._fetch or {}
+  if elro._fetch[name] then elro._fetch[name]() end
+  os.remove(path)
+  local open, hd, he = true, nil, nil
+  local function over()
+    open = false
+    elro._fetch[name] = nil
+    pcall(killAnonymousEventHandler, hd) ; pcall(killAnonymousEventHandler, he)
+  end
+  elro._fetch[name] = over
+  hd = registerAnonymousEventHandler("sysDownloadDone", function(_, file)
+    if open and file == path then over() ; done(path) end
+  end)
+  he = registerAnonymousEventHandler("sysDownloadError", function(_, why, file)
+    if open and (not file or file == path) then over() ; fail(why) end
+  end)
+  downloadFile(path, url)
+end
+
+-- Read the package repository's listing, then call done({ package name = version }), or fail(why).
+function elro.repo_versions(done, fail)
+  -- not mpkg.packages.json: mpkg takes a failed download of any file so named for its own
+  elro.fetch("listing.json", elro.MPKG_URL .. "mpkg.packages.json", function(path)
+    local f = io.open(path, "r")
+    local body = f and f:read("*a") or ""
+    if f then f:close() end
+    local ok, t = pcall(yajl.to_value, body)
+    if not ok or type(t) ~= "table" or type(t.packages) ~= "table" then
+      return fail("the package list could not be read")
+    end
+    local v = {}
+    for _, p in ipairs(t.packages) do
+      if type(p) == "table" and type(p.mpackage) == "string" and type(p.version) == "string" then
+        v[p.mpackage] = p.version
+      end
+    end
+    done(v)
+  end, fail)
+end
+
+-- `alone`: called by NannyBasics' update, which updates itself; otherwise this updates both.
 function elro.cmd_update(arg, alone)
   -- Once per half minute. Seen live and never explained: the command ran twice
   -- for one typed line. A second run would start a second download into the same
@@ -5247,35 +5292,28 @@ function elro.cmd_update(arg, alone)
     f:close()
     elro.update_swap(arg) ; return
   end
-  if type(downloadFile) ~= "function" then
+  local url = elro.MPKG_URL .. "ElrohirMapper.mpackage"
+  if type(downloadFile) ~= "function" or type(yajl) ~= "table" then
     cecho("\n<red>[elro]: this Mudlet cannot download. Get the package by hand:\n  " ..
-          elro.UPDATE_URL .. "\n<reset>") return
+          url .. "\n<reset>") return
   end
-  local dir = getMudletHomeDir() .. "/elro_update"
-  if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
-  -- the file name IS the package name to Mudlet, so it keeps its own
-  local path = dir .. "/ElrohirMapper.mpackage"
-  os.remove(path)
-  for _, k in ipairs({ "_updDone", "_updErr" }) do
-    if elro[k] then pcall(killAnonymousEventHandler, elro[k]) ; elro[k] = nil end
-  end
-  -- `_updWant` makes each handler one-shot by itself, whether or not the kill works
-  elro._updWant = path
-  elro._updDone = registerAnonymousEventHandler("sysDownloadDone", function(_, file)
-    if file ~= path or elro._updWant ~= path then return end
-    elro._updWant = nil
-    pcall(killAnonymousEventHandler, elro._updDone) ; elro._updDone = nil
-    elro.update_swap(path)
-  end)
-  elro._updErr = registerAnonymousEventHandler("sysDownloadError", function(_, why, file)
-    if (file and file ~= path) or elro._updWant ~= path then return end
-    elro._updWant = nil
-    pcall(killAnonymousEventHandler, elro._updErr) ; elro._updErr = nil
+  local function failed(why)
     cecho("\n<red>[elro]: the download failed (" .. tostring(why) ..
           "). Nothing was changed.\n<reset>")
-  end)
-  cecho("\n<cyan>[elro]: downloading the newest package...\n<reset>")
-  downloadFile(path, elro.UPDATE_URL)
+  end
+  cecho("\n<cyan>[elro]: looking for a newer ElrohirMapper in Mudlet's package repository...\n<reset>")
+  elro.repo_versions(function(v)
+    local new = v.ElrohirMapper
+    if not new then
+      cecho("\n<yellow>[elro]: ElrohirMapper is not in Mudlet's package repository yet. Nothing was changed.\n<reset>")
+    elseif not elro.version_newer(new, elro.VERSION) then
+      cecho("\n<green>[elro]: you have the newest ElrohirMapper, " .. tostring(elro.VERSION) .. ".\n<reset>")
+    else
+      cecho("\n<cyan>[elro]: downloading ElrohirMapper " .. new .. "...\n<reset>")
+      -- the file name IS the package name to Mudlet, so it keeps its own
+      elro.fetch("ElrohirMapper.mpackage", url, elro.update_swap, failed)
+    end
+  end, failed)
   if not alone and elro.pkg_installed("NannyBasics") and type(NannyBasics) == "table"
      and type(NannyBasics.update) == "function" then
     NannyBasics.update(true)
@@ -5294,37 +5332,29 @@ function elro.version_newer(a, b)
   return false
 end
 
--- Once per session: ask GitHub for the latest release and say so if it is newer than this one.
--- The packages share one version, so only the first of them to get here asks (NannyMUDUpdates
--- is shared with NannyBasics). Silent when up to date and on any error.
+-- Once per session: ask Mudlet's package repository for newer versions of this package and
+-- NannyBasics, and say so. Only the first of the two to get here asks (NannyMUDUpdates is
+-- shared). Silent when up to date and on any error.
 function elro.check_latest()
   if type(downloadFile) ~= "function" or type(yajl) ~= "table" then return end
   NannyMUDUpdates = NannyMUDUpdates or {}
   if NannyMUDUpdates.checked then return end
   NannyMUDUpdates.checked = true
-  local dir = getMudletHomeDir() .. "/elro_update"
-  if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
-  local path = dir .. "/latest.json"
-  os.remove(path)
-  local hd, he
-  hd = registerAnonymousEventHandler("sysDownloadDone", function(_, file)
-    if file ~= path then return end
-    pcall(killAnonymousEventHandler, hd) ; pcall(killAnonymousEventHandler, he)
-    local f = io.open(path, "r") ; if not f then return end
-    local body = f:read("*a") ; f:close()
-    local ok, t = pcall(yajl.to_value, body)
-    local tag = ok and type(t) == "table" and t.tag_name
-    if type(tag) == "string" and elro.version_newer(tag, elro.VERSION) then
-      local names = elro.pkg_installed("NannyBasics") and "ElrohirMapper and NannyBasics" or "ElrohirMapper"
-      cecho(string.format("\n<yellow>[elro]: version %s of %s is out (you have %s). Type 'mapupdate'.\n<reset>",
-        (tag:gsub("^v", "")), names, tostring(elro.VERSION)))
+  elro.repo_versions(function(v)
+    local out = {}
+    local function look(name, have)
+      if have and v[name] and elro.version_newer(v[name], have) then
+        out[#out + 1] = name .. " " .. v[name] .. " (you have " .. tostring(have) .. ")"
+      end
     end
-  end)
-  he = registerAnonymousEventHandler("sysDownloadError", function(_, why, file)
-    if file and file ~= path then return end
-    pcall(killAnonymousEventHandler, hd) ; pcall(killAnonymousEventHandler, he)
-  end)
-  downloadFile(path, "https://api.github.com/repos/NannyMUD/NannyMUD-mudlet/releases/latest")
+    look("ElrohirMapper", elro.VERSION)
+    if type(NannyBasics) == "table" and elro.pkg_installed("NannyBasics") then
+      look("NannyBasics", NannyBasics.VERSION)
+    end
+    if #out > 0 then
+      cecho("\n<yellow>[elro]: there is a newer " .. table.concat(out, " and ") .. ". Type 'mapupdate'.\n<reset>")
+    end
+  end, function() end)
 end
 if not elro._verChecked and type(tempTimer) == "function" and type(downloadFile) == "function" then
   elro._verChecked = true
