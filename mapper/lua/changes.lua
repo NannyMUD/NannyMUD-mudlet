@@ -4,7 +4,7 @@
 
 elro = elro or {}
 elro.CHANGES = {
-  { version = "next", items = {
+  { version = "0.15.0", date = "2026-12-30", items = {
     { "'mapupdate' takes the newest version from Mudlet's package repository, where each version is checked before it is let in, as soon as the mapper is listed there. Until then it comes from this project's own page, as before.", "maphelp mapupdate" },
     { "After an update, the panes no longer hang below the window for players with buttons of their own in Mudlet's toolbar.", nil },
     { "Playing two characters in one Mudlet, one following the other in a party: 'mapfollow on' in the one that follows takes it through typed exits where the game leaves followers behind. Each such exit is learned the first time, and a walk of the leader's waits there for the follower.", "maphelp mapfollow" },
@@ -18,7 +18,7 @@ elro.CHANGES = {
     { "Diagonal exits that close a large loop are drawn at a true 45 degrees where the loop has room for it, and no longer at a slant. 'maprelayout all' redraws the maps you have.", "maphelp maprelayout" },
     { "Walls that go round a yard are drawn round it: where a castle's battlements must cross the way in, they cross it at the gate and no longer behind the yard. Where we know of a balcony over such a yard, it faces the yard. 'maprelayout all' redraws the maps you have.", "maphelp maprelayout" },
     { "Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have.", "maphelp mapvert" },
-    { "With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below', in a lighter shade for a level above. Click the name to look at that level.", "maphelp maplevels" },
+    { "With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'harbour below', in a lighter shade for a level above. Click the name to look at that level.", "maphelp maplevels" },
     { "An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map.", "maphelp mapglyphs" },
     { "The dashed lines of two stairs next to each other no longer cross where there is room to avoid it.", "maphelp mapvert" },
     { "Two parts of an area joined by a recorded route of plain steps, both ways, are drawn on the same level. A cave with a way up to each could put one of them on the cave's level.", "maphelp maprecordroute" },

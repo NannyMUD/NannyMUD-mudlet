@@ -8,7 +8,7 @@
 
 NannyBasics = NannyBasics or {}
 local N = NannyBasics
-N.VERSION = "0.14.0"
+N.VERSION = "0.15.0"
 N.gone = nil                                -- set once uninstalled (leave.lua)
 
 -- Development only: a source file on disk wins over the copy built into the package. Off
@@ -4530,8 +4530,8 @@ HELP.sections = {
     { "nanny on", "bring the panel back", "Bring the panel back after 'nanny off'." },
   } },
   { title = "Screen", rows = {
-    { "nanny peek [off|<profile>|any|less|all|size <n>]", "a small pane with your other profile's text",
-      "For playing two characters: a small pane with the latest lines of another profile open in the same Mudlet, in their colours, with its health and spell points on top. What you type in the line below them is done in that profile, its aliases included; Alt+Shift+Enter does the same with what you typed on the main line, so you need not click into the pane. What your own window shows too, or nearly the same, is left out, but not how that character's own commands went, nor a hit on that character (in the game's xml mode); 'nanny peek all' shows everything, 'nanny peek less' goes back. It needs NannyBasics in both. With several open, part of a profile's name picks one ('nanny peek helper') and 'any' takes the first that answers. It has the main window's font; 'nanny peek size 11' sets how large. The pane moves and closes like the others; 'nanny peek' also hides it and brings it back." },
+    { "nanny peek [off|<profile>|any|less|all|size <n>]", "(experimental) a small pane with your other profile's text",
+      "Experimental: still being worked on, and it may change. For playing two characters: a small pane with the latest lines of another profile open in the same Mudlet, in their colours, with its health and spell points on top. What you type in the line below them is done in that profile, its aliases included; Alt+Shift+Enter does the same with what you typed on the main line, so you need not click into the pane. What your own window shows too, or nearly the same, is left out, but not how that character's own commands went, nor a hit on that character (in the game's xml mode); 'nanny peek all' shows everything, 'nanny peek less' goes back. It needs NannyBasics in both. With several open, part of a profile's name picks one ('nanny peek helper') and 'any' takes the first that answers. It has the main window's font; 'nanny peek size 11' sets how large. The pane moves and closes like the others; 'nanny peek' also hides it and brings it back." },
     { "nanny rows [on|off]", "the game's pager fills the window",
       "The game shows long texts a page at a time, as many rows as its 'stty rows' says. This sets that from the height of the main window, at login and when the height changes, while an ordinary prompt waits. On from the start; 'nanny rows off' leaves the rows as they are, for you to set with 'stty rows <number>'. The columns are never touched. Bare, the rows now. The settings window has the same choice." },
     { "nanny backdrops [on|off]", "pictures behind the chat and the party",

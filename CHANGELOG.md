@@ -4,7 +4,7 @@ What changed in each release of the mapper (ElrohirMapper), NannyBasics and Nann
 the game, 'maphelp news' and 'nanny news' show the first two. Written by tools/changelog.lua
 from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edit there.
 
-## Not released yet
+## 0.15.0 (2026-12-30)
 
 ### Mapper
 
@@ -21,7 +21,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - Diagonal exits that close a large loop are drawn at a true 45 degrees where the loop has room for it, and no longer at a slant. 'maprelayout all' redraws the maps you have. (`maphelp maprelayout`)
 - Walls that go round a yard are drawn round it: where a castle's battlements must cross the way in, they cross it at the gate and no longer behind the yard. Where we know of a balcony over such a yard, it faces the yard. 'maprelayout all' redraws the maps you have. (`maphelp maprelayout`)
 - Floors no longer change sides from one session to the next: the same rooms are drawn the same way each time. 'maprelayout all' settles the maps you have. (`maphelp mapvert`)
-- With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'gurk below', in a lighter shade for a level above. Click the name to look at that level. (`maphelp maplevels`)
+- With 'maplevels on' and 'mapborders on', the areas on the level above and below have a faint dashed outline and a name such as 'harbour below', in a lighter shade for a level above. Click the name to look at that level. (`maphelp maplevels`)
 - An exit you type as 'in' or 'out' has its dotted line to the room it leads to, like every other typed exit. Needs a Mudlet that can draw on the map. (`maphelp mapglyphs`)
 - The dashed lines of two stairs next to each other no longer cross where there is room to avoid it. (`maphelp mapvert`)
 - Two parts of an area joined by a recorded route of plain steps, both ways, are drawn on the same level. A cave with a way up to each could put one of them on the cave's level. (`maphelp maprecordroute`)
@@ -70,7 +70,7 @@ from mapper/lua/changes.lua, basics/changes.lua and nannysounds/changes.lua: edi
 - With ElrohirMapper, the room banner has a pin: click it to give the room a name, which walks you back there when typed. On a marked room, the pin shows its names and clicking it adds another.
 - Tooltips on the banner, the strip and the panes are dark, like the Tab hint, instead of the system's default.
 - The damage figure on the foe's gauge no longer shows wild numbers such as -185% when you fight several foes of the same name in a row: the game's line that one died now tells it that the next is another, so the last one's kill no longer counts as a hit on it. Rates learned wrongly put themselves right after a few fights. (`nanny help vitals`)
-- For playing two characters: 'nanny peek' opens a small pane with the latest lines of your other open profile, its health and spell points on top, and a line below to type commands to it, or type them on the main line and press Alt+Shift+Enter. What your own window shows too is left out, except a hit on that character. (`nanny help peek`)
+- Experimental, for playing two characters, and still being worked on: 'nanny peek' opens a small pane with the latest lines of your other open profile, its health and spell points on top, and a line below to type commands to it, or type them on the main line and press Alt+Shift+Enter. What your own window shows too is left out, except a hit on that character. (`nanny help peek`)
 - The game's pager fills the window: its 'stty rows' is set from the height of the main window, at login and when the height changes. The columns are left alone. 'nanny rows off', or the settings window, turns it off. (`nanny help rows`)
 - The score card's paragon level and its bar are right again. The game had stopped sending a number they were worked out from, so the card stayed at an old level, and could show experience below zero.
 

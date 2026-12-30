@@ -49,5 +49,5 @@ is installed, and comes back if you remove it.
 
 [Source and manual](https://github.com/NannyMUD/NannyMUD-mudlet/tree/main/mapper), MIT licence.]]
 icon = "ElrohirMapper.png"
-version = "0.14.0"
+version = "0.15.0"
 author = "Elrohir"
