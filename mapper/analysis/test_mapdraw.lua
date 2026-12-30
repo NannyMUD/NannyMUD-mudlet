@@ -269,7 +269,7 @@ do
     if round(want) ~= order() then bad = bad + 1 end
   end
   check("any round after any other leaves its drawings in order and nothing else", bad == 0, bad)
-  -- a round cut short before the lit pictures: the next one makes the drawing again, with its picture
+  -- a round given up between making a drawing and its lit picture: the next one gives it that
   M.forget() reset()
   local lit = { z = 0, clickable = true, shapes = { { points = { 0, 0, 1, 1 }, under = true } } }
   local function once(tick)
@@ -281,7 +281,6 @@ do
   end
   local function hovers() local n = 0 for _, l in pairs(labels) do if l.hover then n = n + 1 end end return n end
   once(function() if next(labels) then error("stop") end end)
-  M.items[5].lit.sig = nil
   once(function() end)
   check("a drawing left without its lit picture gets it in the next round", hovers() == 1, hovers())
   M.forget()

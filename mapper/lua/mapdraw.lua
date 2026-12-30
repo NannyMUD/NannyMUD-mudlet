@@ -432,7 +432,7 @@ function M.commit(r, tick)
       at = e.keep[#e.keep] or at
     elseif e.d.spec then
       M.remove(aid, e.id)
-      local labels = {}
+      local labels, lit = {}, false
       for _, s in ipairs(e.slots) do
         -- the next one that stays has to lie over this; with no number free between, it is made again
         there = getMapLabels(aid) or {}
@@ -460,15 +460,15 @@ function M.commit(r, tick)
         local path = write(s.doc, "elro_mapdraw.svg")
         local id = path and make(aid, s, path)
         if id then made(aid, id, s) labels[#labels + 1], at = id, id end
-        if id and s.lit then unlit[#unlit + 1] = { e, id, s } end
+        if id and s.lit then lit = true unlit[#unlit + 1] = { e, id, s } end
       end
-      finish(aid, e.id, e.d.spec, e.sig, e.d.seq, labels)
+      finish(aid, e.id, e.d.spec, not lit and e.sig or nil, e.d.seq, labels)
       tick()
     end
   end
   M.unfill(aid)
-  -- how they look under the pointer comes last; without its signature, one cut short here is made again
-  for _, u in ipairs(unlit) do M.items[aid][u[1].id].sig = nil end
+  -- how they look under the pointer comes last; until it has that a drawing has no signature, so a round
+  -- given up before makes the next one make it again
   for _, u in ipairs(unlit) do
     tick()
     light(aid, u[2], u[3])
