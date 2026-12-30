@@ -2,6 +2,7 @@ bridge   collide=0 lie=0 cross=1 room-on-edge=0 skew-diag=0  | len=24 hole=4 box
 castle   collide=0 lie=0 cross=0 room-on-edge=0 skew-diag=0  | len=71 hole=55 box=18x10 fill=0.35  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
 hill     collide=0 lie=0 cross=0 room-on-edge=0 skew-diag=0  | len=27 hole=10 box=7x14 fill=0.26  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
 kite     collide=0 lie=0 cross=0 room-on-edge=0 skew-diag=0  | len=57 hole=37 box=13x8 fill=0.30  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
+market   collide=0 lie=0 cross=6 room-on-edge=0 skew-diag=0  | len=81 hole=15 box=16x10 fill=0.22  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
 maze     collide=0 lie=28 cross=55 room-on-edge=14 skew-diag=0  | len=97 hole=0 box=11x5 fill=0.36  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
 tower    collide=0 lie=0 cross=0 room-on-edge=0 skew-diag=0  | len=52 hole=4 box=9x11 fill=0.53  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0
 village  collide=0 lie=0 cross=0 room-on-edge=0 skew-diag=0  | len=63 hole=24 box=17x15 fill=0.24  | bloat=0(area 0) over 0/0 face(s) max=0  | overmin=0 over 0/0 loaded face(s) max=0

@@ -3458,7 +3458,10 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
   -- next block. Keeps the closure equations from reconciling loops against moving geometry.
   local eqwBlock = (hints and hints.roomBlock) or {}
   local function eqw_flood(filter)
-    for _, r in ipairs(placed_in_order()) do place_skeleton(r, filter) end
+    repeat
+      local grids = elro._gridN
+      for _, r in ipairs(placed_in_order()) do place_skeleton(r, filter) end
+    until elro._gridN == grids        -- the rooms of a grid put down meanwhile lead on too
   end
   -- the next block with a FOOTHOLD: some placed room has an unplaced artery kid in it. Scanned
   -- earliest-placed-anchor first so block order (and thus the layout) is stable across relayouts.
@@ -3586,6 +3589,55 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
     if #waves < 2 then return nil end
     return waves
   end
+  -- the shortest ways into block B: a search from every unplaced room of it that touches placed
+  -- geometry. Returns each room's parent (its own at the start) and the order they are reached in
+  local function block_paths(B)
+    local par, q2, qh = {}, {}, 1
+    for _, r in ipairs(placed_in_order()) do
+      for _, kid in ipairs(gather_kids(r)) do
+        if eqwBlock[kid.v] == B and not placed[kid.v] and not par[kid.v] then
+          par[kid.v] = kid.v ; q2[#q2 + 1] = kid.v          -- own root
+        end
+      end
+    end
+    while qh <= #q2 do
+      local x = q2[qh] ; qh = qh + 1
+      for _, y in each_exit(adj[x]) do
+        if eqwBlock[y] == B and not placed[y] and not par[y] then par[y] = x ; q2[#q2 + 1] = y end
+      end
+    end
+    return par, q2
+  end
+  -- the rooms on those ways to the rooms in `target`, and how many
+  local function wave_to(par, target)
+    local wave, n = {}, 0
+    for r in pairs(target) do
+      if par[r] then                                        -- reachable this block-step
+        local x = r
+        while x and not wave[x] do
+          wave[x] = true ; n = n + 1
+          if par[x] == x then break end
+          x = par[x]
+        end
+      end
+    end
+    return wave, n
+  end
+  -- GRID FIRST: the rooms on the way to the nearest room of each grid in B not yet reached, or nil.
+  -- A block with a forced crossing is built round that, its grids room by room.
+  local function eqw_grid_wave(B, crossed)
+    local gridOf = elro.grids_by_room(W, adj, DELTA)
+    if not next(gridOf) then return nil end
+    local par, order = block_paths(B)
+    local target, had = {}, {}
+    for _, r in ipairs(order) do
+      local G = gridOf[r]
+      if G and crossed then G.done = true
+      elseif G and not G.done and not had[G] then had[G] = true ; target[r] = true end
+    end
+    if not next(target) then return nil end
+    return (wave_to(par, target))
+  end
   -- CROSSING FIRST: the crossing a map needs is computable from the exits alone
   -- (eqw_topo_cross), so its rooms are released as wave 0 of their block. eqw_flood only
   -- reaches rooms adjacent to placed ones, so the shortest paths from the block's frontier to
@@ -3610,32 +3662,7 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
       end
     end
     if nt == 0 then return nil end
-    -- BFS inside B from every unplaced block room that already touches placed geometry
-    local par, q2, qh = {}, {}, 1
-    for _, r in ipairs(placed_in_order()) do
-      for _, kid in ipairs(gather_kids(r)) do
-        if eqwBlock[kid.v] == B and not placed[kid.v] and not par[kid.v] then
-          par[kid.v] = kid.v ; q2[#q2 + 1] = kid.v          -- own root
-        end
-      end
-    end
-    while qh <= #q2 do
-      local x = q2[qh] ; qh = qh + 1
-      for _, y in each_exit(adj[x]) do
-        if eqwBlock[y] == B and not placed[y] and not par[y] then par[y] = x ; q2[#q2 + 1] = y end
-      end
-    end
-    local wave, n = {}, 0
-    for r in pairs(target) do
-      if par[r] then                                        -- reachable this block-step
-        local x = r
-        while x and not wave[x] do
-          wave[x] = true ; n = n + 1
-          if par[x] == x then break end
-          x = par[x]
-        end
-      end
-    end
+    local wave, n = wave_to(block_paths(B), target)
     if n == 0 then return nil end
     return wave, n, nt
   end
@@ -3649,14 +3676,19 @@ function elro.walk_branches(coord, adj, outwardSet, space, branchSet, units, art
       local B = next_eqw_block(done, accept)
       if B then
         done[B] = true
-        -- wave 0 (crossing), then face waves outermost first, then the unrestricted flood
+        -- wave 0 (crossing), or its grids, then face waves outermost first, then the unrestricted flood
         local cw, ncw, nt = eqw_cross_wave(B, accept)
+        local gw = eqw_grid_wave(B, cw)
         if cw then
           eqw_flood(function(v) return eqwBlock[v] == B and cw[v] and (not accept or accept(v)) end)
           elro.tr(string.format("eqw skeleton: block %d CROSSING FIRST -- %d room(s) released"
             .. " (%d of them the crossing's own)", B, ncw, nt))
           elro.step_snap(coord, string.format(
             "eqw skeleton: block %d crossing placed first (%d rooms)", B, ncw))
+        end
+        if gw then
+          eqw_flood(function(v) return eqwBlock[v] == B and gw[v] and (not accept or accept(v)) end)
+          elro.step_snap(coord, string.format("eqw skeleton: block %d grid placed first", B))
         end
         -- one tick per wave: each eqw_flood sorts every placed room
         for wi, w in ipairs(eqw_face_waves(B) or {}) do

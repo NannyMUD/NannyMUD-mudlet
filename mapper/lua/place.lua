@@ -1342,6 +1342,7 @@ function elro.place_room(W, u, kid, root)
   end
   -- the interior can be dropped in now, against a container whose closures have run
   try_chunk(v)
+  elro.place_grid(W, v)
   -- FLUSH = every placed neighbour sits exactly one step away along its exit's delta, i.e.
   -- v consumed whatever space was opened for it and left nothing behind.
   local flush = true

@@ -6,19 +6,28 @@ local vert_foot = elro.vert_foot or error("special.lua: lua/vert.lua must be loa
 local G_ = elro.g or error("special.lua: lua/geom.lua must be loaded first")
 local seg_cross_strict = G_.seg_cross_strict
 
--- Offsets tried for the child's exit room, relative to the anchor room, nearest first.
--- None is a compass direction or a 45 (a typed exit has no direction, and the geometry
--- must not claim one) and none is the 1:2 / 2:1 of a vertical dock. Ring 3 first: at
--- ring 2 the child's own edges land on the anchor's neighbours more often than not.
-local OFF = {}
-for _, o in ipairs({ { 3, 1 }, { 1, 3 }, { 3, 2 }, { 2, 3 }, { 4, 1 }, { 1, 4 }, { 4, 3 }, { 3, 4 },
-                     { 5, 2 }, { 2, 5 }, { 5, 3 }, { 3, 5 }, { 6, 1 }, { 1, 6 }, { 7, 2 }, { 2, 7 },
-                     { 7, 4 }, { 4, 7 }, { 8, 3 }, { 3, 8 } }) do
-  for _, sx in ipairs({ 1, -1 }) do
-    for _, sy in ipairs({ 1, -1 }) do
-      OFF[#OFF + 1] = { o[1] * sx, o[2] * sy, math.max(o[1], o[2]) }
+-- Offsets tried for the child's exit room, relative to the anchor room, nearest first, as far
+-- as the dotted line is drawn. None is a compass direction or a 45 (a typed exit has no
+-- direction, and the geometry must not claim one) and none is the 1:2 / 2:1 of a vertical dock.
+local OFFSETS
+local function all_offsets()
+  local reach = elro.specialMaxDraw or 12
+  if OFFSETS and OFFSETS.reach == reach then return OFFSETS end
+  OFFSETS = { reach = reach }
+  for x = -reach, reach do
+    for y = -reach, reach do
+      local ax, ay = math.abs(x), math.abs(y)
+      if x ~= 0 and y ~= 0 and ax ~= ay and ax ~= 2 * ay and ay ~= 2 * ax then OFFSETS[#OFFSETS + 1] = { x, y, math.max(ax, ay) } end
     end
   end
+  table.sort(OFFSETS, function(a, b)
+    if a[3] ~= b[3] then return a[3] < b[3] end
+    local la, lb = a[1] * a[1] + a[2] * a[2], b[1] * b[1] + b[2] * b[2]
+    if la ~= lb then return la < lb end
+    if a[1] ~= b[1] then return a[1] > b[1] end
+    return a[2] > b[2]
+  end)
+  return OFFSETS
 end
 
 -- The recorded pairs (from elro.smap) whose two rooms lie in different groups.
@@ -55,37 +64,50 @@ local function fits(G, foot, dx, dy)
   return true
 end
 
--- The dotted line is drawn straight from the anchor to the exit room, so that run must be
--- clear: through no room of either group and across no placed edge. Cells of the moved group
--- are its own, so only the anchor group's occupancy is asked, plus the moved group's cells
--- other than the exit room itself.
-local function run_clear(G, foot, dx, dy, ax, ay, tx, ty)
+local CLEAR = 0.37            -- how near the middle of a room the dotted line may pass, in cells
+
+-- The dotted line is drawn straight from the anchor to the exit room: past every room of both groups.
+-- Returns how many edges it crosses, or nil when a room is in the way.
+-- `behind`: it may run behind rooms; how many is returned as well.
+local function run_clear(G, foot, dx, dy, ax, ay, tx, ty, behind)
+  local hidden = 0
   local mine = {}
   for i = 1, #foot.cell do
     local c = foot.cell[i]
     mine[(c[1] + dx) .. ":" .. (c[2] + dy)] = true
   end
-  mine[tx .. ":" .. ty] = nil
-  -- ⛔ G.seg rasterises only axis and 45 runs and every offset here is neither; sample the
-  -- segment four times per cell instead, as vert_foot does for the same reason
   local ddx, ddy = tx - ax, ty - ay
-  local steps = math.max(math.abs(ddx), math.abs(ddy)) * 4
-  for i = 1, steps - 1 do
-    local t = i / steps
-    local x = math.floor(ax + ddx * t + 0.5)
-    local y = math.floor(ay + ddy * t + 0.5)
-    if (x ~= ax or y ~= ay) and (x ~= tx or y ~= ty) then
-      local k = x .. ":" .. y
-      if G.cell[k] or mine[k] then return false end
+  local steep = math.abs(ddy) > math.abs(ddx)
+  local n = math.max(math.abs(ddx), math.abs(ddy))
+  local near = CLEAR * math.sqrt(ddx * ddx + ddy * ddy) / n   -- the same distance along one axis
+  for i = 1, n - 1 do
+    local x = steep and ax + ddx * i / n or ax + (ddx > 0 and i or -i)
+    local y = steep and ay + (ddy > 0 and i or -i) or ay + ddy * i / n
+    local v = steep and x or y
+    for c = math.floor(v), math.floor(v) + 1 do
+      if math.abs(c - v) < near then
+        local k = steep and (c .. ":" .. y) or (x .. ":" .. c)
+        if G.cell[k] or mine[k] then
+          if not behind then return nil end
+          hidden = hidden + 1
+        end
+      end
     end
   end
-  local S = G.seg
-  for i = 1, #S do
-    local e = S[i]
-    if seg_cross_strict(ax, ay, tx, ty, e[1], e[2], e[3], e[4]) then return false end
+  local crossed = 0
+  for i = 1, #G.seg do
+    local e = G.seg[i]
+    if seg_cross_strict(ax, ay, tx, ty, e[1], e[2], e[3], e[4]) then crossed = crossed + 1 end
   end
-  return true
+  for i = 1, #foot.seg do
+    local e = foot.seg[i]
+    if seg_cross_strict(ax, ay, tx, ty, e[1] + dx, e[2] + dy, e[3] + dx, e[4] + dy) then crossed = crossed + 1 end
+  end
+  return crossed, hidden
 end
+
+local CROSSING = 2            -- a crossed edge counts as this many cells of line
+local BLOCKED = 6             -- as does a room in the way, where one may be
 
 -- How open the slot is: free cells in the 5x5 around the exit room's landing, so a group
 -- goes to the anchor's open side and not into the first hole that fits.
@@ -143,20 +165,18 @@ local function merge(G, H, dx, dy, dz)
   end
 end
 
--- Dock groups joined by a typed exit. `groups` is what vert_assemble returned (or one per
--- component); returns the new list. The smaller group moves, its exit room placed at the
--- nearest free offset from the anchor. Declined pairs leave both groups where they were.
-function elro.special_assemble(groups, adj)
-  if elro.specialDock == false or not groups or #groups < 2 then return groups end
+-- Dock groups joined by a typed exit, the pairs in the order given. The smaller group moves, its
+-- exit room placed at the nearest free offset from the anchor. Returns the new list, the pairs
+-- declined (both groups stay where they were) and how many docked.
+local function dock_all(groups, adj, pairs_, behind)
   local groupOf = {}
   for gi, G in ipairs(groups) do for r in pairs(G.coord) do groupOf[r] = gi end end
-  local pairs_ = candidates(groupOf)
-  if #pairs_ == 0 then return groups end
-  local alive, ndock, ndecl = {}, 0, 0
+  local offsets, alive, ndock = all_offsets(), {}, 0
   for gi in ipairs(groups) do alive[gi] = true end
   local footOf = {}
   for gi, G in ipairs(groups) do footOf[gi] = rebuild(G, adj) end
-  for _, p in ipairs(pairs_) do
+  -- true when it is declined
+  local function dock(p)
     local ga, gb = groupOf[p.a], groupOf[p.b]
     if ga ~= gb then
       -- the smaller group moves; ties to the higher index, so the order is total
@@ -166,21 +186,45 @@ function elro.special_assemble(groups, adj)
         big, small, bigRoom, smallRoom = gb, ga, p.b, p.a
       end
       local G, H = groups[big], groups[small]
-      local anchor, sr = G.coord[bigRoom], H.coord[smallRoom]
       -- a typed exit has no direction: the exit room lands on the anchor's level
-      local za, zs = level(bigRoom), level(smallRoom)
-      local dz = za - zs
-      local LA, own = G.lv[za], footOf[small][zs]
-      -- the best slot in the nearest ring that has one: fits, a clear run, then the most open
-      local placed, bestScore, bestRing
-      for _, o in ipairs(OFF) do
-        if bestRing and o[3] > bestRing then break end
-        local tx, ty = anchor[1] + o[1], anchor[2] + o[2]
-        local dx, dy = tx - sr[1], ty - sr[2]
-        if fits_all(G, footOf[small], dx, dy, dz)
-           and run_clear(LA, own, dx, dy, anchor[1], anchor[2], tx, ty) then
-          local s = openness(LA, tx, ty)
-          if not placed or s > bestScore then placed, bestScore, bestRing = { dx, dy, o }, s, o[3] end
+      local dz = level(bigRoom) - level(smallRoom)
+      -- all the typed exits between these two groups that end up on one level
+      local ways = {}
+      for _, q in ipairs(pairs_) do
+        local br, r = q.a, q.b
+        if groupOf[br] ~= big then br, r = r, br end
+        if groupOf[br] == big and groupOf[r] == small and level(br) == level(r) + dz then
+          ways[#ways + 1] = { at = G.coord[br], to = H.coord[r], L = G.lv[level(br)], foot = footOf[small][level(r)] }
+        end
+      end
+      -- the lines of all of them, crossings counted in; nil when `first` itself has no clear line
+      local function cost_of(first, dx, dy, best)
+        local cost = 0
+        for i = 0, #ways do
+          local w = i == 0 and first or ways[i]
+          if i == 0 or w ~= first then
+            local tx, ty = w.to[1] + dx, w.to[2] + dy
+            local crossed, hidden = run_clear(w.L, w.foot, dx, dy, w.at[1], w.at[2], tx, ty, behind)
+            if not crossed and i == 0 then return nil end
+            cost = cost + math.max(math.abs(tx - w.at[1]), math.abs(ty - w.at[2]))
+                 + (crossed and CROSSING * crossed + BLOCKED * hidden or BLOCKED)
+            if best and cost > best then return nil end
+          end
+        end
+        return cost
+      end
+      -- the place with the least of it; of those as good, the most open
+      local placed, best, bestOpen
+      for _, w in ipairs(ways) do
+        for _, o in ipairs(offsets) do
+          if best and o[3] > best then break end
+          local tx, ty = w.at[1] + o[1], w.at[2] + o[2]
+          local dx, dy = tx - w.to[1], ty - w.to[2]
+          local cost = fits_all(G, footOf[small], dx, dy, dz) and cost_of(w, dx, dy, best)
+          if cost then
+            local open = openness(w.L, tx, ty)
+            if not best or cost < best or open > bestOpen then placed, best, bestOpen = { dx, dy, o }, cost, open end
+          end
         end
       end
       if placed then
@@ -192,17 +236,62 @@ function elro.special_assemble(groups, adj)
         elro.tr(string.format("special: %d <-> %d -- group of %d docked at (%d,%d), ring %d",
           bigRoom, smallRoom, #H.rooms, placed[3][1], placed[3][2], placed[3][3]))
       else
-        ndecl = ndecl + 1
         elro.tr(string.format("special: %d <-> %d DECLINED -- no room within ring %d",
-          bigRoom, smallRoom, OFF[#OFF][3]))
+          bigRoom, smallRoom, offsets[#offsets][3]))
+        return true
       end
     end
   end
+  local left = {}
+  for _, p in ipairs(pairs_) do if dock(p) then left[#left + 1] = p end end
+  local declined = {}
+  for _, p in ipairs(left) do if groupOf[p.a] ~= groupOf[p.b] then declined[#declined + 1] = p end end
   local out = {}
   for gi, G in ipairs(groups) do if alive[gi] then out[#out + 1] = G end end
-  elro._specialDock = { pairs = #pairs_, docked = ndock, declined = ndecl,
+  return out, declined, ndock
+end
+
+-- dock_all writes into the groups and the levels; a second go needs them as they were
+local function copy(groups)
+  local out, levels = {}, {}
+  for gi, G in ipairs(groups) do
+    local c = {}
+    for r, p in pairs(G.coord) do c[r] = p end
+    out[gi] = setmetatable({ coord = c }, { __index = G })
+  end
+  for r, z in pairs(elro._vertZ or {}) do levels[r] = z end
+  return out, levels
+end
+
+-- Groups joined by typed exits, docked; `groups` is what vert_assemble returned (or one per
+-- component). When some are left over, all of it is done again with those first, and what is
+-- left after that is docked with its line behind rooms.
+function elro.special_assemble(groups, adj)
+  if elro.specialDock == false or not groups or #groups < 2 then return groups end
+  local groupOf = {}
+  for gi, G in ipairs(groups) do for r in pairs(G.coord) do groupOf[r] = gi end end
+  local pairs_ = candidates(groupOf)
+  if #pairs_ == 0 then return groups end
+  local again, levels = copy(groups)
+  local out, declined, ndock = dock_all(groups, adj, pairs_)
+  if #declined > 0 and ndock > 0 then
+    local first, order = {}, {}
+    for _, p in ipairs(declined) do first[p] = true ; order[#order + 1] = p end
+    for _, p in ipairs(pairs_) do if not first[p] then order[#order + 1] = p end end
+    local kept = elro._vertZ
+    elro._vertZ = levels
+    local out2, declined2, ndock2 = dock_all(again, adj, order)
+    if #out2 < #out then out, declined, ndock = out2, declined2, ndock2 else elro._vertZ = kept end
+  end
+  -- a way out of the middle of a grid has no clear line anywhere
+  if #declined > 0 then
+    local more
+    out, declined, more = dock_all(out, adj, declined, true)
+    ndock = ndock + more
+  end
+  elro._specialDock = { pairs = #pairs_, docked = ndock, declined = #declined,
                         before = #groups, after = #out }
   elro.tr(string.format("special: %d pair(s) across groups -- %d docked, %d declined; %d group(s) -> %d",
-    #pairs_, ndock, ndecl, #groups, #out))
+    #pairs_, ndock, #declined, #groups, #out))
   return out
 end

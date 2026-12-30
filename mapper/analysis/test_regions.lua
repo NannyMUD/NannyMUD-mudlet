@@ -19,7 +19,7 @@ local function region(list, links)
   for i, p in ipairs(list) do rooms[i] = p ids[#ids + 1] = i end
   for _, l in ipairs(links or {}) do
     exits[l[1]] = exits[l[1]] or {}
-    exits[l[1]]["to" .. l[2]] = l[2]
+    exits[l[1]][l[3] or "to" .. l[2]] = l[2]
   end
   return R.loops(R.cells(ids))
 end
@@ -49,6 +49,19 @@ local apart = region({ { 0, 0 }, { 2, 0 } })
 check("rooms with one free cell between them join", #apart == 1, tostring(#apart))
 local far = region({ { 0, 0 }, { 3, 0 } })
 check("rooms further apart without an exit stay apart", #far == 2, tostring(#far))
+
+local long = region({ { 0, 0 }, { 12, 0 } }, { { 1, 2, "east" } })
+check("a long exit has the backdrop along it", #long == 1 and corners(long[1]) == 4, tostring(#long))
+local slope = region({ { 0, 0 }, { 9, 9 } }, { { 1, 2, "northeast" } })
+check("...a diagonal one too", #slope == 1, tostring(#slope))
+local slant = R.cells((function() rooms, exits = { { 0, 0 }, { 4, 9 } }, { { northeast = 2 } } return { 1, 2 } end)())
+local off = 0
+for _, c in pairs(slant) do off = math.max(off, math.abs(c[1] - c[2] * 4 / 9)) end
+check("...and a slanted one has it under the line", #R.loops(slant) == 1 and off <= 1.5, tostring(off))
+local wrong = region({ { 0, 0 }, { 12, 0 } }, { { 1, 2, "north" } })
+check("an exit to a room that does not lie that way joins nothing", #wrong == 2, tostring(#wrong))
+local stairs = region({ { 0, 0 }, { 0, 12 } }, { { 1, 2, "up" } })
+check("nor do long stairs", #stairs == 2, tostring(#stairs))
 
 -- counterclockwise: positive area
 local function area(p)

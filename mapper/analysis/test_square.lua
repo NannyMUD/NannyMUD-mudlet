@@ -1,4 +1,6 @@
--- Diagonals of loops run at a true 45 however the rooms are numbered (eqw_square_rings).
+-- Diagonals of loops run at a true 45 however the rooms are numbered (eqw_square_rings), and a square
+-- of rooms joined on the slant stays tight (grid.lua): `cross` = its own crossed diagonals, `len` the
+-- most all exits may add up to.
 -- The walk's order follows the numbers, so one numbering proves nothing.
 -- Run from mapper/:  luajit analysis/test_square.lua
 local TMP = (os.getenv("TEMP") or os.getenv("TMPDIR") or "/tmp") .. "/elro_test_square.txt"
@@ -28,7 +30,7 @@ local function renumber(name, seed)
   f:close()
 end
 
-local LAYOUTS = { { "kite", 8 }, { "hill", 8 }, { "yard", 24 } }
+local LAYOUTS = { { "kite", 8 }, { "hill", 8 }, { "yard", 24 }, { "market", 24, cross = 6, len = 90 } }
 local total = 0
 for _, l in ipairs(LAYOUTS) do
   local name = l[1]
@@ -39,9 +41,10 @@ for _, l in ipairs(LAYOUTS) do
     local out = p:read("*a")
     p:close()
     local line = out:match("collide=[^|]*") or "no layout"
-    if not line:match("^collide=0 lie=0 cross=0 room%-on%-edge=0 skew%-diag=0") then
+    local len = tonumber(out:match("| len=(%d+)")) or math.huge
+    if not line:match("^collide=0 lie=0 cross=" .. (l.cross or 0) .. " room%-on%-edge=0 skew%-diag=0") or len > (l.len or math.huge) then
       fails = fails + 1
-      print("FAIL " .. name .. " numbering " .. seed .. ": " .. line)
+      print("FAIL " .. name .. " numbering " .. seed .. ": " .. line .. "len=" .. len)
     end
   end
 end

@@ -27,6 +27,7 @@ module never needs a package reinstall. Offline harnesses loop over the same lis
 | `levers.lua` | the lever engine: enumerating and ranking the moves that resolve one conflict |
 | `eqw.lua` | closure equations: the field solve, diagonal equations, make-room, loop closure, ring tightening |
 | `eqlevers.lua` | lever generators built on the equations: chord, equation plates (1D/2D), ring dilation, the seam walk |
+| `grid.lua` | squares of rooms joined on the slant, put down as one piece |
 | `place.lua` | `place_room`: put one room down and resolve what it breaks |
 | `walk.lua` | `walk_branches`: the room-by-room walk that drives placement; `layout_eqw`, the live entry |
 | `render.lua` | overlays (demoted, residual, stubs), the `mapstep` replay, diagnostic commands |
@@ -383,6 +384,12 @@ it needs nothing from Mudlet and the unjoined pieces no longer have to be packed
   again at once; `mapunmerge all` does not pin, since it is there to hand the choice to the rule.
 - A part of a joined or merged area that no way joins to the rest has the area's own map. `onRoom` has to
   keep a room there on that map (`apart`), or walking in moves it to the host and a relayout moves it back.
+- A loose slice of a hub, such as a few world rooms between two areas, had a map of its own while the
+  areas around it shared one. `host_slices` draws it on a neighbour's map, by the way small pieces are
+  hosted (`host`). Only the slice moves: its neighbours are not joined to each other through it, and a
+  hub or another slice is never the host, so there are no chains or loops. The host is larger than the
+  slice, or an area would end up as a corner of a piece of the world. Of several, the one with the
+  smallest map takes it, and it stays there while that map still fits, with the slack joins have.
 - Merging is on the label's menu, undoing on the room's: a merged area has no label left to click.
   Undoing there pins the area (`hintIgnore`), because dropping the player's merge alone could leave a
   hint or its island drawing it on the same canvas. Neither is offered for the world map, where one
@@ -401,6 +408,12 @@ it needs nothing from Mudlet and the unjoined pieces no longer have to be packed
 - PASS 0: inward pendants and nested blocks off the settled core, while the exterior is empty.
 - PASS 1: the artery skeleton — the 2-core, block by block. Inside a block, rooms are released
   in face-onion waves (outer ring first) after the crossing wave (rooms of a proven crossing).
+  Before the waves the walk goes to the block's grids (`grid.lua`): rooms joined by triangles of two
+  straight exits and a diagonal that share sides. Such a grid has one shape at any size, and one
+  move cannot shrink it, since both directions have to give at once. Walked round first, its rooms
+  ended three apart and stayed so. It is put down whole, one step apart, when its first room is
+  placed, and left to the walk where it does not fit. A block with a forced crossing is built round
+  that, grids room by room: which side of the crossing things fall on matters more there.
 - PASS 1.5: artery islands walled off by pendant tails.
 - PASS 2: pendant kids, walking back along the placed artery.
 
@@ -422,7 +435,7 @@ Each room goes through `place_room(u, kid, root)`:
    `eqw_close_core_1`, then the ring it closed is tightened; a pre-solved face is snapped into
    its container (`try_chunk`). A diagonal with the right signs counts as truthful at any angle, so
    a ring can close slanted. `eqw_square_rings` then solves the ring's edge lengths anew (they must
-   add up to zero, shortest total first). Edges shared with a ring that is already true keep their
+   add up to zero, shortest total first; a side may grow by what the diagonals are off, a grid's sides not at all). Edges shared with a ring that is already true keep their
    length first, then only those of small rings, or the slant would just move next door. Where it
    does move, the ring that took it is solved next, smallest first, since a big ring has the most
    room to give; the state kept is the one with the fewest slants on the whole canvas. This happens
@@ -645,25 +658,33 @@ already had a real vertical into it; a typed link never outranks a real one.
 **Docking (special.lua, `elro.special_assemble`, knob `specialDock`).** After `vert_assemble`
 has docked the up/down-linked components, the groups it returns are handed to a second pass
 that docks the two groups a recorded typed exit joins: the smaller group moves so that its
-exit room sits at the nearest free offset from the anchor room, tried in rings 3 to 8.
+exit room sits where the dotted line to it is shortest, up to the length one is drawn at, with
+each edge the line crosses counted as two cells more. (Crossings were first avoided at any
+length, and a floor ended up nine cells off to keep the line from crossing one edge.)
+Two groups joined by several typed exits are placed by all of them: the places tried come from
+each, and the sum of the lines decides, a line with a room in its way counted as six cells more.
+By the first exit alone a castle's walls, joined to it at five points, stood beside the castle.
 Verticals go first because a vertical is geometry (up is a direction, the 1:2 offset encodes
 it) and a typed exit has none; a pair already in one group after the vertical pass needs
 only the line. No offset in the table is a compass direction, a 45, or the 1:2 of a vertical,
 so the placement claims no direction either. Fit is `vert_fit`'s test (no cell overlap, no
-room on an edge, no edge on a room) PLUS a clear run: the dotted line is drawn straight from
-the anchor to the exit room, so that segment may pass through no room and cross no placed
-edge, else the group lands "near" and the line still cuts across geometry (the first version
-did exactly that). Among the slots of the nearest ring that pass, the most open one wins (free
-cells in the 5x5 around the landing), so a group goes to the anchor's open side rather than
-into the first hole. Occupancy is per level: the exit room lands on the anchor's level, and
+room on an edge, no edge on a room) PLUS a line that passes no room. Among the places that are
+as good, the most open one wins (free cells in the 5x5 around the landing), so a group goes to
+the anchor's open side rather than into the first hole. Occupancy is per level: the exit room lands on the anchor's level, and
 each level of the moved group need only clear the same level of the anchor's group. A floor
 stacked over a crowded level used to find every slot taken by the rooms beneath it, which left
-a church steeple off its attic in the shelf row. ⛔ `G.seg` rasterises only axis and 45 runs and every offset here is
-neither, so the run is sampled four times per cell as `vert_foot` does. A room boxed in on
-every side has no clear line and its typed exit is declined, which is right: nothing can be
-drawn to it truthfully. Nothing fits, the pair is declined
-and both groups go to the shelf pack as before, so the pass can only make the drawing
-tighter, never worse. Verified offline on a corpus area with `SMAP=` in the dump harness: four groups
+a church steeple off its attic in the shelf row. The line must
+pass 0.37 of a cell from the middle of every room, just clear of the drawn one. The number decides
+how near the middle room of a 3x3 block can be reached: 5 cells at 0.37, 9 at 0.4. It used
+to be refused any cell it touched, and then a room inside a grid could not be reached at all: the
+line to it has to go in between two of its neighbours. When some pairs are declined, the whole
+pass is done again from the start with those first, and the second result is kept if it leaves
+fewer groups: a small group with many places to go had taken the only one a large group had. On
+one player's map of 130 canvases with typed exits this took the pairs left over from 95 to 17.
+What is left then starts deep inside a grid, where no line comes out clear: a last go lets the
+line run behind rooms, each counted as six cells, so it hides behind as few as it can. That can
+read as a way between rooms it only passes, but the group is beside its door and not in a corner
+of the map. It took the 13 pairs left over to 2, which fit nowhere and go to the shelf pack. Verified offline on a corpus area with `SMAP=` in the dump harness: four groups
 (3, 20, 14 and 7 rooms) docked around one anchor, the census unchanged (0 collisions, the same
 8 lies, 0 crossings), the box two columns narrower. Before the pass a relayout showed two
 thirds of one area's typed-exit pairs too far apart to draw (9 of 13).

@@ -222,7 +222,7 @@ function elro.unmerge_room(id)
     say("this is '" .. sa .. "' on its own map." .. (#others > 0 and
         " Also drawn here: " .. table.concat(others, ", ") .. "; pick a room of one to take it out." or "")) return
   end
-  if fixed(sa) then say("this room is the world map's, drawn here because it belongs with what is around it.") return end
+  if fixed(sa) or elro.is_hub(sa) then say("this room is '" .. sa .. "', drawn here because it belongs with what is around it.") return end
   if not (elro.islands and elro.islands[sa]) and (getRoomUserData(id, "host") or "") ~= "" then
     say("this is a loose room or two of '" .. sa .. "', too few for a map.") return
   end
@@ -484,6 +484,7 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
   end
 
   local small = {}                       -- [root] = { [canvas] = ways to it }
+  local slices = {}                      -- a hub's pieces with a canvas of their own
   for area, list in pairs(pieces) do
     if #list > 1 then
       table.sort(list, function(a, b)
@@ -519,7 +520,10 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
           end
           taken[name] = true
           for _, id in ipairs(p.rooms) do eff[id] = name end
-          if p.n < elro.area_min then small[p.key] = {} end
+          if p.n < elro.area_min then small[p.key] = {}
+          elseif elro.is_hub(area) and p.own == p.n and not names()[name] then
+            p.name = name ; slices[#slices + 1] = p
+          end
         end
       end
     end
@@ -555,6 +559,7 @@ function elro.split_pieces(eff, placed, recs, areaNames, host)
       for _, id in ipairs(at[r].rooms) do host[id] = best end
     end
   end
+  elro.host_slices(slices, eff, host, recs, ways, find, areaNames)
   for id, rec in pairs(recs) do
     local h = host[id]
     if h then eff[id] = h end

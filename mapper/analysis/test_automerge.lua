@@ -48,6 +48,49 @@ local function start(max)
 end
 local function on(name) return canvas(first[name]) end
 
+print("loose slices of a hub")
+-- world - morg - cave - rand - tunnel - earl - world, where cave and tunnel are world too
+local function chain(morg, cave)
+  start(20)
+  area("world", 9) ; area("morg", morg or 6) ; area("cave", cave or 3) ; area("rand", 8) ; area("tunnel", 2) ; area("earl", 4)
+  for _, a in ipairs({ "cave", "tunnel" }) do
+    for id = first[a], last[a] do setRoomUserData(id, "sarea", "world") end
+  end
+  way("world", "morg") ; way("morg", "cave") ; way("cave", "rand") ; way("rand", "tunnel") ; way("tunnel", "earl") ; way("earl", "world")
+  redo()
+end
+chain()
+eq(on("cave"), "morg", "a slice is drawn with the neighbour that makes the smaller map")
+eq(canvas(last.cave), "morg", "...whole")
+eq(elro.real_area(first.cave), "world", "...and keeps its own area name")
+eq(on("tunnel"), "earl", "the next slice goes to its own smaller neighbour")
+eq(on("rand"), "rand", "a slice does not join its neighbours to each other")
+eq(on("world"), "world", "the hub's main map takes no part")
+elro.dirty = {} ; redo()
+eq(next(elro.dirty), nil, "a second pass moves nothing")
+elro.onRoom(first.cave, last.morg, "north", "cave 1", "world", "south,east", "outdoors")
+eq(on("cave"), "morg", "walking into it leaves it there")
+elro.onRoom(900, last.cave, "south", "a nook", "world", "north", "outdoors")
+eq(canvas(900), "morg", "a room found next to it lands beside it")
+chain()
+area("morg", 4) ; redo()
+eq(on("morg") == on("cave") and on("cave"), "morg", "it stays when another neighbour's map becomes the smaller")
+elro.cmd_automerge("off")
+eq(on("cave"), "world: cave 1", "off, it has a map of its own")
+elro.cmd_automerge("on")
+eq(on("cave") ~= "world: cave 1", true, "...and on again it has not")
+chain(2, 9)
+eq(on("cave"), "world: cave 1", "a slice larger than its neighbours keeps its own map")
+chain(12, 9)
+eq(on("cave"), "world: cave 1", "...and so does one that would pass the limit")
+chain()
+setExit(last.cave, -1, "north") ; setExit(first.cave, -1, "south") ; redo()
+eq(on("cave"), "world: cave 1", "ways in one direction only do not count")
+chain()
+elro.current = first.morg
+said = "" ; elro.unmerge_room(first.cave)
+eq(said:find("'world'", 1, true) ~= nil and on("cave"), "morg", "there is no area to take out of the map, and it says so")
+
 print("the rule")
 start(20)
 area("world", 5) ; area("wood", 3) ; area("keep", 8) ; area("mine", 6) ; area("far", 4) ; area("near", 4)

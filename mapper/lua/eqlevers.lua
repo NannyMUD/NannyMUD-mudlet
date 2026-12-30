@@ -1402,6 +1402,7 @@ function elro.query_ring_dilate_levers(W, v, blk)
   local _tr0 = elro.stepDebug and CLK()
   local rej = elro.stepDebug and {} or nil
   local rings = elro.faceRings
+  local grids = elro.grids_by_room(W, adj, DELTA)
   if not (rings and #rings > 0) then
     if rej then
       local rp = elro._guilloTracePending or {} ; elro._guilloTracePending = rp
@@ -1656,7 +1657,7 @@ function elro.query_ring_dilate_levers(W, v, blk)
         local W = #walls
         if W < 3 or n > TUNE.sqRingCap then return end
         -- only a ring that is actually out of square; a square ring is a dilation's business
-        local bent, hasDiag = false, false
+        local bent, hasDiag, off = false, false, 0      -- off: how much longer one way than the other
         for _, es in ipairs(walls) do
           local d = D[es[1]]
           if d[1] ~= 0 and d[2] ~= 0 then
@@ -1666,6 +1667,7 @@ function elro.query_ring_dilate_levers(W, v, blk)
             if not (pa and pb) then return end
             local vx, vy = pb[1] - pa[1], pb[2] - pa[2]
             if vx * d[2] ~= vy * d[1] then bent = true end
+            off = math.max(off, math.abs(math.abs(vx) - math.abs(vy)))
           end
         end
         if not (hasDiag and bent) then return end
@@ -1673,7 +1675,13 @@ function elro.query_ring_dilate_levers(W, v, blk)
         local emin, emax = {}, {}
         for i = 1, n do
           if not coord[g[i]] then return end
-          emin[i], emax[i] = elro.min_len(g[i], g[(i % n) + 1]) or 1, math.huge
+          local a, b = g[i], g[(i % n) + 1]
+          emin[i], emax[i] = elro.min_len(a, b) or 1, math.huge
+          -- a grid does not grow to straighten a line beside it
+          local G = grids[a]
+          if G and G == grids[b] and coord[b] then
+            emax[i] = math.max(emin[i], math.abs(coord[b][1] - coord[a][1]), math.abs(coord[b][2] - coord[a][2]))
+          end
         end
         local function solve(emin, emax)
           local wmin, top = {}, {}
@@ -1681,9 +1689,9 @@ function elro.query_ring_dilate_levers(W, v, blk)
             local pa, pb = coord[g[es[1]]], coord[g[(es[#es] % n) + 1]]
             local lo, hi = 0, 0
             for _, i in ipairs(es) do lo, hi = lo + emin[i], hi + emax[i] end
-            -- a few cells over its minimum, or as long as it is now
+            -- a few cells over its minimum, or as long as it is now and what the diagonals are off by
             wmin[wi] = lo
-            top[wi] = math.min(hi, math.max(lo + TUNE.sqGrow, math.abs(pb[1] - pa[1]), math.abs(pb[2] - pa[2])))
+            top[wi] = math.min(hi, math.max(lo + TUNE.sqGrow, math.max(math.abs(pb[1] - pa[1]), math.abs(pb[2] - pa[2])) + off))
           end
           -- need[wi][offset] = the least length walls wi..W take to bring that offset back to zero
           local need = { [W + 1] = { [0] = 0 } }

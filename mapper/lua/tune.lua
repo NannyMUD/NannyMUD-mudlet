@@ -12,6 +12,7 @@ local TUNE = {
                                -- generation. On overflow the generation is dropped whole: an LRU
                                -- would rank slots in pairs() order (per-process hash seed), and a
                                -- cache that follows the seed makes the layout follow it too.
+  gridRooms         = 6,       -- fewest rooms of a grid that is put down as one piece; 0 = never
   sqRingCap         = 24,      -- most rooms in a ring a re-solve will take on
   sqSolCap          = 24,      -- most length solutions looked at per ring
   sqChain           = 8,       -- most rings squared one after the other at a closure

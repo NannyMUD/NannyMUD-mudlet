@@ -126,6 +126,40 @@ do
 end
 save("yard", "a cross of rooms in the second of two loops")
 
+-- a square of twelve rooms joined on the slant too, a road round it and dead ends below: the square
+-- stays tight, and the triangle beside it grows with the road
+new(9201, 7)
+do
+  local at = {}
+  for y = 0, 3 do for x = 0, 2 do at[x .. y] = room(x, -y) end end
+  for y = 0, 3 do
+    for x = 0, 2 do
+      local a = at[x .. y]
+      if x < 2 then join(a, "east", at[(x + 1) .. y]) end
+      if y < 3 then
+        join(a, "south", at[x .. (y + 1)])
+        if x < 2 then join(a, "southeast", at[(x + 1) .. (y + 1)]) end
+        if x > 0 then join(a, "southwest", at[(x - 1) .. (y + 1)]) end
+      end
+    end
+  end
+  local w = line(at["01"], "west", 2)
+  local gate = line(at["21"], "east", 2)
+  local far = line(gate, "east", 1)
+  local fork = line(at["13"], "south", 1)
+  local low = line(fork, "south", 1)
+  local sw = line(low, "west", 1)
+  join(w, "south", sw)
+  local se = line(low, "east", 1)
+  join(gate, "south", se)
+  join(far, "southwest", se)
+  line(far, "northeast", 3)
+  line(fork, "west", 1) ; line(fork, "east", 2) ; line(line(fork, "southeast", 1), "east", 1)
+  line(at["03"], "south", 1) ; line(at["23"], "south", 1)
+  line(at["22"], "east", 1) ; line(at["02"], "west", 1) ; line(at["03"], "west", 1) ; line(at["23"], "east", 1)
+end
+save("market", "a square with diagonals inside a road, and a triangle beside it")
+
 -- two roads that cross with no room where they meet, joined at their ends
 new(3001, 5)
 do

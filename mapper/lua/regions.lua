@@ -5,7 +5,11 @@ elro.regions = R
 
 R.RADIUS = 0.35     -- corners rounded this much, in room units
 R.BRIDGE = 3        -- rooms in the set this close along an exit are joined by the cells between
-R.STRAIGHT = 8      -- ...and this close along a straight exit
+
+-- which way each compass exit goes on the map: a room that lies that way is joined at any distance
+local WAY = { north = { 0, 1 }, south = { 0, -1 }, east = { 1, 0 }, west = { -1, 0 }, northeast = { 1, 1 },
+  northwest = { -1, 1 }, southeast = { 1, -1 }, southwest = { -1, -1 } }
+local function sign(v) return v > 0 and 1 or v < 0 and -1 or 0 end
 
 local function key(x, y) return x .. "," .. y end
 local function tick() if elro.draw_tick then elro.draw_tick() end end   -- a round may pause here (core.lua)
@@ -32,18 +36,19 @@ function R.cells(rooms, bridge, blocked)
   for _, id in ipairs(rooms) do
     local x, y = getRoomCoordinates(id)
     add(x, y, "room")
-    for _, to in pairs(getRoomExits(id) or {}) do
+    for dir, to in pairs(getRoomExits(id) or {}) do
       if inSet[to] then
         local tx, ty = getRoomCoordinates(to)
-        local dx, dy = tx - x, ty - y
-        local reach = (dx == 0 or dy == 0) and math.max(bridge, R.STRAIGHT) or bridge
-        if math.max(math.abs(dx), math.abs(dy)) <= reach then
+        local dx, dy, way = tx - x, ty - y, WAY[dir]
+        local n = math.max(math.abs(dx), math.abs(dy))
+        if n <= bridge or (way and way[1] == sign(dx) and way[2] == sign(dy)) then
           -- one step at a time, across before up, so diagonal neighbours share an edge;
           -- a bridge over anything not this set's is left out whole
           local cx, cy, path = x, y, {}
-          while cx ~= tx or cy ~= ty do
-            if cx ~= tx then cx = cx + (tx > cx and 1 or -1) path[#path + 1] = { cx, cy } end
-            if cy ~= ty then cy = cy + (ty > cy and 1 or -1) path[#path + 1] = { cx, cy } end
+          for i = 1, n do
+            local nx, ny = math.floor(x + dx * i / n + 0.5), math.floor(y + dy * i / n + 0.5)
+            if nx ~= cx then cx = nx path[#path + 1] = { cx, cy } end
+            if ny ~= cy then cy = ny path[#path + 1] = { cx, cy } end
           end
           local clear = true
           for _, p in ipairs(path) do

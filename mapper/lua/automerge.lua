@@ -29,9 +29,47 @@ function elro.auto_hosts()
 end
 
 -- an area that may share a map: no hub, no canvas of the mapper's own, not taken out by the player
-local function joinable(a)
+function elro.auto_joinable(a)
   return not elro.is_hub(a) and a ~= elro.OFF_AREA and a ~= elro.FRONTIER_AREA and a ~= elro.COIN_AREA
     and not elro.is_maze_area(a) and not elro.hint_pinned(a)
+end
+
+-- Loose slices of a hub drawn on the map of a neighbour: one with ways in both directions, larger than the
+-- slice, the smallest joined map first. Hubs and other slices take none in, so no chain can form.
+-- Called by split_pieces; `slices` = its pieces with their canvas `name`, `host` = [room] = canvas.
+function elro.host_slices(slices, eff, host, recs, ways, find, areaNames)
+  if #slices == 0 or not elro.auto_on() then return end
+  table.sort(slices, function(a, b) return a.key < b.key end)
+  local mine, size, moved = {}, {}, {}
+  for _, p in ipairs(slices) do mine[p.key] = p ; p.out, p.back = {}, {} end
+  local function on(id) return host[id] or eff[id] end
+  local function way(a, b)
+    if not (recs[a] and recs[b]) then return end
+    local p, q = mine[find(a)], mine[find(b)]
+    if p and not q then p.out[on(b)] = true end
+    if q and not p then q.back[on(a)] = true end
+  end
+  for id, rec in pairs(recs) do
+    size[on(id)] = (size[on(id)] or 0) + 1
+    for _, v in pairs(rec.ex) do way(id, v) end
+  end
+  for _, w in ipairs(ways) do way(w[1], w[2]) end
+  for _, p in ipairs(slices) do
+    -- the map it is on already keeps it, with some slack
+    local now = areaNames[recs[p.key].area]
+    local best
+    for c in pairs(p.out) do
+      local n, k = size[c], c == now and SLACK or 1
+      if p.back[c] and elro.auto_joinable(elro.canvas_base(c)) and p.n < n * k and p.n + n <= elro.autoMergeMax * k
+        and (not best or c == now or (best ~= now and (n < size[best] or (n == size[best] and c < best)))) then best = c end
+    end
+    if best then
+      size[best], moved[p.name] = size[best] + p.n, best
+      for _, id in ipairs(p.rooms) do host[id] = best end
+    end
+  end
+  -- a room or two drawn on a slice go along with it
+  for id, c in pairs(host) do host[id] = moved[c] or c end
 end
 
 -- the rooms on each canvas, and the pairs of areas with ways in both directions, as they are
@@ -44,7 +82,7 @@ local function measure(rooms)
     local plain, sa = (rec.mh or "") == "", rec.sarea
     local a = plain and known[sa] or elro.resolve_area(sa, rec.mh)
     if plain then known[sa] = a end
-    if ok[a] == nil then ok[a] = joinable(a) end
+    if ok[a] == nil then ok[a] = elro.auto_joinable(a) end
     if ok[a] then base[id] = a end
   end
   elro.autoLive = nil
